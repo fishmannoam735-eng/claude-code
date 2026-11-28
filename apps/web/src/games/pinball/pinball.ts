@@ -2,7 +2,8 @@ import type { Difficulty } from '@pb/engine';
 
 /**
  * The pinball tables. Each table is a self-contained page in public/ run in a
- * frame: Crown Quest (pinball.html), Hollow Manor (manor.html) and Volcano Expedition (volcano.html; its id stays 'fossil').
+ * frame: Crown Quest (pinball.html), Hollow Manor (manor.html), Volcano Expedition (volcano.html; its id stays 'fossil')
+ * and Abyss Dive (abyss.html).
  */
 export const PINBALL_LEVELS: Difficulty[] = ['easy', 'normal', 'hard'];
 
@@ -12,7 +13,7 @@ export const PINBALL_LEVEL_NOTE: Record<Difficulty, string> = {
   hard: 'Steeper · faster ball',
 };
 
-export type PinballTable = 'crown' | 'manor' | 'fossil';
+export type PinballTable = 'crown' | 'manor' | 'fossil' | 'abyss';
 
 export interface PinballTableDef {
   id: PinballTable;
@@ -47,6 +48,11 @@ export const PINBALL_TABLES: Record<PinballTable, PinballTableDef> = {
     id: 'fossil', name: 'Volcano Expedition', blurb: 'Pinball · beat the lava raptor', file: 'volcano.html', source: 'volcano-expedition', route: '/arcade/volcano',
     hiKey: 've_hi', colour: '#C8681A', online: false,
     howTo: 'Everything you need to know shows on the amber dot display above the table, and the book button opens a picture guide to every target. Shoot the ramps and orbits to spell LAVA, BONE and ORBIT and start missions; drop the fossils to light the nest, 3 eggs hatch Raptor Multiball. Hit D-I-N-O to light the cave for more missions, and after your 1st, 3rd and 5th mission the raptor leaps onto the table: hit it to beat it. Tap the left or right half to flip (the side flippers move with them). Hold the right half to pull the plunger and let go to launch; swipe to nudge. On a keyboard: Z and M flip, Space launches.',
+  },
+  abyss: {
+    id: 'abyss', name: 'Abyss Dive', blurb: 'Deep-sea pinball · eleven lanes and a mini game', file: 'abyss.html', source: 'abyss-dive', route: '/arcade/abyss',
+    hiKey: 'ad_hi', colour: '#1F7FA8', online: false,
+    howTo: 'Everything you need to know shows on the amber dot display above the table, and the book button opens a picture guide to every target. Eleven lanes run across the top: loops come back down other lanes, lanes 3 and 9 are wire ramps that spell S-O-N-A-R, and every pass through lane 1 lights a letter of HARPOON. Lanes 5, 6 and 7 bring the ball onto the small upper flipper on the reef: lane 6 drops it in the SPECIAL door, which opens the gate to the mini game for 20 seconds; then the upper flipper sends the ball into the mini game on the top right, with its own two flippers, six pearls and a jackpot hole. Knock down the three drop targets to light the lock; two locks start Kraken Multiball. Tap the left or right half to flip (the left button also fires the upper flipper). Hold the right half to pull the plunger and let go to launch; swipe to nudge. On a keyboard: Z and M flip, Space launches.',
   },
 };
 

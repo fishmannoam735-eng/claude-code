@@ -73,6 +73,8 @@ export function App() {
       <Route path="/arcade/manor/:level" element={<PinballPage table="manor" />} />
       <Route path="/arcade/volcano" element={<PinballPage table="fossil" />} />
       <Route path="/arcade/volcano/:level" element={<PinballPage table="fossil" />} />
+      <Route path="/arcade/abyss" element={<PinballPage table="abyss" />} />
+      <Route path="/arcade/abyss/:level" element={<PinballPage table="abyss" />} />
       <Route path="/arcade/fossil" element={<Navigate to="/arcade/volcano" replace />} />
       <Route path="/arcade/fossil/:level" element={<OldFossilRedirect />} />
       <Route path="/:game" element={<DailyRedirect />} />
