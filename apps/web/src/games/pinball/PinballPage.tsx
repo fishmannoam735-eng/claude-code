@@ -40,15 +40,15 @@ export function PinballPage({ table = 'crown' }: { table?: PinballTable }) {
   if (!PINBALL_LEVELS.includes(level as Difficulty)) return <Navigate to={`${def.route}/normal`} replace />;
 
   return (
-    <div className="fixed inset-0 z-50" style={{ background: table === 'manor' ? '#050308' : table === 'fossil' ? '#0a0804' : table === 'abyss' ? '#02080e' : '#0b0604' }}>
+    <div className="fixed inset-0 z-50" style={{ background: table === 'manor' ? '#050308' : table === 'fossil' ? '#0a0804' : table === 'abyss' ? '#02080e' : table === 'derby' ? '#120814' : '#0b0604' }}>
       {!ready && (
         <div className="absolute inset-x-0 bottom-[30%] text-center text-[15px] tracking-wide" style={{ color: table === 'manor' ? '#9dffc8' : table === 'fossil' ? '#ffb347' : table === 'abyss' ? '#8fe6ff' : '#ffd98a' }}>
-          Setting up the table…
+          {def.race ? 'Opening the derby…' : 'Setting up the table…'}
         </div>
       )}
       <iframe
         ref={frame}
-        title={`${def.name} pinball`}
+        title={def.race ? def.name : `${def.name} pinball`}
         src={pinballUrl(level as Difficulty, table)}
         allow="autoplay; fullscreen; screen-wake-lock"
         allowFullScreen

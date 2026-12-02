@@ -13,7 +13,7 @@ export const PINBALL_LEVEL_NOTE: Record<Difficulty, string> = {
   hard: 'Steeper · faster ball',
 };
 
-export type PinballTable = 'crown' | 'manor' | 'fossil' | 'abyss';
+export type PinballTable = 'crown' | 'manor' | 'fossil' | 'abyss' | 'derby';
 
 export interface PinballTableDef {
   id: PinballTable;
@@ -30,6 +30,8 @@ export interface PinballTableDef {
   colour: string;
   /** Whether the table's games go to the online high-score board and the contest. */
   online: boolean;
+  /** A race (Midway Derby): the best is the fastest winning time in seconds, not a score. */
+  race?: boolean;
   howTo: string;
 }
 
@@ -54,10 +56,25 @@ export const PINBALL_TABLES: Record<PinballTable, PinballTableDef> = {
     hiKey: 'ad_hi', colour: '#1F7FA8', online: false,
     howTo: 'Everything you need to know shows on the amber dot display above the table, and the book button opens a picture guide to every target. Eleven lanes run across the top: loops come back down other lanes, lanes 3 and 9 are wire ramps that spell S-O-N-A-R, and every pass through lane 1 lights a letter of HARPOON. Lanes 5, 6 and 7 bring the ball onto the small upper flipper on the reef: lane 6 drops it in the SPECIAL door, which opens the gate to the mini game for 20 seconds; then the upper flipper sends the ball into the mini game on the top right, with its own two flippers, six pearls and a jackpot hole. Knock down the three drop targets to light the lock; two locks start Kraken Multiball. Tap the left or right half to flip (the left button also fires the upper flipper). Hold the right half to pull the plunger and let go to launch; swipe to nudge. On a keyboard: Z and M flip, Space launches.',
   },
+  derby: {
+    id: 'derby', name: 'Midway Derby', blurb: 'Funfair horse race · roll the ball, race the field', file: 'derby.html', source: 'midway-derby', route: '/arcade/derby',
+    hiKey: 'derby_best', colour: '#C8202E', online: false, race: true,
+    howTo: 'Roll the ball up the lane into the holes to move your horse: the outer holes are a walk (1 step), the inner ones a trot (2) and the middle one a gallop (3); a hole that blinks gold gives one step extra. First horse to the finish wins, so be quick. Pull down anywhere on the screen, move your finger left or right to aim, and let go: the further you pull, the harder the roll. Too soft and the ball rolls back over the bump; too hard and it jumps the holes. Three scoring rolls in a row make a hot streak that doubles your next hole.',
+  },
 };
+
+export const RACE_LEVEL_NOTE: Record<Difficulty, string> = {
+  easy: 'Slow rivals · shows where the ball stops',
+  normal: 'Steady rivals',
+  hard: 'Fast rivals',
+};
+
+/** A race time in seconds as 41.3s or 1:02.5. */
+export const fmtRaceTime = (t: number): string => t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : `${t.toFixed(1)}s`;
 
 const hiKey = (table: PinballTable, level: Difficulty) => {
   const k = PINBALL_TABLES[table].hiKey;
+  if (PINBALL_TABLES[table].race) return `${k}_${level}`;
   return level === 'normal' ? k : `${k}_${level}`;
 };
 
@@ -67,6 +84,7 @@ export function pinballHigh(level: Difficulty, table: PinballTable = 'crown'): n
 }
 
 export function pinballBest(table: PinballTable = 'crown'): number {
+  if (PINBALL_TABLES[table].race) { const t = PINBALL_LEVELS.map((l) => pinballHigh(l, table)).filter((x) => x > 0); return t.length ? Math.min(...t) : 0; }
   return Math.max(...PINBALL_LEVELS.map((l) => pinballHigh(l, table)));
 }
 
