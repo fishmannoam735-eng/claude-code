@@ -36,7 +36,8 @@ export const mosaic: Generator<MosaicPuzzle, MosaicGrid> = {
 };
 
 export type { MosaicPuzzle };
-export { generateMosaic, build, artOf } from './generate.js';
+export { generateMosaic, artOf } from './generate.js';
+export { compose, homeOf, BOARD, type Placed, type Theme, type Composition } from './scene.js';
 export { PICTURES, SIDES, pictureById, partOf, type Picture, type Motion, type MotionKind } from './pictures.js';
 export { clueOf, solveLine, slide, leftmost, rightmost, type Known } from './line.js';
 export { logicSolve, cellsOf, allLines, clueFor, type Clues, type LineRef } from './solver.js';

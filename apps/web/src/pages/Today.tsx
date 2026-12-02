@@ -57,7 +57,7 @@ const TOTAL: Record<GameId, (d: Difficulty) => number> = {
   quilt: (d) => quiltGame.SIDES[d] ** 2,
   // A stand-in until a board is opened; its snapshot carries the real number.
   bridges: (d) => ({ easy: 16, normal: 26, hard: 36 })[d],
-  mosaic: (d) => ({ easy: 40, normal: 52, hard: 94 })[d],
+  mosaic: (d) => ({ easy: 72, normal: 105, hard: 188 })[d],
 };
 
 interface TileState { status: 'none' | 'in_progress' | 'solved'; elapsedMs: number; placed: number; total?: number }

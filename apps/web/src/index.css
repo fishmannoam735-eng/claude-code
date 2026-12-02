@@ -411,7 +411,8 @@ button { font-family: inherit; }
 .pb-mo-rock, .pb-mo-flutter, .pb-mo-bob, .pb-mo-flap, .pb-mo-flyaway, .pb-mo-sway, .pb-mo-launch, .pb-mo-flicker,
 .pb-mo-crawl, .pb-mo-wave, .pb-mo-hop, .pb-mo-spout, .pb-mo-tilt, .pb-mo-snap, .pb-mo-sidestep, .pb-mo-pant,
 .pb-mo-puff, .pb-mo-jump, .pb-mo-spin, .pb-mo-waddle, .pb-mo-float, .pb-mo-steam, .pb-mo-rattle, .pb-mo-bounce,
-.pb-mo-flapL, .pb-mo-flapR, .pb-mo-flop, .pb-mo-tentacles {
+.pb-mo-flapL, .pb-mo-flapR, .pb-mo-flop, .pb-mo-tentacles,
+.pb-mo-glow, .pb-mo-drift, .pb-mo-nod, .pb-mo-lap, .pb-mo-fall {
   will-change: transform; animation-iteration-count: infinite; animation-fill-mode: both; animation-timing-function: ease-in-out;
 }
 @keyframes pb-mo-pulse { 0%, 40%, 100% { transform: scale(1); } 10% { transform: scale(1.09); } 22% { transform: scale(0.98); } 30% { transform: scale(1.06); } }
@@ -507,6 +508,17 @@ button { font-family: inherit; }
 .pb-mo-flop { animation-name: pb-mo-flop; animation-duration: 1.5s; animation-direction: alternate; }
 @keyframes pb-mo-tentacles { from { transform: skewX(-9deg) scaleY(1.03); } to { transform: skewX(9deg) scaleY(0.97); } }
 .pb-mo-tentacles { animation-name: pb-mo-tentacles; animation-duration: 1.6s; animation-direction: alternate; }
+/* Scene motions: sun and moon glow, clouds and gulls drift, flowers nod, waves lap, snow falls. */
+@keyframes pb-mo-glow { from { transform: scale(1); opacity: 1; } to { transform: scale(1.1); opacity: 0.9; } }
+.pb-mo-glow { animation-name: pb-mo-glow; animation-duration: 2.8s; animation-direction: alternate; }
+@keyframes pb-mo-drift { from { transform: translateX(-3%); } to { transform: translateX(3%); } }
+.pb-mo-drift { animation-name: pb-mo-drift; animation-duration: 7s; animation-direction: alternate; }
+@keyframes pb-mo-nod { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.pb-mo-nod { transform-origin: 50% 90%; animation-name: pb-mo-nod; animation-duration: 1.6s; animation-direction: alternate; }
+@keyframes pb-mo-lap { from { transform: translateX(-1.2%) scaleX(1.03); } to { transform: translateX(1.2%) scaleX(1.03); } }
+.pb-mo-lap { animation-name: pb-mo-lap; animation-duration: 2.4s; animation-direction: alternate; }
+@keyframes pb-mo-fall { 0% { transform: translate(0, -60%) rotate(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(40%, 160%) rotate(90deg); opacity: 0; } }
+.pb-mo-fall { will-change: transform, opacity; animation-name: pb-mo-fall; animation-duration: 3.2s; animation-timing-function: linear; }
 
 @media (prefers-reduced-motion: reduce) {
   .pb-mo-press, .pb-mo-ghost, .pb-mo-in, .pb-mo-grow, .pb-mo-scene, .pb-mo-fold,
@@ -514,11 +526,12 @@ button { font-family: inherit; }
   .pb-mo-rock, .pb-mo-flutter, .pb-mo-bob, .pb-mo-flap, .pb-mo-flyaway, .pb-mo-sway, .pb-mo-launch, .pb-mo-flicker,
   .pb-mo-crawl, .pb-mo-wave, .pb-mo-hop, .pb-mo-spout, .pb-mo-tilt, .pb-mo-snap, .pb-mo-sidestep, .pb-mo-pant,
   .pb-mo-puff, .pb-mo-jump, .pb-mo-spin, .pb-mo-waddle, .pb-mo-float, .pb-mo-steam, .pb-mo-rattle, .pb-mo-bounce,
-  .pb-mo-flapL, .pb-mo-flapR, .pb-mo-flop, .pb-mo-tentacles { animation: none; }
+  .pb-mo-flapL, .pb-mo-flapR, .pb-mo-flop, .pb-mo-tentacles,
+  .pb-mo-glow, .pb-mo-drift, .pb-mo-nod, .pb-mo-lap, .pb-mo-fall { animation: none; }
   .pb-mo-in, .pb-mo-scene { opacity: 1; }
   .pb-mo-grow { transform: none; }
   .pb-mo-fold { opacity: 0; }
-  .pb-mo-rise, .pb-mo-steam { opacity: 0.8; }
+  .pb-mo-rise, .pb-mo-steam, .pb-mo-fall { opacity: 0.8; }
 }
 
 /* ------------------------------------------------- podium, the little play */

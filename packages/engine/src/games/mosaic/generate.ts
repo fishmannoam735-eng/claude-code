@@ -1,8 +1,8 @@
 import { createRng } from '../../rng.js';
-import { parseSeed } from '../../seed.js';
 import type { Difficulty, DifficultyScore } from '../../types.js';
 import { clueOf } from './line.js';
-import { PICTURES, type Picture } from './pictures.js';
+import type { Picture } from './pictures.js';
+import { BOARD, compose, type Placed, type Theme } from './scene.js';
 import { logicSolve } from './solver.js';
 
 export interface MosaicPuzzle {
@@ -10,9 +10,14 @@ export interface MosaicPuzzle {
   difficulty: Difficulty;
   w: number;
   h: number;
-  /** Which picture, and whether it is drawn mirrored left to right. */
-  picture: string;
-  mirror: boolean;
+  /** The world the board is set in. */
+  theme: Theme;
+  /** The landscape, the size of the board. */
+  scene: Picture;
+  /** The characters set down in it, drawn over the scene. */
+  heroes: Placed[];
+  /** What happens when it comes to life: "The cat wags its tail and the robin flies away". */
+  alive: string;
   rows: number[][];
   cols: number[][];
   /** 1 where the picture has a square, 0 elsewhere, row by row. */
@@ -25,44 +30,28 @@ export function artOf(p: Picture, mirror: boolean): string[] {
   return mirror ? p.art.map((r) => [...r].reverse().join('')) : p.art.slice();
 }
 
-export function build(seed: string, difficulty: Difficulty, pic: Picture, mirror: boolean): MosaicPuzzle {
-  const art = artOf(pic, mirror);
-  const h = art.length, w = art[0]!.length;
-  const solution: number[] = [];
-  for (const row of art) for (const ch of row) solution.push(ch >= 'A' && ch <= 'Z' ? 1 : 0);
-  const rows = Array.from({ length: h }, (_, y) => clueOf(solution.slice(y * w, y * w + w)));
-  const cols = Array.from({ length: w }, (_, x) => clueOf(Array.from({ length: h }, (_, y) => solution[y * w + x]!)));
-  const r = logicSolve({ w, h, rows, cols });
-  const rating: DifficultyScore = {
-    score: Math.min(1, (w * h) / 200 + r.deep * 0.05),
-    hardest: r.deep ? 'weighing every arrangement' : 'sliding the blocks',
-    detail: { slides: r.slides, deep: r.deep, filled: solution.filter((v) => v === 1).length },
-  };
-  return { seed, difficulty, w, h, picture: pic.id, mirror, rows, cols, solution, rating };
-}
-
-const DAY = 86_400_000;
-const EPOCH = Date.UTC(2026, 0, 1);
-
 /**
- * Daily boards walk through every picture of the difficulty in a shuffled
- * order before any comes back, so a picture never repeats within a round.
- * Practice boards pick any picture at random. Either way, a coin decides if
- * it is mirrored, so the same picture can come back facing the other way.
+ * Every seed makes a new board: a scene composed from it (see scene.ts), so
+ * boards never run out. The same seed always makes the same board.
  */
 export function generateMosaic(seed: string, difficulty: Difficulty): MosaicPuzzle {
-  const parsed = parseSeed(seed);
-  const list = PICTURES[difficulty];
   const rng = createRng(seed);
-  let index: number;
-  if (parsed?.isDaily) {
-    const [y, m, d] = parsed.key.split('-').map(Number) as [number, number, number];
-    const day = Math.round((Date.UTC(y, m - 1, d) - EPOCH) / DAY);
-    const round = Math.floor(day / list.length);
-    const order = createRng(`mosaic:round:${round}:${difficulty}`).shuffle(list.map((_, i) => i));
-    index = order[((day % list.length) + list.length) % list.length]!;
-  } else {
-    index = rng.int(list.length);
+  const n = BOARD[difficulty];
+  for (let attempt = 0; ; attempt++) {
+    const c = compose(difficulty, attempt ? rng.fork(`again-${attempt}`) : rng);
+    if (!c) {
+      if (attempt > 60) throw new Error(`mosaic: no board for ${seed}`);
+      continue;
+    }
+    const sol = c.solution;
+    const rows = Array.from({ length: n }, (_, y) => clueOf(sol.slice(y * n, y * n + n)));
+    const cols = Array.from({ length: n }, (_, x) => clueOf(Array.from({ length: n }, (_, y) => sol[y * n + x]!)));
+    const r = logicSolve({ w: n, h: n, rows, cols });
+    const rating: DifficultyScore = {
+      score: Math.min(1, (n * n) / 400 + r.deep * 0.02),
+      hardest: r.deep ? 'weighing every arrangement' : 'sliding the blocks',
+      detail: { slides: r.slides, deep: r.deep, filled: sol.filter((v) => v === 1).length, mended: c.mended },
+    };
+    return { seed, difficulty, w: n, h: n, theme: c.theme, scene: c.scene, heroes: c.heroes, alive: c.alive, rows, cols, solution: sol, rating };
   }
-  return build(seed, difficulty, list[index]!, rng.next() < 0.5);
 }

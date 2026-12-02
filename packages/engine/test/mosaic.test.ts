@@ -1,36 +1,48 @@
 import { describe, expect, it } from 'vitest';
 import { makeSeed, mosaic, type Difficulty } from '../src/index.js';
-import { PICTURES, SIDES, build, logicSolve, nextMosaicHint, solveLine, slide, CROSSED, FILLED } from '../src/games/mosaic/index.js';
+import { BOARD, PICTURES, homeOf, logicSolve, nextMosaicHint, solveLine, slide, CROSSED, FILLED } from '../src/games/mosaic/index.js';
 
 const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
 
 describe('mosaic pictures', () => {
-  it('every picture is square, the right size, and reached by row-and-column logic alone', () => {
+  it('every character is square, the right size, coloured, and has a home', () => {
+    const SIDES = { easy: 8, normal: 10, hard: 12 } as const;
     for (const d of DIFFS) {
       for (const pic of PICTURES[d]) {
         expect(pic.art.length, pic.id).toBe(SIDES[d]);
         for (const row of pic.art) expect(row.length, pic.id).toBe(SIDES[d]);
         for (const ch of pic.art.join('').replace(/\./g, '')) expect(pic.ink[ch], `${pic.id} ${ch}`).toBeTruthy();
-        for (const mirror of [false, true]) {
-          const p = build('mosaic:x:easy', d, pic, mirror);
-          const r = logicSolve(p);
-          expect(r.solved, pic.id).toBe(true);
-          expect(r.grid.map((v) => (v === 1 ? 1 : 0))).toEqual(p.solution);
-        }
+        expect(homeOf(pic.id), pic.id).toBeTruthy();
       }
     }
   });
 
-  it('daily boards go through every picture before one repeats', () => {
+  it('makes endless boards of 12, 15 and 20 squares, every one reached by row-and-column logic alone', () => {
     for (const d of DIFFS) {
-      const n = PICTURES[d].length;
-      const seen = new Set<string>();
-      for (let k = 0; k < n; k++) {
-        const day = new Date(Date.UTC(2026, 0, 1) + k * 86_400_000).toISOString().slice(0, 10);
-        seen.add(mosaic.generate(makeSeed('mosaic', day, d)).picture);
+      const looks = new Set<string>();
+      for (let k = 0; k < 40; k++) {
+        const p = mosaic.generate(makeSeed('mosaic', `p${String(k).padStart(6, '0')}`, d));
+        expect(p.w).toBe(BOARD[d]);
+        expect(p.h).toBe(BOARD[d]);
+        expect(p.solution.length).toBe(p.w * p.h);
+        expect(p.scene.art.length).toBe(p.h);
+        for (const ch of p.scene.art.join('').replace(/\./g, '')) expect(p.scene.ink[ch], `${p.seed} ${ch}`).toBeTruthy();
+        const r = logicSolve(p);
+        expect(r.solved, p.seed).toBe(true);
+        expect(r.grid.map((v) => (v === 1 ? 1 : 0))).toEqual(p.solution);
+        expect(p.heroes.length).toBeGreaterThan(0);
+        expect(p.alive.length).toBeGreaterThan(5);
+        looks.add(p.solution.join(''));
       }
-      expect(seen.size).toBe(n);
+      expect(looks.size).toBe(40);
     }
+    // Daily boards differ day to day, too.
+    const days = new Set<string>();
+    for (let k = 0; k < 30; k++) {
+      const day = new Date(Date.UTC(2026, 0, 1) + k * 86_400_000).toISOString().slice(0, 10);
+      days.add(mosaic.generate(makeSeed('mosaic', day, 'hard')).solution.join(''));
+    }
+    expect(days.size).toBe(30);
   });
 
   it('is the same board for the same seed and accepts only the picture', () => {
@@ -64,7 +76,7 @@ describe('mosaic hints', () => {
       for (let k = 0; k < 20; k++) {
         const p = mosaic.generate(makeSeed('mosaic', `2026-0${1 + (k % 9)}-${String(1 + k).padStart(2, '0')}`, d));
         const board = p.solution.map(() => 0);
-        for (let guard = 0; guard < 400; guard++) {
+        for (let guard = 0; guard < 2000; guard++) {
           const h = nextMosaicHint(p, board, p.solution);
           if (!h) break;
           hints++;

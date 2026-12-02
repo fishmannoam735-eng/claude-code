@@ -22,7 +22,9 @@ export type MotionKind =
   | 'rock' | 'flutter' | 'bob' | 'flap' | 'flyaway' | 'sway' | 'launch' | 'flicker'
   | 'crawl' | 'wave' | 'hop' | 'spout' | 'tilt' | 'snap' | 'sidestep' | 'pant'
   | 'puff' | 'jump' | 'spin' | 'waddle' | 'float' | 'steam' | 'rattle' | 'bounce'
-  | 'flapL' | 'flapR' | 'flop' | 'tentacles';
+  | 'flapL' | 'flapR' | 'flop' | 'tentacles'
+  // Scene motions: the sun and moon glow, clouds and gulls drift, flowers nod, waves lap, snow falls.
+  | 'glow' | 'drift' | 'nod' | 'lap' | 'fall';
 
 export interface Motion {
   part: string;
