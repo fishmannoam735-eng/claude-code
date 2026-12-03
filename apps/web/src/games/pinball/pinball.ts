@@ -101,6 +101,6 @@ export const ARCADE_ORDER: PinballTable[] = ['crown', 'manor', 'fossil', 'abyss'
 /** How a Speed & skill game turns into contest points, in one or two sentences. */
 export function contestNote(table: PinballTable): string {
   return PINBALL_TABLES[table].race
-    ? 'Your fastest win of the day earns contest points, like a puzzle: a win is worth about 100, 200 or 300 points by level, and a faster win up to half as much again. A lost race earns nothing.'
+    ? 'Every race earns points and your best race of the day counts for the contest. A win is worth about 100, 200 or 300 points by level, a faster win up to half as much again; 2nd place earns 60%, 3rd 40%, and 4th to 6th 20%.'
     : 'Your best game of the day earns contest points. A typical game on this table (the middle score of everyone\'s games on that level this month) is worth 100, 200 or 300 points by level; bigger scores earn up to half as much again.';
 }

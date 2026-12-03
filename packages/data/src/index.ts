@@ -148,8 +148,8 @@ type LooseClient = {
   rpc: (fn: string, a: object) => PromiseLike<{ data: unknown; error: unknown }>;
 };
 
-export async function submitPinballScore(client: DataClient, userId: string, level: 'easy' | 'normal' | 'hard', score: number, playedOn: string, table: ArcadeTable = 'crown'): Promise<void> {
-  const { error } = await (client as unknown as LooseClient).from('pinball_scores').insert({ user_id: userId, level, score: Math.round(score), played_on: playedOn, table_id: table });
+export async function submitPinballScore(client: DataClient, userId: string, level: 'easy' | 'normal' | 'hard', score: number, playedOn: string, table: ArcadeTable = 'crown', place = 1): Promise<void> {
+  const { error } = await (client as unknown as LooseClient).from('pinball_scores').insert({ user_id: userId, level, score: Math.round(score), played_on: playedOn, table_id: table, place });
   if (error) throw error;
 }
 

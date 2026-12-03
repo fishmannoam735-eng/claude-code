@@ -21,18 +21,18 @@ export function PinballPage({ table = 'crown' }: { table?: PinballTable }) {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      const d = e.data as { source?: string; type?: string; score?: number; level?: string; won?: boolean; timeMs?: number } | null;
+      const d = e.data as { source?: string; type?: string; score?: number; level?: string; won?: boolean; timeMs?: number; place?: number } | null;
       if (d?.source !== def.source) return;
       if (d.type === 'exit') navigate('/', { replace: false });
       if (d.type !== 'over') return;
       // Every finished game goes to the high-score board and the contest (each
-      // player's best of the day counts). The derby sends its winning time.
-      const value = def.race ? (d.won && typeof d.timeMs === 'number' ? d.timeMs : 0) : (typeof d.score === 'number' ? d.score : 0);
+      // player's best of the day counts). The derby sends its time and finishing place.
+      const value = def.race ? (typeof d.timeMs === 'number' ? d.timeMs : 0) : (typeof d.score === 'number' ? d.score : 0);
       if (value <= 0) return;
       const uid = useSession.getState().userId;
       const lv = PINBALL_LEVELS.find((l) => l === d.level);
       if (def.online && supabase && uid && lv) {
-        void submitPinballScore(supabase, uid, lv, value, localDateKey(), def.db)
+        void submitPinballScore(supabase, uid, lv, value, localDateKey(), def.db, def.race ? (d.won ? 1 : Math.min(6, Math.max(2, Math.round(d.place ?? 6)))) : 1)
           .then(() => useMe.getState().refresh())
           .catch(() => { /* offline: the table still keeps its own best */ });
       }
