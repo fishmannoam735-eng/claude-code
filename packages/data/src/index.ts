@@ -136,20 +136,32 @@ export async function claimTransferCode(client: DataClient, code: string): Promi
   return data as string;
 }
 
-/** Pinball (Crown Quest): one row per finished game; the board is each player's best per level. */
+/**
+ * Speed & skill games: one row per finished game (pinball tables: the score;
+ * Midway Derby: the winning time in ms). The board is each player's best per
+ * table and level; the server also turns each game into contest points.
+ */
+export type ArcadeTable = 'crown' | 'manor' | 'volcano' | 'abyss' | 'derby';
 export interface PinballRow { rank: number; nickname: string; avatar: number; score: number; games: number; is_me: boolean; photo?: string | null }
 type LooseClient = {
   from: (t: string) => { insert: (r: object) => PromiseLike<{ error: unknown }> };
   rpc: (fn: string, a: object) => PromiseLike<{ data: unknown; error: unknown }>;
 };
 
-export async function submitPinballScore(client: DataClient, userId: string, level: 'easy' | 'normal' | 'hard', score: number, playedOn: string): Promise<void> {
-  const { error } = await (client as unknown as LooseClient).from('pinball_scores').insert({ user_id: userId, level, score: Math.round(score), played_on: playedOn });
+export async function submitPinballScore(client: DataClient, userId: string, level: 'easy' | 'normal' | 'hard', score: number, playedOn: string, table: ArcadeTable = 'crown'): Promise<void> {
+  const { error } = await (client as unknown as LooseClient).from('pinball_scores').insert({ user_id: userId, level, score: Math.round(score), played_on: playedOn, table_id: table });
   if (error) throw error;
 }
 
-export async function fetchPinballBoard(client: DataClient, level: 'easy' | 'normal' | 'hard', period: Period, today: string, limit = 50): Promise<PinballRow[]> {
-  const { data, error } = await (client as unknown as LooseClient).rpc('pinball_board', { p_level: level, p_period: period, p_today: today, p_limit: limit });
+export async function fetchPinballBoard(client: DataClient, level: 'easy' | 'normal' | 'hard', period: Period, today: string, limit = 50, table: ArcadeTable = 'crown'): Promise<PinballRow[]> {
+  const { data, error } = await (client as unknown as LooseClient).rpc('arcade_board', { p_table: table, p_level: level, p_period: period, p_today: today, p_limit: limit });
   if (error) throw error;
   return ((data ?? []) as PinballRow[]).map((r) => ({ ...r, score: Number(r.score) }));
+}
+
+/** Today's par (a typical game) for every pinball table and level. */
+export async function fetchArcadePars(client: DataClient, today: string): Promise<{ table_id: ArcadeTable; level: 'easy' | 'normal' | 'hard'; par: number }[]> {
+  const { data, error } = await (client as unknown as LooseClient).rpc('arcade_pars', { p_today: today });
+  if (error) throw error;
+  return ((data ?? []) as { table_id: ArcadeTable; level: 'easy' | 'normal' | 'hard'; par: number }[]).map((r) => ({ ...r, par: Number(r.par) }));
 }

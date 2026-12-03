@@ -9,6 +9,16 @@ import { fmtTime } from '../lib/format';
 import { supabase, useSession } from '../lib/session';
 import { GAME_NAME, GAME_ORDER, fmtPoints, useMe } from '../lib/contest';
 import { AVATAR_ART, renderAvatarArt, squarePhoto } from '../lib/photo';
+import { ARCADE_ORDER, PINBALL_TABLES, fmtRaceTime } from '../games/pinball/pinball';
+import pinballThumb from '../games/pinball/assets/thumb.webp';
+import manorThumb from '../games/pinball/assets/manor_thumb.webp';
+import volcanoThumb from '../games/pinball/assets/volcano_thumb.webp';
+import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
+import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
+
+const ARCADE_THUMB = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, derby: derbyThumb } as const;
+/** The contest game id of each Speed & skill game (Crown Quest is 'pinball'). */
+const arcadeGame = (t: keyof typeof ARCADE_THUMB) => (PINBALL_TABLES[t].db === 'crown' ? 'pinball' : PINBALL_TABLES[t].db);
 
 const shortDay = (key: string): string => {
   const [y, m, d] = key.split('-').map(Number);
@@ -95,6 +105,18 @@ export function Profile() {
                         <td className="py-1.5"><span className="flex items-center gap-2 font-semibold"><GameTile game={g} className="h-6 w-6 rounded-[7px]" />{GAME_NAME[g]}</span></td>
                         <td className="py-1.5 text-right tabular-nums">{s?.solves ?? 0}</td>
                         <td className="py-1.5 text-right tabular-nums">{s?.bestMs != null ? fmtTime(s.bestMs) : '–'}</td>
+                        <td className="py-1.5 text-right font-semibold tabular-nums">{fmtPoints(s?.score ?? 0)}</td>
+                      </tr>
+                    );
+                  })}
+                  {ARCADE_ORDER.map((t) => {
+                    const def = PINBALL_TABLES[t];
+                    const s = stats.games.find((x) => x.game === arcadeGame(t));
+                    return (
+                      <tr key={t} className="border-t border-line-minor">
+                        <td className="py-1.5"><span className="flex items-center gap-2 font-semibold"><img src={ARCADE_THUMB[t]} alt="" className="h-6 w-6 rounded-[7px] object-cover" />{def.short}</span></td>
+                        <td className="py-1.5 text-right tabular-nums">{s?.solves ?? 0}</td>
+                        <td className="py-1.5 text-right tabular-nums">{def.race && s?.bestMs ? fmtRaceTime(s.bestMs / 1000) : '–'}</td>
                         <td className="py-1.5 text-right font-semibold tabular-nums">{fmtPoints(s?.score ?? 0)}</td>
                       </tr>
                     );

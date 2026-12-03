@@ -3,7 +3,11 @@ import { Link, useSearchParams } from 'react-router';
 import { fetchContestStats, fetchLeaderboard, fetchPinballBoard, type ContestStats, type Period, type RankRow } from '@pb/data';
 import { localDateKey, type Difficulty, type GameId } from '@pb/engine';
 import pinballThumb from '../games/pinball/assets/thumb.webp';
-import { PINBALL_LEVELS } from '../games/pinball/pinball';
+import manorThumb from '../games/pinball/assets/manor_thumb.webp';
+import volcanoThumb from '../games/pinball/assets/volcano_thumb.webp';
+import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
+import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
+import { ARCADE_ORDER, PINBALL_LEVELS, PINBALL_TABLES, fmtRaceTime, type PinballTable } from '../games/pinball/pinball';
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/Avatar';
 import { GAME_COLOR, GameTile } from '../components/GameMark';
@@ -19,6 +23,10 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: 'all', label: 'All time' },
 ];
 const GAMES: readonly GameId[] = GAME_ORDER;
+const ARCADE_THUMB: Record<PinballTable, string> = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, derby: derbyThumb };
+/** ?game= accepts the table ids, and 'pinball' for Crown Quest (older links). */
+const tableFromParam = (g: string | null): PinballTable | null =>
+  g === 'pinball' ? 'crown' : (ARCADE_ORDER.find((t) => t === g) ?? null);
 
 const shortDay = (key: string): string => {
   const [y, m, d] = key.split('-').map(Number);
@@ -32,8 +40,10 @@ export function Rankings() {
   const [period, setPeriod] = useState<Period>('day');
   const [game, setGame] = useState<GameId | null>(null);
   const [params] = useSearchParams();
-  // Pinball has its own board: high scores per level, not contest points.
-  const [pin, setPin] = useState(() => params.get('game') === 'pinball');
+  // Each Speed & skill game has its own board: high scores (or fastest wins) per level.
+  // Its contest points show in All games like any puzzle's.
+  const [pin, setPin] = useState<PinballTable | null>(() => tableFromParam(params.get('game')));
+  const race = pin ? !!PINBALL_TABLES[pin].race : false;
   const [pinLevel, setPinLevel] = useState<Difficulty>(() => (PINBALL_LEVELS.find((l) => l === params.get('level')) ?? 'normal'));
   const [rows, setRows] = useState<RankRow[] | null>(null);
   const [stats, setStats] = useState<ContestStats | null>(null);
@@ -44,7 +54,7 @@ export function Rankings() {
     let alive = true;
     setRows(null);
     const load: Promise<RankRow[]> = pin
-      ? fetchPinballBoard(supabase, pinLevel, period, today, 50).then((r) => r.map((x) => ({ ...x, solves: x.games, total_ms: 0, hintless: 0 })))
+      ? fetchPinballBoard(supabase, pinLevel, period, today, 50, PINBALL_TABLES[pin].db).then((r) => r.map((x) => ({ ...x, solves: x.games, total_ms: 0, hintless: 0 })))
       : fetchLeaderboard(supabase, period, today, game, 50);
     load
       .then((r) => { if (alive) { setRows(r); setFailed(false); } })
@@ -57,6 +67,11 @@ export function Rankings() {
     fetchContestStats(supabase, today).then(setStats).catch(() => setFailed(true));
     void useMe.getState().refresh();
   }, [today, userId, sessionStatus]);
+
+  // A board opened from a game's sheet: bring its chip into view in the scrolling row.
+  useEffect(() => {
+    document.querySelector('[aria-label="Game"] [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, []);
 
   const top = rows?.filter((r) => r.rank <= 3) ?? [];
   const rest = rows?.filter((r) => r.rank > 3) ?? [];
@@ -104,18 +119,20 @@ export function Rankings() {
                 ))}
               </div>
               <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Game">
-                <FilterChip on={!pin && game === null} onClick={() => { setPin(false); setGame(null); }}>All games</FilterChip>
+                <FilterChip on={!pin && game === null} onClick={() => { setPin(null); setGame(null); }}>All games</FilterChip>
                 {GAMES.map((g) => (
-                  <FilterChip key={g} on={!pin && game === g} onClick={() => { setPin(false); setGame(g); }}>
+                  <FilterChip key={g} on={!pin && game === g} onClick={() => { setPin(null); setGame(g); }}>
                     <GameTile game={g} className="h-5 w-5 rounded-[6px]" /> {GAME_NAME[g]}
                   </FilterChip>
                 ))}
-                <FilterChip on={pin} onClick={() => setPin(true)}>
-                  <img src={pinballThumb} alt="" className="h-5 w-5 rounded-[6px] object-cover" /> Pinball
-                </FilterChip>
+                {ARCADE_ORDER.map((t) => (
+                  <FilterChip key={t} on={pin === t} onClick={() => setPin(t)}>
+                    <img src={ARCADE_THUMB[t]} alt="" className="h-5 w-5 rounded-[6px] object-cover" /> {PINBALL_TABLES[t].short}
+                  </FilterChip>
+                ))}
               </div>
               {pin && (
-                <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Pinball level">
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Level">
                   {PINBALL_LEVELS.map((l) => (
                     <FilterChip key={l} on={pinLevel === l} onClick={() => setPinLevel(l)}>
                       <span className="w-full text-center">{DIFF_LABEL[l]}</span>
@@ -126,8 +143,8 @@ export function Rankings() {
             </section>
 
             <p className="pb-rise mt-2.5 px-1 text-[12px] leading-snug text-ink-2" style={{ ['--d' as string]: '80ms' }}>
-              {pin ? `Crown Quest pinball, ${DIFF_LABEL[pinLevel].toLowerCase()} level: each player's best game ${period === 'day' ? 'today' : period === 'week' ? 'this week' : 'ever'}. Your best game of each day also earns contest points: Easy up to 150, Normal up to 300, Hard up to 450.` : <>
-              {period === 'day' ? 'Everyone plays the same daily boards. After each daily, new boards can beat it; your best board of each game counts, and your best pinball game too.'
+              {pin ? `${PINBALL_TABLES[pin].name}, ${DIFF_LABEL[pinLevel].toLowerCase()} level: each player's ${race ? 'fastest win' : 'best game'} ${period === 'day' ? 'today' : period === 'week' ? 'this week' : 'ever'}. Your ${race ? 'fastest win' : 'best game'} of each day also earns contest points: Easy up to 150, Normal up to 300, Hard up to 450.` : <>
+              {period === 'day' ? 'Everyone plays the same daily boards. After each daily, new boards can beat it; your best board of each game counts, and so does your best game on each pinball table and your fastest derby win.'
                 : period === 'week' ? 'Contest points from the last seven days.' : 'Every contest point since the start.'}
               {' '}Hints, mistakes and Fill cost points.</>}
             </p>
@@ -135,13 +152,13 @@ export function Rankings() {
             {rows === null ? (
               <div className="mt-6 flex justify-center text-ink-2"><span className="pb-spin-slow text-[13px]">Loading…</span></div>
             ) : rows.length === 0 ? (
-              <EmptyBoard failed={failed} period={period} pinball={pin} />
+              <EmptyBoard failed={failed} period={period} table={pin} />
             ) : (
               <>
-                <Podium rows={top} noun={pin ? 'game' : 'solve'} />
-                {me && me.rank > 3 && <YouCard row={me} period={period} noun={pin ? 'game' : 'solve'} />}
+                <Podium rows={top} noun={race ? 'win' : pin ? 'game' : 'solve'} race={race} />
+                {me && me.rank > 3 && <YouCard row={me} period={period} noun={race ? 'win' : pin ? 'game' : 'solve'} race={race} />}
                 <ol className="mt-3 flex flex-col gap-1.5" aria-label="Ranking">
-                  {rest.map((r, i) => <RankLine key={`${r.rank}-${r.nickname}`} row={r} index={i} pinball={pin} />)}
+                  {rest.map((r, i) => <RankLine key={`${r.rank}-${r.nickname}`} row={r} index={i} pinball={!!pin} race={race} />)}
                 </ol>
               </>
             )}
@@ -183,24 +200,25 @@ function Notice({ text }: { text: string }) {
   return <div className="mt-3 rounded-xl bg-raised-2/70 px-3 py-2.5 text-[13px] text-ink-2">{text}</div>;
 }
 
-function EmptyBoard({ failed, period, pinball }: { failed: boolean; period: Period; pinball?: boolean }) {
+function EmptyBoard({ failed, period, table }: { failed: boolean; period: Period; table: PinballTable | null }) {
+  const def = table ? PINBALL_TABLES[table] : null;
   return (
     <div className="pb-rise mt-4 flex flex-col items-center rounded-[20px] border border-line-minor bg-raised px-5 py-7 text-center">
       <img src={crownUrl} alt="" className="pb-float h-12 w-12" />
       <div className="mt-2 text-[16px] font-bold">{failed ? 'Could not load the rankings' : 'The top spot is free'}</div>
       <p className="mt-1 text-[13px] text-ink-2">
         {failed ? 'Check your connection and try again.'
-          : pinball ? 'No pinball games on this level yet. Play one and the top spot is yours.'
+          : def ? (def.race ? 'No wins on this level yet. Win a race and the top spot is yours.' : `No ${def.name} games on this level yet. Play one and the top spot is yours.`)
           : period === 'day' ? "Nobody has finished today's boards yet. Solve one and you lead." : 'No contest solves here yet. Be the first.'}
       </p>
-      {!failed && pinball && <Link to={`/arcade/pinball/normal`} className="pb-key mt-4 rounded-xl bg-accent px-5 py-2.5 text-[14px] font-bold text-ink" style={{ ['--key-side' as string]: '#94621C' }}>Play pinball</Link>}
-      {!failed && !pinball && <Link to="/" className="pb-key mt-4 rounded-xl bg-accent px-5 py-2.5 text-[14px] font-bold text-ink" style={{ ['--key-side' as string]: '#94621C' }}>Play today&apos;s boards</Link>}
+      {!failed && def && <Link to={`${def.route}/normal`} className="pb-key mt-4 rounded-xl bg-accent px-5 py-2.5 text-[14px] font-bold text-ink" style={{ ['--key-side' as string]: '#94621C' }}>Play {def.name}</Link>}
+      {!failed && !def && <Link to="/" className="pb-key mt-4 rounded-xl bg-accent px-5 py-2.5 text-[14px] font-bold text-ink" style={{ ['--key-side' as string]: '#94621C' }}>Play today&apos;s boards</Link>}
     </div>
   );
 }
 
 /** First, second and third standing on wooden blocks; the winner wears the crown. */
-function Podium({ rows, noun = 'solve' }: { rows: RankRow[]; noun?: string }) {
+function Podium({ rows, noun = 'solve', race }: { rows: RankRow[]; noun?: string; race?: boolean }) {
   const order: { row: RankRow | undefined; place: 1 | 2 | 3; h: number; d: number }[] = [
     { row: rows[1], place: 2, h: 86, d: 220 },
     { row: rows[0], place: 1, h: 116, d: 80 },
@@ -215,7 +233,7 @@ function Podium({ rows, noun = 'solve' }: { rows: RankRow[]; noun?: string }) {
               {place === 1 && <img src={crownUrl} alt="" className="pb-float absolute -top-7 h-8 w-8" style={{ filter: 'drop-shadow(0 3px 3px rgb(90 60 10 / 0.35))' }} />}
               <Avatar name={row.nickname} colour={row.avatar} photo={row.photo} size={place === 1 ? 58 : 46} ring={row.is_me ? 'var(--color-accent)' : undefined} />
               <span className="mt-1.5 w-full truncate text-center text-[12.5px] font-bold">{row.is_me ? 'You' : row.nickname}</span>
-              <span className="text-[12px] font-semibold tabular-nums text-accent-text">{fmtPoints(row.score)} pts</span>
+              <span className="text-[12px] font-semibold tabular-nums text-accent-text">{race ? fmtRaceTime(row.score / 1000) : `${fmtPoints(row.score)} pts`}</span>
             </div>
           ) : (
             <div className="text-[11px] text-ink-2">open</div>
@@ -232,7 +250,7 @@ function Podium({ rows, noun = 'solve' }: { rows: RankRow[]; noun?: string }) {
   );
 }
 
-function YouCard({ row, period, noun = 'solve' }: { row: RankRow; period: Period; noun?: string }) {
+function YouCard({ row, period, noun = 'solve', race }: { row: RankRow; period: Period; noun?: string; race?: boolean }) {
   return (
     <div className="pb-rise mt-3 flex items-center gap-3 rounded-[16px] border border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)] bg-accent-soft px-3.5 py-2.5" style={{ ['--d' as string]: '500ms' }}>
       <Avatar name={row.nickname} colour={row.avatar} photo={row.photo} size={36} />
@@ -240,12 +258,12 @@ function YouCard({ row, period, noun = 'solve' }: { row: RankRow; period: Period
         <div className="text-[14px] font-bold">You are {ordinal(row.rank)}</div>
         <div className="text-[12px] text-ink-2">{period === 'day' ? 'today' : period === 'week' ? 'this week' : 'of all time'} · {row.solves} {noun}{row.solves === 1 ? '' : 's'}</div>
       </div>
-      <span className="text-[17px] font-extrabold tabular-nums text-accent-text">{fmtPoints(row.score)}</span>
+      <span className="text-[17px] font-extrabold tabular-nums text-accent-text">{race ? fmtRaceTime(row.score / 1000) : fmtPoints(row.score)}</span>
     </div>
   );
 }
 
-function RankLine({ row, index, pinball }: { row: RankRow; index: number; pinball?: boolean }) {
+function RankLine({ row, index, pinball, race }: { row: RankRow; index: number; pinball?: boolean; race?: boolean }) {
   return (
     <li
       className={`pb-rise flex items-center gap-3 rounded-[14px] border px-3 py-2 ${row.is_me ? 'border-accent bg-accent-soft' : 'border-line-minor bg-raised'}`}
@@ -256,10 +274,10 @@ function RankLine({ row, index, pinball }: { row: RankRow; index: number; pinbal
       <div className="min-w-0 flex-grow">
         <div className="truncate text-[14px] font-bold">{row.is_me ? `${row.nickname} (you)` : row.nickname}</div>
         <div className="text-[11.5px] text-ink-2">
-          {pinball ? `${row.solves} game${row.solves === 1 ? '' : 's'}` : `${row.solves} solve${row.solves === 1 ? '' : 's'} · ${row.hintless} without hints · ${fmtTime(row.total_ms)}`}
+          {race ? `${row.solves} win${row.solves === 1 ? '' : 's'}` : pinball ? `${row.solves} game${row.solves === 1 ? '' : 's'}` : `${row.solves} solve${row.solves === 1 ? '' : 's'} · ${row.hintless} without hints · ${fmtTime(row.total_ms)}`}
         </div>
       </div>
-      <span className="text-[15px] font-extrabold tabular-nums">{fmtPoints(row.score)}</span>
+      <span className="text-[15px] font-extrabold tabular-nums">{race ? fmtRaceTime(row.score / 1000) : fmtPoints(row.score)}</span>
     </li>
   );
 }

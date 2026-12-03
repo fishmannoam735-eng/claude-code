@@ -34,7 +34,7 @@ import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
 import abyssHero from '../games/pinball/assets/abyss_hero.webp';
 import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
 import derbyHero from '../games/pinball/assets/derby_hero.webp';
-import { PINBALL_LEVELS, PINBALL_LEVEL_NOTE, PINBALL_TABLES, RACE_LEVEL_NOTE, fmtRaceTime, pinballBest, pinballHigh, type PinballTable } from '../games/pinball/pinball';
+import { PINBALL_LEVELS, PINBALL_LEVEL_NOTE, PINBALL_TABLES, RACE_LEVEL_NOTE, fmtRaceTime, contestNote, pinballBest, pinballHigh, type PinballTable } from '../games/pinball/pinball';
 
 const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
 
@@ -538,14 +538,12 @@ function PinballSheet({ table, onClose }: { table: PinballTable; onClose: () => 
           {PINBALL_LEVELS.map((lv) => <li key={lv}>{(def.race ? RACE_LEVEL_NOTE : PINBALL_LEVEL_NOTE)[lv]}</li>)}
         </ul>
         {def.online && (
-          <p className="mt-2.5 px-0.5 text-[11.5px] leading-snug text-ink-2">
-            Your best game of the day earns contest points. A good game (Easy 1M, Normal 700K, Hard 400K) is worth 100, 200 or 300 points; bigger scores earn up to half as much again.
-          </p>
+          <p className="mt-2.5 px-0.5 text-[11.5px] leading-snug text-ink-2">{contestNote(table)}</p>
         )}
       </div>
 
-      {def.online && <Link to="/rankings?game=pinball" className="pb-key mt-3 flex h-[46px] items-center justify-center gap-2 rounded-[14px] bg-raised text-[14px] font-bold" style={{ ['--key-side' as string]: 'var(--color-line-major)' }}>
-        <Icon.Trophy width={17} height={17} /> High scores
+      {def.online && <Link to={`/rankings?game=${table}`} className="pb-key mt-3 flex h-[46px] items-center justify-center gap-2 rounded-[14px] bg-raised text-[14px] font-bold" style={{ ['--key-side' as string]: 'var(--color-line-major)' }}>
+        <Icon.Trophy width={17} height={17} /> {def.race ? 'Fastest wins' : 'High scores'}
       </Link>}
 
       <div className="mt-3 rounded-[20px] border border-line-minor bg-raised p-3.5 text-[12.5px] leading-relaxed text-ink-2">

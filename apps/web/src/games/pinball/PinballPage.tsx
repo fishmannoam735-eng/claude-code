@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { localDateKey, type Difficulty } from '@pb/engine';
 import { submitPinballScore } from '@pb/data';
 import { supabase, useSession } from '../../lib/session';
+import { useMe } from '../../lib/contest';
 import { PINBALL_LEVELS, PINBALL_TABLES, pinballUrl, type PinballTable } from './pinball';
 
 /**
@@ -20,14 +21,20 @@ export function PinballPage({ table = 'crown' }: { table?: PinballTable }) {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      const d = e.data as { source?: string; type?: string; score?: number; level?: string } | null;
+      const d = e.data as { source?: string; type?: string; score?: number; level?: string; won?: boolean; timeMs?: number } | null;
       if (d?.source !== def.source) return;
       if (d.type === 'exit') navigate('/', { replace: false });
-      // Every finished game goes to the high-score board (each player's best counts).
-      if (d.type === 'over' && typeof d.score === 'number' && d.score > 0) {
-        const uid = useSession.getState().userId;
-        const lv = PINBALL_LEVELS.find((l) => l === d.level);
-        if (def.online && supabase && uid && lv) void submitPinballScore(supabase, uid, lv, d.score, localDateKey()).catch(() => { /* offline: the table still keeps its own best */ });
+      if (d.type !== 'over') return;
+      // Every finished game goes to the high-score board and the contest (each
+      // player's best of the day counts). The derby sends its winning time.
+      const value = def.race ? (d.won && typeof d.timeMs === 'number' ? d.timeMs : 0) : (typeof d.score === 'number' ? d.score : 0);
+      if (value <= 0) return;
+      const uid = useSession.getState().userId;
+      const lv = PINBALL_LEVELS.find((l) => l === d.level);
+      if (def.online && supabase && uid && lv) {
+        void submitPinballScore(supabase, uid, lv, value, localDateKey(), def.db)
+          .then(() => useMe.getState().refresh())
+          .catch(() => { /* offline: the table still keeps its own best */ });
       }
     };
     window.addEventListener('message', onMessage);
