@@ -966,7 +966,7 @@ function paintTexts() {
   const other = I18N.lang === 'he' ? 'en' : 'he';
   const lb = $('langBtn'); lb.textContent = tr('langSwitch'); lb.lang = other; lb.setAttribute('aria-label', tr('langSwitchLabel'));
   canvas.setAttribute('aria-label', tr('canvasLabel') + ' ' + tr('helpKeys') + '. ' + tr('standingsKey') + '.');
-  $('a11yLink').href = 'accessibility.html?lang=' + I18N.lang; $('privLink').href = 'privacy.html?lang=' + I18N.lang;
+  $('appLink').href = 'install.html?lang=' + I18N.lang; $('a11yLink').href = 'accessibility.html?lang=' + I18N.lang; $('privLink').href = 'privacy.html?lang=' + I18N.lang;
   paintHow(); paintBest(); paintSnd(); setStreak(); updateHud(); setHelp();
   if (G && G.state === 'over' && $('result').open) showResult();
 }
