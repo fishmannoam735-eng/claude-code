@@ -1,4 +1,4 @@
-# Store listing: Midway Derby / דרבי הלונה פארק
+# Store listing: Midway Derby / לונה דרבי
 
 App id: `app.midwayderby` (cannot change after the first upload). Category: Games > Casual. Price: free. Ads: none. In-app purchases: none.
 
@@ -15,7 +15,7 @@ Step into the funfair tent and race five carousel horses. Roll the ball up the w
 - In English and Hebrew
 
 ## עברית
-**שם:** דרבי הלונה פארק
+**שם:** לונה דרבי
 **תיאור קצר:** גלגלו את הכדור לתוך החורים ודהרו עם סוס הקרוסלה שלכם לקו הסיום!
 **תיאור מלא:**
 היכנסו לאוהל הלונה פארק והתחרו מול חמישה סוסי קרוסלה. גלגלו את הכדור במעלה מסלול העץ: חור "צעד" מקדם את הסוס בצעד אחד, "טרוט" בשניים, "דהרה" בשלושה, וחור הזהב נותן בונוס. שלוש פגיעות ברצף פותחות רצף חם שמכפיל את החור הבא. הראשון בקו הסיום מנצח.
