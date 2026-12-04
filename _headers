@@ -6,3 +6,9 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+/midway-derby.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="midway-derby.apk"
+  Cache-Control: no-cache
+/apk.json
+  Cache-Control: no-cache
