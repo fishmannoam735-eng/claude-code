@@ -16,7 +16,8 @@ import horseOrange from '../art/horse_orange.webp';
 import horsePurple from '../art/horse_purple.webp';
 import horseYellow from '../art/horse_yellow.webp';
 import bgUrl from '../art/bg.webp';
-import coverUrl from '../art/cover.webp';
+import bannerUrl from '../art/banner.webp';
+import signUrl from '../art/sign.webp';
 import laneArtUrl from '../art/lane.webp';
 import turfUrl from '../art/turf.webp';
 import standUrl from '../art/stand.webp';
@@ -997,7 +998,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !$('update').classList.contains('show')) return; reloaded = true; location.reload(); });
 }
 
-document.getElementById('start').style.backgroundImage = `url(${coverUrl})`;
+$('hero').style.backgroundImage = `url(${bannerUrl})`; $('sign').style.backgroundImage = `url(${signUrl})`;
 $('loading').remove();
 window.__derby = { ball, horses, get G() { return G; }, get paused() { return paused; }, start, HOLES, S, release: (vx, vy) => { if (ball.state === 'ready') { drag = null; release({ vx, vy }); } }, camera, changeLang, win: () => { horses[0].steps = STEPS - 1; award(HOLES[3]); } };
 // keep the hand hint on the ball
