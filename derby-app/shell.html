@@ -45,6 +45,9 @@ html,body{margin:0;height:100%;background:#120814;overflow:hidden;touch-action:n
 .sign{position:relative;z-index:1;width:min(94vw,460px);aspect-ratio:352/188;margin:-16vw auto 0;background:center/contain no-repeat;container-type:inline-size;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))}
 @media (min-width:500px){.sign{margin-top:-90px}}
 #start.show{display:flex}
+.a11yfab{position:fixed;z-index:7;top:calc(env(safe-area-inset-top) + 8px);inset-inline-start:10px;width:52px;height:52px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#0b3d91;border-color:#ffe2a0;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.a11yfab:hover{background:#1450b5}
+#a11yDlg a{color:#ffe2a0;font-weight:700}#a11yDlg h2:focus{outline:none}#a11yDlg .keys{text-align:start;margin:0 0 12px;line-height:1.5}
 
 .card{position:relative;margin:auto auto calc(env(safe-area-inset-bottom) + 14px);width:min(92vw,440px);text-align:center;padding:16px 16px 10px}
 #start h1{margin:0 0 1cqw;max-width:66cqw;text-align:center;font:900 9cqw/1.05 "Arial Black",Impact,system-ui;color:#ffc93c;background:linear-gradient(#fff6c0,#ffc93c 55%,#f08a1a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 0 #5a1a00) drop-shadow(0 0 18px rgba(255,150,30,.7))}
@@ -104,6 +107,7 @@ html.calm #hand .dot{transform:translateY(35px)}html.calm #hand .arrow{opacity:1
 <div id="sr" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="srA" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 <main id="start" class="show">
+  <button id="a11yBtn" class="ib a11yfab" type="button" data-t-label="a11yOpen"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="5.6" r="1.7" fill="currentColor"/><path d="M6.2 8.6l5.8 1.3 5.8-1.3M12 9.9v4.2M12 14.1l-2.8 5.2M12 14.1l2.8 5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <div id="hero" aria-hidden="true"></div>
   <div class="sign" id="sign"><h1 id="title" data-t="appName"></h1></div>
   <div class="card">
@@ -122,26 +126,33 @@ html.calm #hand .dot{transform:translateY(35px)}html.calm #hand .arrow{opacity:1
 <dialog id="pauseDlg" aria-labelledby="pauseTitle"><h2 id="pauseTitle" data-t="paused"></h2><p data-t="pausedText"></p>
 <button class="lv" type="button" id="resumeBtn" data-t="resume"></button>
 <div class="row"><button class="lv alt" type="button" id="pHow" data-t="howToPlay"></button><button class="lv alt" type="button" id="pSet" data-t="settings"></button></div>
+<button class="lv alt" type="button" id="pA11y" data-t="a11yTitle"></button>
 <button class="lv alt" type="button" id="quitBtn" data-t="quit"></button></dialog>
 <dialog id="howDlg" aria-labelledby="howTitle"><h2 id="howTitle" data-t="howTitle"></h2><ol id="howList"></ol><button class="lv" type="button" data-close data-t="close"></button></dialog>
 <dialog id="setDlg" aria-labelledby="setTitle"><h2 id="setTitle" data-t="settings"></h2>
 <fieldset><legend data-t="setLanguage"></legend>
   <label class="opt"><input type="radio" name="lang" value="he"><span lang="he">עברית</span></label>
   <label class="opt"><input type="radio" name="lang" value="en"><span lang="en">English</span></label></fieldset>
+<fieldset><legend data-t="setSound"></legend>
+  <label class="opt"><input type="checkbox" id="optSound"><span data-t="sound"></span></label>
+  <label class="opt"><input type="checkbox" id="optMusic"><span data-t="music"></span></label></fieldset></fieldset>
+<button class="lv alt" type="button" id="sA11y" data-t="a11yTitle"></button>
+<button class="lv" type="button" data-close data-t="close"></button></dialog>
+<dialog id="a11yDlg" aria-labelledby="a11yTitle"><h2 id="a11yTitle" tabindex="-1"><span aria-hidden="true"><svg width="24" height="24" style="vertical-align:-5px" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="5.6" r="1.7" fill="currentColor"/><path d="M6.2 8.6l5.8 1.3 5.8-1.3M12 9.9v4.2M12 14.1l-2.8 5.2M12 14.1l2.8 5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span> <span data-t="a11yTitle"></span></h2>
 <fieldset><legend data-t="setControls"></legend>
   <label class="opt"><input type="radio" name="ctl" value="drag"><span data-t="ctlDrag"></span></label>
   <label class="opt"><input type="radio" name="ctl" value="switch"><span data-t="ctlSwitch"></span></label>
   <label class="opt" style="display:block"><span data-t="setSweep" id="sweepLbl"></span>
     <select id="sweep" aria-labelledby="sweepLbl" style="display:block;width:100%;margin-top:6px;min-height:40px;font:inherit;background:#2a0a14;color:#fff3dc;border:1px solid #c9932e;border-radius:8px">
       <option value="0.5" data-t="slow"></option><option value="1" data-t="medium"></option><option value="1.6" data-t="fast"></option></select></label></fieldset>
-<fieldset><legend data-t="setMore"></legend>
+<fieldset><legend data-t="a11yDisplay"></legend>
   <label class="opt"><input type="checkbox" id="optRelaxed"><span data-t="setRelaxed"></span></label>
   <label class="opt"><input type="checkbox" id="optCaptions"><span data-t="setCaptions"></span></label>
   <label class="opt"><input type="checkbox" id="optMotion"><span data-t="setMotion"></span></label>
   <label class="opt"><input type="checkbox" id="optBig"><span data-t="setBigText"></span></label>
-  <label class="opt"><input type="checkbox" id="optHint"><span data-t="setHint"></span></label>
-  <label class="opt"><input type="checkbox" id="optSound"><span data-t="sound"></span></label>
-  <label class="opt"><input type="checkbox" id="optMusic"><span data-t="music"></span></label></fieldset>
+  <label class="opt"><input type="checkbox" id="optHint"><span data-t="setHint"></span></label></fieldset>
+<p class="keys" data-t="a11yKeys"></p>
+<p><a id="a11yStmt" href="accessibility.html" data-t="a11yStatement"></a></p>
 <button class="lv" type="button" data-close data-t="close"></button></dialog>
 <div id="update" role="status"><span data-t="updateReady"></span><button class="ib" type="button" id="reloadBtn" data-t="reload"></button></div>
 <div id="loading" role="status">Lighting up the fair…</div>

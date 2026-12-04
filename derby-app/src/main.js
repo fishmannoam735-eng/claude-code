@@ -933,17 +933,27 @@ $('howBtn').addEventListener('click', () => openDlg($('howDlg')));
 function paintHow() { const ol = $('howList'); ol.innerHTML = ''; for (const s of D().how) { const li = document.createElement('li'); li.textContent = s; ol.append(li); } }
 
 // ---- Settings
-function openSettings() {
-  const d = $('setDlg');
-  d.querySelectorAll('input[name=lang]').forEach(r => { r.checked = r.value === I18N.lang; });
-  d.querySelectorAll('input[name=ctl]').forEach(r => { r.checked = r.value === S.ctl; });
+function fillOpts() {
+  document.querySelectorAll('input[name=lang]').forEach(r => { r.checked = r.value === I18N.lang; });
+  document.querySelectorAll('input[name=ctl]').forEach(r => { r.checked = r.value === S.ctl; });
   $('sweep').value = String(S.sweep);
   $('optRelaxed').checked = S.relaxed; $('optCaptions').checked = S.captions; $('optMotion').checked = S.motion; $('optBig').checked = S.big; $('optHint').checked = S.hint;
   $('optSound').checked = A.prefs.sound; $('optMusic').checked = A.prefs.music;
-  openDlg(d);
 }
+function openSettings() { fillOpts(); openDlg($('setDlg')); }
+// accessibility: icon on the opening screen, entry in Settings and in the pause menu (a race stays paused while it is open)
+function openA11y() {
+  fillOpts();
+  const inRace = !!(G && (G.state === 'race' || G.state === 'countdown'));
+  const a = $('a11yStmt'); a.href = 'accessibility.html?lang=' + I18N.lang;
+  if (inRace) { a.target = '_blank'; a.rel = 'noopener'; } else { a.removeAttribute('target'); a.removeAttribute('rel'); }
+  openDlg($('a11yDlg'), $('a11yTitle'));
+}
+$('a11yBtn').addEventListener('click', openA11y);
+$('pA11y').addEventListener('click', openA11y);
+$('sA11y').addEventListener('click', openA11y);
 $('setBtn').addEventListener('click', openSettings);
-$('setDlg').addEventListener('change', e => {
+const onOpt = e => {
   const el = e.target;
   if (el.name === 'lang') { changeLang(el.value); return; }
   if (el.name === 'ctl') { S.ctl = el.value; SW.phase = 'idle'; hideAim(); setHelp(); }
@@ -956,7 +966,8 @@ $('setDlg').addEventListener('change', e => {
   if (el.id === 'optSound') { A.unlockAll(); A.setSound(el.checked); paintSnd(); }
   if (el.id === 'optMusic') { A.unlockAll(); A.setMusic(el.checked); paintSnd(); }
   saveS(); applyS();
-});
+};
+$('setDlg').addEventListener('change', onOpt); $('a11yDlg').addEventListener('change', onOpt);
 
 // ---- language
 function paintBest() {
