@@ -1,0 +1,8 @@
+{
+  "appId": "app.midwayderby",
+  "appName": "Midway Derby",
+  "webDir": "dist",
+  "backgroundColor": "#120814",
+  "android": { "allowMixedContent": false, "captureInput": true },
+  "ios": { "contentInset": "never" }
+}
