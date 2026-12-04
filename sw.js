@@ -1,5 +1,5 @@
 // Midway Derby offline cache. VERSION changes on every build, so a new build replaces the old files.
-const VERSION = 'derby-e3ef49b154';
+const VERSION = 'derby-659dbf3ca5';
 const FILES = ['./', 'index.html', 'accessibility.html', 'privacy.html', 'install.html', 'icons/install-qr.png', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => {
