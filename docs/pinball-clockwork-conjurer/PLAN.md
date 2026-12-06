@@ -1,0 +1,129 @@
+# THE CLOCKWORK CONJURER — fantasy inventor's magic-lab pinball table
+
+Status: concept locked 2026-12-06 (concept-v2-annex.webp is the reference).
+Camera: standing human POV — eye height ~170 cm just behind the lockdown bar,
+pitch ~38° down the 6.5°-tilted playfield, ~55° vertical FOV, fixed during live play.
+All global pinball rules apply (banner cards not camera moves, nudge/tilt, outlane fix,
+Volcano feel numbers, smoothness rules, bot-sim before showing).
+Art: Gemini-generated; Noam runs the prompts and delivers pictures via share links
+(share.gemini.google / gemini.google.com / lh3.googleusercontent.com are allowed on the
+Noam_code environment).
+
+## Theme
+
+A wizard-inventor's workshop fusing magic and machinery: aged blueprint-parchment
+playfield with glowing arcane ink, brass gears, bubbling potion vat (real liquid),
+Tesla-like arcane coils, a floating grimoire, a glass-orb Arcane Reactor, and a brass
+clockwork dragon familiar perched on the back panel.
+
+## Layout (table mm, width 520, length ~900, flippers y≈68)
+
+Six shots fanned left → right from the flippers:
+
+1. Aether Loop (left orbit) — through a brass astrolabe spinner, around behind the
+   reactor, exits to the L-A-B top lanes or clean through to the right orbit (combo).
+2. Grimoire Vault scoop (back-left) — guarded by 3 gear drop targets; the floating
+   spellbook slams shut on the ball to start a spell mission (Fire / Frost / Storm).
+3. Enchanter's Annex lift (upper-left) — entry lane + visible brass chain-lift up and
+   over the left cabinet wall onto the oversized annex deck. Entry via the mechanical-
+   gauntlet side-flipper toss (sim-tuned, exit-angle histogram aimed at the lane) or a
+   lit diverter off the Aether Loop. Zone trigger, not a line crossing.
+4. Containment Lock (center) — saucer in front of the Arcane Reactor orb; holds 3.3 s,
+   kick 650. Three locks → OVERLOAD multiball (reactor overcharges, lights blow out,
+   one second of darkness, multiball erupts in blue arc-light).
+5. Alembic Ramp (right-center) — copper ramp into a transparent glass-tube rail
+   (Catmull-Rom, max h ~46) across the back wall, dropping into the LEFT inlane.
+6. Chimney Flue (right orbit) — feeds the arcane-coil bumper nest from the top; soft
+   plunge off the crossbow launcher parks on a "Flue" rollover skill shot.
+
+Plus: L-A-B rollovers at the top (lane change on flippers); 3 crystal standup targets
+re-sited in an arc just below-right of the annex (~y 430–480, facing the flippers —
+the concept edit painted over their original spot); bubbling potion vat with real
+liquid beside the left sling; "Springwork Boot" kickback on the left outlane; plunger
+lane on the right wall. The orrery goes on a raised brass pedestal beside the reactor
+(or gets a solid collider) — never where the ball rolls unprotected. The mechanical
+gauntlet is wall-mounted as a real side flipper (in the concept art it lies on the
+field as a prop).
+
+## Mini playfield — The Enchanter's Annex (oversized, overhangs the cabinet)
+
+- ~260 wide × 280 deep, raised h≈26, spanning y≈420–700; starts inside the table at
+  x≈60 and extends past the left wall to x≈−200, overhanging on carved brass brackets
+  and one large gear (own physics world, so negative x is free).
+- Entry: brass chain-lift carries the ball up over the cabinet wall onto the desk.
+- Contents: two quill flippers (bottom-right, angled back toward the table, driven by
+  the main buttons); 3 rune targets along the top edge (all 3 = Enchantment Complete →
+  super jackpot); one unstable-crystal bumper (kick cut to 0 at timer end); the
+  Inkwell — a saucer holding ~1.5 s, stamps a glowing seal, worth a rune when lit;
+  a quill-rail micro-loop along the outer overhanging edge (ball rides the rim over
+  open air).
+- Timer 30 s, then flippers dead and the ball drains into a copper return pipe under
+  the wall to the left inlane. Sim the deck for juggling traps.
+- Camera: main POV camera never widens for the overhang; on transfer, cut to the deck
+  close-up framing the whole annex (any aspect), shrunken score pops; cut back on
+  return.
+
+## Rules flow
+
+3 crystals → spell mission lit at the Vault · ramp+orbit combos → reactor charge
+rises · 3 containment locks → OVERLOAD multiball · Annex cleared → super jackpot.
+
+## Flipper designs
+
+- Main pair — Clockwork Flippers: polished oak bats, brass gear hubs with gears that
+  visibly spin on each flip, glowing rune on the striking edge, copper rivets, steam
+  puff + whirr/hiss layered per flip.
+- Side flipper — The Mechanical Gauntlet (right wall): articulated brass arm and hand;
+  fingers flex and wrist pistons compress on the flip (vertex bend; collider stays a
+  plain flipper capsule). Angles picked in the node sim like Volcano's severed-hand
+  numbers (start from rest 228 / up 165 / len 66, sweep, read the exit-angle
+  histogram until it points at the annex lift lane).
+- Annex pair — Quill Flippers: enchanted silver quills, glowing blue ink dripping and
+  trailing on flips.
+
+## Immersion FX (named)
+
+1. Reactor charge engine — master energy level: orb plasma speed/brightness, hum
+   pitch and arc frequency rise with progress; overload blackout → multiball.
+2. Rune guidance — glowing ink flows along blueprint lines from flippers to the lit
+   shot (animated glow-map flow; replaces arrow inserts).
+3. Real potion liquid — bubbling transparent green vat; splashes when the ball
+   passes; drifting bubbles and steam.
+4. Arc lightning bumpers — arcs jump between the three coils on hits + shockwave
+   ring, kicker snap, per-bumper-pitched ZAP.
+5. Clockwork dragon — head follows the ball, steam snorts, wings + roar at mission
+   start (banner card, no camera move), claw-snatches the ball at the Vault scoop.
+6. Floating grimoire — hovers with flapping pages; slams shut to catch the ball at
+   mission start.
+7. The orrery — spins faster as the bonus multiplier grows.
+8. Steam & spark particles — vents puff on sling kicks; gear drop targets shed
+   golden sparks.
+9. Lighting states — warm candle vs cold blue arc light; mission GI dims to runes,
+   crystals and reactor only (swap lights, ≤8 total).
+10. Workshop sound bed — ticking clocks, bubbling retorts, gear whirs, distant
+    thunder, panning with ball x; all synthesized Web Audio.
+11. POV realism — glass-reflection ghosting, dust motes in volumetric beams, nudge =
+    shoulder-shove camera jolt + table mm jolt.
+12. Enchanted ball — after a containment lock, glowing blue runes orbit the chrome
+    ball and fade over ~5 s (reflectivity kept).
+13. 3D score & banners — brass-engraved extruded digits on a riveted copper panel,
+    floating 3D score pops, gold banner cards.
+
+All particles instanced single systems; ripples/arcs shader-only; smoothness rules
+hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
+
+## Stages
+
+1. Concept — DONE (concept-v1.jpg, concept-v2-annex.webp).
+2. Engine — layout.js, 1200 Hz physics (Volcano feel numbers + outlane fix),
+   standing-POV camera, nudge/tilt, annex deck + gauntlet side flipper (sim-tuned),
+   synthesized sounds; bot-sim drains/outlanes/annex traps before showing.
+3. Art — Gemini orthographic playfield painting (prompt already delivered to Noam:
+   flat top-down, no flippers/bumpers/ball/text, zones bottom to top), overlay check,
+   inpainting, glow masks.
+4. 3D dressing + creature — Gemini side-view dragon picture → image-to-3D or
+   procedural sculpt; shader-animated head/jaw/wings/breathing; head follows ball.
+5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
+   claude.ai artifact; Netlify only when Noam says.
+
+Each stage waits for Noam's yes.
