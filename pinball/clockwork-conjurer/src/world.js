@@ -1,0 +1,912 @@
+// The 3D world: tilted table group, cabinet, playfield, toys, ball, lights.
+// Table space: x across, y up the table, h above the playfield (mm). In the table
+// group that is (x, h, -y); the group is tilted 6.5° so the far end is higher.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as L from './layout.js';
+import { Path } from './physics.js';
+import { FX } from './fx.js';
+import * as T from './textures.js';
+
+const R = L.BALL_R;
+export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
+
+// 2D table shape -> extruded geometry standing on h = h0, height `depth`.
+function extrude(pts, depth, h0 = 0, bevel = 0) {
+  const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 12 });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, h0, 0);
+  return g;
+}
+function shapeGeo(pts, h = 0) {
+  const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+  g.rotateX(-Math.PI / 2); g.translate(0, h, 0);
+  return g;
+}
+function gearShape(rOut, rIn, teeth, hole = 0) {
+  const s = new THREE.Shape();
+  for (let k = 0; k < teeth; k++) {
+    const a0 = (k / teeth) * Math.PI * 2, st = (Math.PI * 2) / teeth;
+    const p = [[rIn, a0], [rOut, a0 + st * 0.15], [rOut, a0 + st * 0.45], [rIn, a0 + st * 0.6]];
+    p.forEach(([r, a], i) => (k === 0 && i === 0 ? s.moveTo(Math.cos(a) * r, Math.sin(a) * r) : s.lineTo(Math.cos(a) * r, Math.sin(a) * r)));
+  }
+  s.closePath();
+  if (hole) { const h = new THREE.Path(); h.absarc(0, 0, hole, 0, Math.PI * 2, true); s.holes.push(h); }
+  return s;
+}
+// flat gear lying on the table (h0 .. h0+depth)
+function gearGeo(rOut, rIn, teeth, depth, hole = 0) {
+  const g = new THREE.ExtrudeGeometry(gearShape(rOut, rIn, teeth, hole), { depth, bevelEnabled: false, curveSegments: 10 });
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+// Polyline wall: boxes + joint cylinders, merged.
+function wallGeo(pts, r, h, h0 = 0) {
+  const parts = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 0.01) continue;
+    const g = new THREE.BoxGeometry(len, h, 2 * r);
+    g.rotateY(Math.atan2(by - ay, bx - ax));
+    g.translate((ax + bx) / 2, h0 + h / 2, -(ay + by) / 2);
+    parts.push(g);
+  }
+  for (const [x, y] of pts) { const c = new THREE.CylinderGeometry(r, r, h, 12); c.translate(x, h0 + h / 2, -y); parts.push(c); }
+  for (const p of parts) { if (p.index) continue; }
+  return mergeGeometries(parts.map((p) => p.toNonIndexed()));
+}
+// Tapered capsule along +x (pivot at origin), in local 2D -> extruded.
+function capsuleShape(len, r0, r1, n = 16) {
+  const pts = [];
+  for (let i = 0; i <= n; i++) { const a = Math.PI / 2 + (i / n) * Math.PI; pts.push([Math.cos(a) * r0, Math.sin(a) * r0]); }
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI; pts.push([len + Math.cos(a) * r1, Math.sin(a) * r1]); }
+  return pts;
+}
+function tubeAlong(pts3, radius, seg = 120, radial = 12) {
+  const curve = new THREE.CatmullRomCurve3(pts3);
+  return new THREE.TubeGeometry(curve, seg, radius, radial, false);
+}
+
+export class World {
+  constructor(renderer, table, opts = {}) {
+    this.renderer = renderer;
+    this.t = table;
+    this.time = 0;
+    this.dim = 1; this.blackout = 0;
+    const scene = (this.scene = new THREE.Scene());
+    scene.background = new THREE.Color(0x0b0705);
+    scene.fog = new THREE.Fog(0x0b0705, 2600, 5200);
+
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.55;
+
+    // ----------------------------------------------------- materials
+    const M = (this.M = {});
+    M.brass = new THREE.MeshStandardMaterial({ color: 0xd4a84f, metalness: 1, roughness: 0.28 });
+    M.brassDark = new THREE.MeshStandardMaterial({ color: 0x9a7330, metalness: 1, roughness: 0.4 });
+    M.copper = new THREE.MeshStandardMaterial({ color: 0xc06a3c, metalness: 1, roughness: 0.32 });
+    M.chrome = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, metalness: 1, roughness: 0.07 });
+    M.steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.25 });
+    M.rubber = new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.65 });
+    M.blackRubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
+    const wood = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 3); wood.repeat.set(0.004, 0.004);
+    const oakT = T.woodTexture('#b37a43', '#2e190b', 256, 256, 9); oakT.repeat.set(0.02, 0.02);
+    M.oak = new THREE.MeshStandardMaterial({ color: 0xc58a4e, map: oakT, roughness: 0.45 });
+    const woodBox = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 4); woodBox.repeat.set(1, 3);
+    M.cabinet = new THREE.MeshStandardMaterial({ color: 0x8a5530, map: woodBox, roughness: 0.55 });
+    M.cabinetEx = new THREE.MeshStandardMaterial({ color: 0x8a5530, map: wood, roughness: 0.55 });
+    M.cabinetDark = new THREE.MeshStandardMaterial({ color: 0x3a2214, map: wood, roughness: 0.6 });
+    // cover glass: black + additive, so only faint reflections (ghosting) show
+    M.glass = new THREE.MeshBasicMaterial({ color: 0x000000, envMap: scene.environment, combine: THREE.MixOperation, reflectivity: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    M.glassTube = new THREE.MeshStandardMaterial({ color: 0x9fc4e0, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.35 });
+    M.hole = new THREE.MeshBasicMaterial({ color: 0x050302 });
+
+    // ----------------------------------------------------- table group
+    const tg = (this.tg = new THREE.Group());
+    tg.rotation.x = (L.TILT_DEG * Math.PI) / 180;
+    scene.add(tg);
+    this.fx = new FX(tg, T.softDot());
+
+    this.buildLights();
+    this.buildCabinet();
+    this.buildPlayfield();
+    this.buildWalls();
+    this.buildToys();
+    this.buildFlippers();
+    this.buildRamp();
+    this.buildAnnex();
+    this.buildBackbox();
+    this.buildInserts();
+    this.buildBall();
+
+    // shadows: cast from toys + ball, received by the playfield/deck
+    tg.traverse((o) => { if (o.isMesh && !o.userData.noShadow && !o.material.transparent) { o.castShadow = true; } });
+    this.playfield.receiveShadow = true; this.playfield.castShadow = false;
+    this.deckBoard.receiveShadow = true;
+  }
+
+  // -------------------------------------------------------------- lights (≤ 8)
+  buildLights() {
+    const s = this.scene, tg = this.tg;
+    this.hemi = new THREE.HemisphereLight(0xffe2b0, 0x281408, 0.55);
+    s.add(this.hemi);
+    const key = (this.key = new THREE.DirectionalLight(0xffe6c0, 1.7));
+    key.position.set(-120, 1500, 420);   // over the player's shoulder: no clearcoat hotspot in view
+    key.target.position.set(262, 0, -480);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    const sc = key.shadow.camera; sc.left = -700; sc.right = 700; sc.top = 700; sc.bottom = -700; sc.near = 200; sc.far = 3500;
+    key.shadow.bias = -0.0006; key.shadow.normalBias = 0.6;
+    tg.add(key); tg.add(key.target);
+    this.reactorLight = new THREE.PointLight(0x66ccff, 1.2, 420, 1.6); this.reactorLight.position.copy(V(L.REACTOR.x, L.REACTOR.y, 70)); tg.add(this.reactorLight);
+    this.nestLight = new THREE.PointLight(0xa080ff, 0.9, 360, 1.6); this.nestLight.position.copy(V(360, 765, 90)); tg.add(this.nestLight);
+    this.annexLight = new THREE.PointLight(0xffb060, 0.9, 520, 1.5); this.annexLight.position.copy(V(-90, 640, 200)); tg.add(this.annexLight);
+    this.flashLight = new THREE.PointLight(0xffffff, 0, 900, 1.2); this.flashLight.position.copy(V(244, 400, 260)); tg.add(this.flashLight);
+    this.candle = new THREE.PointLight(0xff9a40, 0.8, 700, 1.4); this.candle.position.copy(V(250, 120, 200)); tg.add(this.candle);
+  }
+
+  // -------------------------------------------------------------- cabinet
+  buildCabinet() {
+    const tg = this.tg, M = this.M;
+    const add = (g, m) => { const o = new THREE.Mesh(g, m); tg.add(o); return o; };
+    const box = (x0, x1, y0, y1, h0, h1, m) => { const g = new THREE.BoxGeometry(x1 - x0, h1 - h0, y1 - y0); g.translate((x0 + x1) / 2, (h0 + h1) / 2, -(y0 + y1) / 2); return add(g, m); };
+    // body under the playfield
+    box(-36, 560, -110, 1000, -170, -2, M.cabinetDark);
+    // side rails (low on the left so the annex can pass over)
+    box(-36, -2, -110, 1000, -2, 30, M.cabinet);
+    box(526, 560, -110, 1000, -2, 40, M.cabinet);
+    box(-36, 560, 962, 1000, -2, 64, M.cabinet);
+    // brass side-rail caps
+    box(-38, -2, -110, 1000, 30, 34, M.brassDark);
+    box(526, 562, -110, 1000, 40, 44, M.brassDark);
+    // top corners outside the arcs
+    add(extrude([[0, 820], ...L.arc(140, 820, 140, 180, 90).slice(1), [0, 962]], 40), M.cabinetEx);
+    add(extrude([[524, 962], ...L.arc(384, 820, 140, 90, 0)], 40), M.cabinetEx);
+    // front / apron area
+    box(-36, 560, -110, -60, -2, 52, M.cabinet);
+    const bar = new THREE.CapsuleGeometry(14, 590, 6, 16); bar.rotateZ(Math.PI / 2); bar.translate(262, 62, 84); add(bar, M.chrome);
+    // apron: covers the drain (y < 34) between the cabinet walls
+    const apron = extrude([[0, -60], [524, -60], [524, 30], [488, 30], [488, 20], [330, 20], [300, 34], [188, 34], [158, 20], [0, 20]], 18);
+    add(apron, new THREE.MeshStandardMaterial({ color: 0x2a3d52, metalness: 0.6, roughness: 0.45 }));
+    add(extrude([[2, 20], [158, 20], [188, 34], [300, 34], [330, 20], [486, 20], [486, 23], [330, 23], [300, 37], [188, 37], [158, 23], [2, 23]], 2, 18), M.brass);
+    // plunger: crossbow launcher in the shooter lane
+    const pl = (this.plunger = new THREE.Group());
+    const rod = new THREE.CylinderGeometry(4, 4, 90, 12); rod.rotateX(Math.PI / 2); rod.translate(0, 0, 45); pl.add(new THREE.Mesh(rod, M.chrome));
+    const tip = new THREE.CylinderGeometry(9, 9, 10, 16); tip.rotateX(Math.PI / 2); tip.translate(0, 0, 0); pl.add(new THREE.Mesh(tip, M.blackRubber));
+    const knob = new THREE.SphereGeometry(16, 20, 14); knob.translate(0, 0, 150); pl.add(new THREE.Mesh(knob, M.brass));
+    const spring = tubeAlong(Array.from({ length: 60 }, (_, i) => new THREE.Vector3(Math.cos(i * 0.9) * 7, Math.sin(i * 0.9) * 7, 10 + i * 1.1)), 1.1, 200, 6);
+    this.spring = new THREE.Mesh(spring, M.steel); pl.add(this.spring);
+    pl.position.copy(V(L.SHOOTER.x, L.SHOOTER.y - R - 6, R));
+    tg.add(pl);
+    // crossbow limbs
+    const bow = new THREE.TorusGeometry(46, 2.4, 8, 24, Math.PI * 0.7); bow.rotateX(-Math.PI / 2); bow.rotateY(Math.PI * 0.15 + Math.PI / 2);
+    const bowM = new THREE.Mesh(bow, M.brassDark); bowM.position.copy(V(L.SHOOTER.x, -20, 34)); tg.add(bowM);
+    // kickback "Springwork Boot" piston in the left wall
+    const kb = (this.kickback = new THREE.Group());
+    const kbr = new THREE.CylinderGeometry(5, 5, 30, 12); kbr.rotateZ(Math.PI / 2); kbr.translate(-8, 0, 0); kb.add(new THREE.Mesh(kbr, M.chrome));
+    const boot = new THREE.BoxGeometry(14, 18, 26); boot.translate(6, 0, 0); kb.add(new THREE.Mesh(boot, M.brass));
+    kb.position.copy(V(0, 118, 12)); tg.add(kb);
+  }
+
+  // -------------------------------------------------------------- playfield
+  buildPlayfield() {
+    const { map, emissive, uvOf } = T.playfieldTextures();
+    this.pfEmissive = emissive;
+    const outer = L.WALLS.find((w) => w.name === 'outer').pts;
+    const pts = [[0, 0], ...outer.slice(1, -1), [524, 0]];
+    const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ShapeGeometry(s, 24);
+    const pos = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) { const [u, v] = uvOf(pos.getX(i), pos.getY(i)); uv.setXY(i, u, v); }
+    g.rotateX(-Math.PI / 2);
+    this.pfMat = new THREE.MeshPhysicalMaterial({ map, color: 0xc4b294, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.22 });
+    this.playfield = new THREE.Mesh(g, this.pfMat);
+    this.tg.add(this.playfield);
+    // glass over the cabinet (faint reflections = POV realism)
+    const glass = new THREE.PlaneGeometry(560, 1080); glass.rotateX(-Math.PI / 2); glass.translate(262, 96, -480);
+    this.glass = new THREE.Mesh(glass, this.M.glass); this.glass.userData.noShadow = true; this.glass.renderOrder = 10;
+    this.tg.add(this.glass);
+  }
+
+  buildWalls() {
+    const tg = this.tg, M = this.M;
+    const byMat = { metal: [], wall: [], cabinet: [] };
+    for (const w of L.WALLS) {
+      if (w.name === 'outer') continue;
+      const g = wallGeo(w.pts, w.r, w.h);
+      (w.mat === 'metal' ? byMat.metal : byMat.wall).push(g);
+    }
+    // outer wall: wooden inner face
+    const outer = L.WALLS.find((w) => w.name === 'outer');
+    byMat.cabinet.push(wallGeo(outer.pts, 5, 40));
+    tg.add(new THREE.Mesh(mergeGeometries(byMat.metal), M.brass));
+    tg.add(new THREE.Mesh(mergeGeometries(byMat.wall), M.brassDark));
+    tg.add(new THREE.Mesh(mergeGeometries(byMat.cabinet), M.cabinetEx));
+    // posts: chrome stem, rubber ring, jewel cap
+    const jewel = new THREE.MeshStandardMaterial({ color: 0xff7030, emissive: 0xff5010, emissiveIntensity: 1.2, roughness: 0.2 });
+    for (const p of L.POSTS) {
+      const g = new THREE.Group(); g.position.copy(V(p.x, p.y));
+      const stem = new THREE.CylinderGeometry(p.r * 0.55, p.r * 0.55, 30, 12); stem.translate(0, 15, 0); g.add(new THREE.Mesh(stem, M.chrome));
+      const ring = new THREE.TorusGeometry(p.r - 1.5, 3, 8, 20); ring.rotateX(Math.PI / 2); ring.translate(0, 12, 0); g.add(new THREE.Mesh(ring, M.rubber));
+      const cap = new THREE.SphereGeometry(p.r * 0.75, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(0, 30, 0); g.add(new THREE.Mesh(cap, jewel));
+      tg.add(g);
+    }
+    // shooter gate wire
+    for (const gt of L.GATES) {
+      const g = wallGeo([gt.a, gt.b], 1.2, 2, 22); tg.add(new THREE.Mesh(g, M.chrome));
+    }
+  }
+
+  // -------------------------------------------------------------- toys
+  buildToys() {
+    const tg = this.tg, M = this.M;
+    this.bumpers = [];
+    const coilM = new THREE.MeshStandardMaterial({ color: 0xd07a40, metalness: 1, roughness: 0.25 });
+    for (const b of L.BUMPERS) {
+      const g = new THREE.Group(); g.position.copy(V(b.x, b.y));
+      const collar = gearGeo(b.r + 12, b.r + 8, 14, 6, b.r - 2); g.add(new THREE.Mesh(collar, M.brass));
+      const skirt = new THREE.CylinderGeometry(b.r, b.r + 3, 10, 28); skirt.translate(0, 5, 0); g.add(new THREE.Mesh(skirt, M.copper));
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; const bolt = new THREE.SphereGeometry(1.8, 8, 6); bolt.translate(Math.cos(a) * (b.r + 9), 6.5, Math.sin(a) * (b.r + 9)); g.add(new THREE.Mesh(bolt, M.chrome)); }
+      const helix = []; for (let i = 0; i <= 90; i++) { const a = i * 0.42; helix.push(new THREE.Vector3(Math.cos(a) * (b.r - 4), 12 + i * 0.26, Math.sin(a) * (b.r - 4))); }
+      g.add(new THREE.Mesh(tubeAlong(helix, 1.7, 220, 6), coilM));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(b.r + 1, 2.4, 10, 32).rotateX(Math.PI / 2), M.chrome); ring.position.y = 14; g.add(ring);
+      const domeM = new THREE.MeshStandardMaterial({ color: 0x8fb8ff, emissive: 0x4a6cff, emissiveIntensity: 0.5, transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(b.r - 3, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeM); dome.position.y = 36; dome.userData.noShadow = true; g.add(dome);
+      const coreM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9fd0ff, emissiveIntensity: 1.5 });
+      const core = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 10), coreM); core.position.y = 40; g.add(core);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(b.r - 7, b.r - 4, 5, 24), M.brass); cap.position.y = 36 + b.r - 2; g.add(cap);
+      const emb = new THREE.Mesh(new THREE.CircleGeometry(b.r - 8, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffffff, emissiveMap: T.glyphTexture(this.bumpers.length, '#bcf'), emissiveIntensity: 1 }));
+      emb.position.y = 36 + b.r + 0.7; g.add(emb);
+      tg.add(g);
+      this.bumpers.push({ id: b.id, g, ring, domeM, coreM, emb: emb.material, flash: 0, jolt: new THREE.Vector2(), pos: V(b.x, b.y, 40) });
+    }
+
+    // Arcane Reactor: brass base, glass orb, plasma core, cage rings; orrery above.
+    const r = L.REACTOR, rg = (this.reactor = new THREE.Group()); rg.position.copy(V(r.x, r.y));
+    rg.add(new THREE.Mesh(gearGeo(r.r + 6, r.r + 1, 30, 10), M.brass));
+    const pedestal = new THREE.CylinderGeometry(r.r - 6, r.r, 14, 40); pedestal.translate(0, 7, 0); rg.add(new THREE.Mesh(pedestal, M.copper));
+    this.plasmaU = { t: { value: 0 }, charge: { value: 0 }, flash: { value: 0 } };
+    const plasma = new THREE.ShaderMaterial({
+      uniforms: this.plasmaU,
+      vertexShader: 'varying vec3 vP; varying vec3 vN; void main(){ vP = position; vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform float t; uniform float charge; uniform float flash; varying vec3 vP; varying vec3 vN;
+        float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+        float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+        void main(){ float sp = 0.6 + charge*3.0; vec3 p = vP*0.12;
+          float n = n3(p*2.0 + vec3(0.0, t*sp, t*0.3*sp)) * 0.6 + n3(p*5.0 - vec3(t*sp*1.3)) * 0.4;
+          float veins = smoothstep(0.45, 0.5, n) - smoothstep(0.5, 0.56, n);
+          float rim = pow(1.0 - abs(dot(vN, vec3(0,0,1))), 2.0);
+          vec3 c = mix(vec3(0.1,0.35,1.0), vec3(0.75,0.95,1.0), n) * (0.6 + charge*1.6 + flash*3.0) + veins*vec3(1.2,1.4,2.0)*(1.0+charge*2.0) + rim*vec3(0.3,0.6,1.0);
+          gl_FragColor = vec4(c, 1.0); }`,
+    });
+    const core = new THREE.Mesh(new THREE.SphereGeometry(24, 32, 24), plasma); core.position.y = 50; rg.add(core); this.reactorCore = core;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.25, depthWrite: false, envMapIntensity: 2 }));
+    orb.position.y = 50; orb.userData.noShadow = true; rg.add(orb);
+    this.cage = new THREE.Group(); this.cage.position.y = 50;
+    for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r.r - 1, 1.6, 8, 48), M.brass); t.rotation.set(Math.PI / 2, (k * Math.PI) / 3, 0); t.rotation.order = 'YXZ'; this.cage.add(t); }
+    rg.add(this.cage);
+    // orrery above the reactor
+    const orr = (this.orrery = new THREE.Group()); orr.position.y = 118;
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb040, emissiveIntensity: 2 })); orr.add(sun);
+    this.planets = [];
+    for (const [rad, size, col, speed] of [[22, 3, 0x8fd0ff, 1.6], [34, 4.5, 0xd47a4a, 1.0], [48, 3.5, 0x9be07a, 0.6]]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.7, 6, 64).rotateX(Math.PI / 2), M.brass); orr.add(ring);
+      const piv = new THREE.Group(); const pl = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 10), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.3 })); pl.position.x = rad; piv.add(pl); orr.add(piv);
+      this.planets.push({ piv, speed });
+    }
+    const mast = new THREE.CylinderGeometry(1.4, 1.4, 22, 8); mast.translate(0, -11, 0); orr.add(new THREE.Mesh(mast, M.brass));
+    rg.add(orr);
+    tg.add(rg);
+
+    // Saucers: lock (containment ring) and vault (+ floating grimoire)
+    this.saucers = {};
+    for (const s of L.SAUCERS) {
+      const g = new THREE.Group(); g.position.copy(V(s.x, s.y));
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(s.r + 4, 24).rotateX(-Math.PI / 2), M.hole); hole.position.y = 0.4; g.add(hole);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(s.r + 6, 2.2, 8, 32).rotateX(Math.PI / 2), M.brass); rim.position.y = 1.5; g.add(rim);
+      const glowM = new THREE.MeshBasicMaterial({ color: s.id === 'lock' ? 0x55bbff : 0xffaa44, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+      const glow = new THREE.Mesh(new THREE.RingGeometry(s.r + 8, s.r + 12, 32).rotateX(-Math.PI / 2), glowM); glow.position.y = 0.8; glow.userData.noShadow = true; g.add(glow);
+      tg.add(g);
+      this.saucers[s.id] = { g, glowM };
+    }
+    // grimoire
+    const book = (this.book = new THREE.Group());
+    const coverM = new THREE.MeshStandardMaterial({ color: 0x5a1a14, roughness: 0.6 });
+    const pageM = new THREE.MeshStandardMaterial({ color: 0xf0e2c0, roughness: 0.8 });
+    const mkHalf = (sgn) => { const h = new THREE.Group(); const c = new THREE.BoxGeometry(34, 3, 46); c.translate(sgn * 17, 0, 0); h.add(new THREE.Mesh(c, coverM)); const p = new THREE.BoxGeometry(31, 5, 42); p.translate(sgn * 16, 3, 0); h.add(new THREE.Mesh(p, pageM)); const clasp = new THREE.BoxGeometry(4, 4, 10); clasp.translate(sgn * 33, 2, 0); h.add(new THREE.Mesh(clasp, M.brass)); return h; };
+    this.bookL = mkHalf(-1); this.bookR = mkHalf(1); book.add(this.bookL, this.bookR);
+    const vault = L.SAUCERS.find((s) => s.id === 'vault');
+    book.position.copy(V(vault.x, vault.y + 8, 80)); book.rotation.y = 0.3;
+    this.bookGlow = new THREE.PointLight(0xffaa55, 0, 160, 2); this.bookGlow.position.set(0, 20, 0); // (not added: keeps the light count ≤ 8)
+    tg.add(book);
+    this.bookOpen = 1; this.bookSlam = 0;
+
+    // Gear drop targets
+    this.drops = [];
+    const embTex = T.gearEmblemTexture();
+    for (const d of L.DROPS) {
+      const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) - 2;
+      const g = new THREE.Group(); g.position.copy(V((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2)); g.rotation.y = Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]);
+      const face = new THREE.Mesh(new THREE.BoxGeometry(len, 24, 5).translate(0, 12, 0), [M.brassDark, M.brassDark, M.brass, M.brassDark, new THREE.MeshStandardMaterial({ map: embTex, metalness: 0.8, roughness: 0.35 }), M.brassDark]);
+      g.add(face);
+      const slot = new THREE.Mesh(new THREE.PlaneGeometry(len + 2, 7).rotateX(-Math.PI / 2), M.hole); slot.position.y = 0.3; g.add(slot);
+      tg.add(g);
+      this.drops.push({ face, h: 0 });
+    }
+
+    // Crystal standups in the upper-left pocket
+    this.crystals = [];
+    for (const s of L.STANDUPS) {
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l; // normal (toward the mouth)
+      const nrm = nx * 0.697 + ny * -0.717 > 0 ? [nx, ny] : [-nx, -ny];
+      const m = new THREE.MeshPhysicalMaterial({ color: 0xc69bff, emissive: 0x8a40ff, emissiveIntensity: 0.4, roughness: 0.1, transparent: true, opacity: 0.85 });
+      const g = new THREE.Group(); g.position.copy(V(s.x - nrm[0] * 6, s.y - nrm[1] * 6));
+      for (const [ox, oz, hgt, tilt] of [[0, 0, 36, 0], [-6, 3, 24, 0.35], [6, -2, 26, -0.3]]) {
+        const c = new THREE.CylinderGeometry(0.5, 6, hgt, 6); c.translate(0, hgt / 2, 0);
+        const cm = new THREE.Mesh(c, m); cm.position.set(ox, 0, oz); cm.rotation.z = tilt; g.add(cm);
+      }
+      tg.add(g);
+      this.crystals.push({ m, flash: 0 });
+    }
+
+    // Slingshots: carved body, lit plate, rubber band, kicker
+    this.slings = [];
+    for (const s of L.SLINGS) {
+      const body = extrude([s.a, s.inner, s.b], 22); this.tg.add(new THREE.Mesh(body, M.cabinet));
+      const cxp = (s.a[0] + s.inner[0] + s.b[0]) / 3, cyp = (s.a[1] + s.inner[1] + s.b[1]) / 3;
+      const inset = [s.a, s.inner, s.b].map(([x, y]) => [cxp + (x - cxp) * 0.8, cyp + (y - cyp) * 0.8]);
+      const plateM = new THREE.MeshStandardMaterial({ color: 0xffc070, emissive: 0xff8a20, emissiveIntensity: 0.6, transparent: true, opacity: 0.8, roughness: 0.2 });
+      const plate = new THREE.Mesh(extrude(inset, 2.5, 23), plateM); plate.userData.noShadow = true; this.tg.add(plate);
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy);
+      let nx = -dy / l, ny = dx / l; if (nx * (cxp - s.a[0]) + ny * (cyp - s.a[1]) > 0) { nx = -nx; ny = -ny; }
+      const band = new THREE.Mesh(new THREE.BoxGeometry(l - 6, 10, 3), M.rubber);
+      band.rotation.y = Math.atan2(dy, dx);
+      const base = V((s.a[0] + s.b[0]) / 2 + nx * 3.5, (s.a[1] + s.b[1]) / 2 + ny * 3.5, 12);
+      band.position.copy(base); this.tg.add(band);
+      this.slings.push({ id: s.id, band, base, n: V(nx, ny, 0), plateM, flash: 0, mid: V((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, 14) });
+    }
+
+    // Astrolabe spinner across the left orbit
+    const sp = (this.spinner = new THREE.Group()); sp.position.copy(V(32, 560, 40));
+    const bar = new THREE.CylinderGeometry(1.8, 1.8, 66, 8); bar.rotateZ(Math.PI / 2); bar.translate(33, 40, -560); this.tg.add(new THREE.Mesh(bar, M.brass));
+    const plate = new THREE.Group();
+    plate.add(new THREE.Mesh(new THREE.TorusGeometry(15, 1.6, 8, 32), M.brass));
+    plate.add(new THREE.Mesh(new THREE.TorusGeometry(10, 0.9, 6, 32).rotateY(Math.PI / 2), M.brass));
+    plate.add(new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshStandardMaterial({ color: 0xc9a04a, metalness: 0.9, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide })));
+    plate.position.y = -16; sp.add(plate);
+    this.tg.add(sp);
+    this.spinAng = 0; this.spinVel = 0;
+
+    // Lodestone Lift plate (brass grate, glows when the lift is lit)
+    const z = L.ZONES.liftPlate;
+    const lp = new THREE.Group(); lp.position.copy(V((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, 0.3));
+    lp.add(new THREE.Mesh(new THREE.RingGeometry(18, 24, 32).rotateX(-Math.PI / 2), M.brass));
+    for (let k = -2; k <= 2; k++) { const bar2 = new THREE.BoxGeometry(34, 1, 2.2); bar2.translate(0, 0.4, k * 7); lp.add(new THREE.Mesh(bar2, M.brassDark)); }
+    this.liftGlowM = new THREE.MeshBasicMaterial({ color: 0x55aaff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+    lp.add(new THREE.Mesh(new THREE.CircleGeometry(18, 32).rotateX(-Math.PI / 2), this.liftGlowM));
+    this.tg.add(lp);
+
+    // Potion vat in the left apron dead space; steam boiler on the right
+    const vat = (this.vat = new THREE.Group()); vat.position.copy(V(92, 92));
+    const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, M.glassTube));
+    vat.add(new THREE.Mesh(new THREE.TorusGeometry(34, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 40, 0), M.brass));
+    vat.add(new THREE.Mesh(new THREE.TorusGeometry(31, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 2, 0), M.brass));
+    this.liquidU = { t: { value: 0 }, splash: { value: 0 } };
+    const liquid = new THREE.Mesh(new THREE.CircleGeometry(33, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: this.liquidU, transparent: true,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform float t; uniform float splash; varying vec2 vUv;
+        void main(){ vec2 p = vUv - 0.5; float r = length(p);
+          float w = sin(r*60.0 - t*6.0)*0.5+0.5; float w2 = sin((p.x+p.y)*40.0 + t*2.3)*0.5+0.5;
+          float s = sin(r*90.0 - t*20.0)*splash*smoothstep(0.5,0.0,r);
+          vec3 c = mix(vec3(0.05,0.45,0.12), vec3(0.4,1.0,0.35), w*0.35 + w2*0.25 + s);
+          gl_FragColor = vec4(c*1.6, 0.85); }`,
+    }));
+    liquid.position.y = 30; liquid.userData.noShadow = true; vat.add(liquid);
+    this.tg.add(vat);
+    const boiler = new THREE.Group(); boiler.position.copy(V(396, 92));
+    const tank = new THREE.CylinderGeometry(24, 24, 56, 28); tank.translate(0, 28, 0); boiler.add(new THREE.Mesh(tank, M.copper));
+    const dome = new THREE.SphereGeometry(24, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(0, 56, 0); boiler.add(new THREE.Mesh(dome, M.copper));
+    for (const y of [10, 30, 50]) boiler.add(new THREE.Mesh(new THREE.TorusGeometry(24.5, 1.4, 6, 32).rotateX(Math.PI / 2).translate(0, y, 0), M.brass));
+    const gauge = new THREE.Mesh(new THREE.CircleGeometry(9, 24), new THREE.MeshStandardMaterial({ map: T.clockFaceTexture(), roughness: 0.4 })); gauge.position.set(0, 36, 24.6); boiler.add(gauge);
+    const chimney = new THREE.CylinderGeometry(4, 5, 30, 12); chimney.translate(10, 80, 0); boiler.add(new THREE.Mesh(chimney, M.brassDark));
+    this.tg.add(boiler);
+    this.boilerTop = V(406, 92, 112);
+    // candles + gears in dead corners
+    const candleM = new THREE.MeshStandardMaterial({ color: 0xf0e6cc, roughness: 0.8 });
+    const flameM = new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffa030, emissiveIntensity: 4 });
+    this.flames = [];
+    for (const [x, y, hgt] of [[70, 830, 30], [84, 846, 22], [60, 812, 18], [36, 300, 0]]) {
+      if (!hgt) continue;
+      const c = new THREE.CylinderGeometry(4, 4.5, hgt, 12); c.translate(x, hgt / 2, -y); this.tg.add(new THREE.Mesh(c, candleM));
+      const f = new THREE.Mesh(new THREE.SphereGeometry(2.6, 8, 6).scale(1, 2, 1), flameM); f.position.copy(V(x, y, hgt + 4)); f.userData.noShadow = true; this.tg.add(f); this.flames.push(f);
+    }
+  }
+
+  // -------------------------------------------------------------- flippers
+  buildFlippers() {
+    const M = this.M;
+    this.flippers = new Map();
+    const runeM = new THREE.MeshStandardMaterial({ color: 0x113344, emissive: 0x44ddff, emissiveIntensity: 0.8 });
+    for (const f of this.t.main.flippers) {
+      const piv = new THREE.Group(); piv.position.copy(V(f.x, f.y));
+      const side = f.side === 'left' ? 1 : -1;
+      const entry = { f, piv, gears: [], fingers: [] };
+      if (!f.gauntlet) {
+        piv.add(new THREE.Mesh(extrude(capsuleShape(f.len, f.r0, f.r1), 20, 1, 1.2), M.oak));
+        // rune strip along the striking edge
+        const strip = [[6, side * (f.r0 - 1)], [f.len - 4, side * (f.r1 - 0.5)], [f.len - 4, side * (f.r1 + 0.6)], [6, side * (f.r0 + 0.6)]];
+        piv.add(new THREE.Mesh(extrude(side > 0 ? strip : strip.slice().reverse(), 4, 9), runeM.clone()));
+        const hub = new THREE.CylinderGeometry(8, 9, 26, 20); hub.translate(0, 13, 0); piv.add(new THREE.Mesh(hub, M.brass));
+        const gear = new THREE.Mesh(gearGeo(15, 12.5, 12, 3, 3), M.brass); gear.position.y = 26; piv.add(gear); entry.gears.push(gear);
+        for (let k = 0; k < 4; k++) { const rv = new THREE.SphereGeometry(1.6, 8, 6); rv.translate(14 + k * 14, 21.5, side * 0); piv.add(new THREE.Mesh(rv, M.copper)); }
+        entry.rune = piv.children[1].material;
+      } else {
+        // Mechanical Gauntlet: brass forearm, wrist piston, articulated fingers
+        piv.add(new THREE.Mesh(extrude(capsuleShape(f.len - 14, f.r0, f.r1 + 2), 18, 2, 1.5), M.brass));
+        const piston = new THREE.CylinderGeometry(3, 3, 34, 10); piston.rotateZ(Math.PI / 2); piston.translate(22, 24, 0); piv.add(new THREE.Mesh(piston, M.chrome));
+        const cyl = new THREE.CylinderGeometry(4.5, 4.5, 16, 12); cyl.rotateZ(Math.PI / 2); cyl.translate(10, 24, 0); piv.add(new THREE.Mesh(cyl, M.brassDark));
+        entry.piston = piv.children[1];
+        const hand = new THREE.Group(); hand.position.set(f.len - 14, 0, 0); piv.add(hand);
+        hand.add(new THREE.Mesh(new THREE.BoxGeometry(16, 16, 18).translate(6, 10, 0), M.brass));
+        for (let k = 0; k < 4; k++) {
+          const fg = new THREE.Group(); fg.position.set(13, 8 + (k % 2) * 2, -7.5 + k * 5);
+          const seg1 = new THREE.CylinderGeometry(2.1, 2.3, 12, 8); seg1.rotateZ(Math.PI / 2); seg1.translate(6, 0, 0); fg.add(new THREE.Mesh(seg1, M.brass));
+          const knuckle = new THREE.SphereGeometry(2.6, 8, 6); knuckle.translate(12, 0, 0); fg.add(new THREE.Mesh(knuckle, M.copper));
+          hand.add(fg); entry.fingers.push(fg);
+        }
+        const mount = new THREE.CylinderGeometry(13, 13, 30, 20); mount.translate(0, 15, 0); piv.add(new THREE.Mesh(mount, M.copper));
+        const gear = new THREE.Mesh(gearGeo(16, 13, 12, 3, 4), M.brass); gear.position.y = 30; piv.add(gear); entry.gears.push(gear);
+      }
+      this.tg.add(piv);
+      this.flippers.set(f.id, entry);
+    }
+  }
+
+  // -------------------------------------------------------------- ramp / lift / pipe
+  buildRamp() {
+    const M = this.M, tg = this.tg;
+    const ramp = new Path(L.RAMP.pts, 18);
+    const pts = ramp.p.filter((_, i) => i % 2 === 0).map((p) => V(p[0], p[1], p[2] + R));
+    // trim the tail where it reaches the playfield (the ball drops out of the tube there)
+    const keep = pts.filter((p, i) => i < pts.length * 0.5 || p.y > R + 10);
+    const tube = new THREE.Mesh(tubeAlong(keep, 17, 260, 14), M.glassTube); tube.userData.noShadow = true; tg.add(tube);
+    const tor = new THREE.TorusGeometry(17.5, 1.6, 6, 24);
+    for (let i = 3; i < keep.length - 2; i += 9) {
+      const ring = new THREE.Mesh(tor, M.copper); ring.position.copy(keep[i]);
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), keep[i + 1].clone().sub(keep[i]).normalize()); tg.add(ring);
+    }
+    // copper funnel mouth
+    const mouth = new THREE.Mesh(new THREE.CylinderGeometry(26, 20, 24, 24, 1, true, Math.PI * 0.05, Math.PI * 0.9), M.copper);
+    mouth.material = M.copper; mouth.rotation.x = Math.PI / 2; mouth.rotation.z = Math.PI; mouth.position.copy(V(330, 612, 12)); tg.add(mouth);
+
+    // Lift: twin brass rails + chain links
+    const lift = new Path(L.LIFT.pts, 12);
+    this.liftPath = lift;
+    for (const off of [-11, 11]) {
+      const rail = [];
+      for (let i = 0; i < lift.p.length; i++) {
+        const p = lift.p[i], q = lift.p[Math.min(lift.p.length - 1, i + 1)], pr = lift.p[Math.max(0, i - 1)];
+        const tx = q[0] - pr[0], ty = q[1] - pr[1], tl = Math.hypot(tx, ty) || 1;
+        rail.push(V(p[0] - (ty / tl) * off, p[1] + (tx / tl) * off, p[2] + 4));
+      }
+      tg.add(new THREE.Mesh(tubeAlong(rail, 1.6, 160, 6), M.brass));
+    }
+    const link = new THREE.BoxGeometry(6, 3, 14);
+    this.links = new THREE.InstancedMesh(link, M.steel, 36); tg.add(this.links);
+    this.liftPhase = 0;
+    // a few support pylons under the lift (outside the ball's paths: they stand on walls/toys)
+    // Return pipe: copper tube, the playfield end cut where it is low
+    const pipe = new Path(L.PIPE.pts, 12);
+    const ppts = pipe.p.map((p) => V(p[0], p[1], p[2] + R)).filter((p) => p.y > R + 14);
+    tg.add(new THREE.Mesh(tubeAlong(ppts, 17, 120, 14), M.copper));
+    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(28, 18, 16, 24, 1, true), M.copper); funnel.position.copy(V(-80, 494, L.DECK_H + 2)); tg.add(funnel);
+  }
+
+  // -------------------------------------------------------------- annex deck
+  buildAnnex() {
+    const M = this.M, tg = this.tg, H = L.DECK_H;
+    const ag = (this.annex = new THREE.Group()); tg.add(ag);
+    const arcPts = L.arc(-170, 710, 50, 180, 90).slice(1);
+    const board = [[-151, 498], [-151, 532], [-220, 600], [-220, 710], ...arcPts, [-10, 760], [0, 751.4], [0, 540.9], [-9, 532], [-9, 498]];
+    const deckTex = T.parchmentTexture(512, 512, 11);
+    const g = extrude(board, 8, H - 8);
+    // planar UVs over the deck bounds
+    const pos = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 220) / 280, (-pos.getZ(i) - 470) / 290);
+    this.deckBoard = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: deckTex, color: 0xffffff, roughness: 0.6 }));
+    ag.add(this.deckBoard);
+    const edge = wallGeo([...board, board[0]], 2.2, 3, H - 9); ag.add(new THREE.Mesh(edge, M.brass));
+    // glass shelf over the main playfield
+    const gl = new THREE.Mesh(extrude([[0, 540.9], [0, 751.4], [60, 700], [60, 600]], 3, H - 3), new THREE.MeshPhysicalMaterial({ color: 0xcfefff, roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false }));
+    gl.userData.noShadow = true; ag.add(gl);
+    // rails
+    for (const w of L.DECK.walls) ag.add(new THREE.Mesh(wallGeo(w.pts, w.r, w.h, H), M.brass));
+    for (const p of L.DECK.posts) { const c = new THREE.CylinderGeometry(p.r, p.r, 22, 12); c.translate(p.x, H + 11, -p.y); ag.add(new THREE.Mesh(c, M.chrome)); }
+    // brackets and the big gear under the overhang
+    for (const y of [560, 650, 740]) {
+      const strut = new THREE.CylinderGeometry(3, 3, 230, 8); strut.rotateZ(Math.atan2(150, 170)); strut.translate(-90, -40, -y); ag.add(new THREE.Mesh(strut, M.brassDark));
+    }
+    const bigGear = new THREE.ExtrudeGeometry(gearShape(78, 70, 22, 18), { depth: 10, bevelEnabled: false });
+    this.bigGear = new THREE.Mesh(bigGear, M.brass); this.bigGear.position.set(-120, -50, -500); ag.add(this.bigGear);
+    const smallGear = new THREE.ExtrudeGeometry(gearShape(36, 31, 12, 8), { depth: 10, bevelEnabled: false });
+    this.smallGear = new THREE.Mesh(smallGear, M.copper); this.smallGear.position.set(-196, -126, -505); ag.add(this.smallGear);
+    // crystal bumper
+    const cb = L.DECK.bumpers[0];
+    const cbg = new THREE.Group(); cbg.position.copy(V(cb.x, cb.y, H));
+    cbg.add(new THREE.Mesh(gearGeo(cb.r + 7, cb.r + 4, 12, 4, cb.r - 2), M.brass));
+    this.deckCrystalM = new THREE.MeshPhysicalMaterial({ color: 0x9ff0ff, emissive: 0x30d0ff, emissiveIntensity: 0.8, roughness: 0.1, transparent: true, opacity: 0.85 });
+    for (const [ox, oz, hgt, tilt] of [[0, 0, 34, 0], [-6, 4, 22, 0.4], [6, -3, 24, -0.35], [2, 7, 18, 0.2]]) {
+      const c = new THREE.CylinderGeometry(0.6, 6, hgt, 6); c.translate(0, hgt / 2, 0); const m = new THREE.Mesh(c, this.deckCrystalM); m.position.set(ox, 0, oz); m.rotation.z = tilt; cbg.add(m);
+    }
+    ag.add(cbg);
+    this.deckBumper = { flash: 0, pos: V(cb.x, cb.y, H + 20) };
+    // rune tablets
+    this.runeTabs = L.DECK.standups.map((s, i) => {
+      const m = new THREE.MeshStandardMaterial({ color: 0x2a2622, emissive: 0xffffff, emissiveMap: T.glyphTexture(i + 3, '#7ef'), emissiveIntensity: 0.15, roughness: 0.5 });
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(26, 22, 4).translate(0, 11, 0), [M.brassDark, M.brassDark, M.brassDark, M.brassDark, m, M.brassDark]);
+      tab.position.copy(V(s.x, s.y + 4, H)); ag.add(tab);
+      return { m, flash: 0 };
+    });
+    // inkwell
+    const ink = L.DECK.saucers[0];
+    const iw = new THREE.Group(); iw.position.copy(V(ink.x, ink.y, H));
+    iw.add(new THREE.Mesh(new THREE.CircleGeometry(ink.r + 3, 20).rotateX(-Math.PI / 2).translate(0, 0.5, 0), M.hole));
+    const pot = new THREE.CylinderGeometry(ink.r + 7, ink.r + 9, 8, 24, 1, true); pot.translate(0, 4, 0); iw.add(new THREE.Mesh(pot, new THREE.MeshPhysicalMaterial({ color: 0x223355, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
+    iw.add(new THREE.Mesh(new THREE.TorusGeometry(ink.r + 8, 1.4, 6, 24).rotateX(Math.PI / 2).translate(0, 8, 0), M.brass));
+    const quill = new THREE.Mesh(new THREE.ConeGeometry(3, 60, 8).rotateZ(0.5).translate(18, 30, 6), new THREE.MeshStandardMaterial({ color: 0xf4f0ea, roughness: 0.7 }));
+    iw.add(quill);
+    ag.add(iw);
+    this.inkwellPos = V(ink.x, ink.y, H + 6);
+    // quill flippers
+    const quillM = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.9, roughness: 0.2 });
+    const nibM = new THREE.MeshStandardMaterial({ color: 0x0a1a33, emissive: 0x3aa0ff, emissiveIntensity: 1 });
+    for (const f of this.t.deck.flippers) {
+      const piv = new THREE.Group(); piv.position.copy(V(f.x, f.y, H));
+      const side = f.side === 'left' ? 1 : -1;
+      const feather = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12; feather.push([t * f.len, side * (f.r0 * (1 - t) + f.r1 * t + Math.sin(t * Math.PI) * 2)]); }
+      for (let i = 12; i >= 0; i--) { const t = i / 12; feather.push([t * f.len, -side * (f.r0 * (1 - t) + f.r1 * t)]); }
+      piv.add(new THREE.Mesh(extrude(side > 0 ? feather : feather.slice().reverse(), 12, 1, 1), quillM));
+      const nib = [[f.len - 10, -f.r1], [f.len + f.r1 + 3, 0], [f.len - 10, f.r1]];
+      piv.add(new THREE.Mesh(extrude(nib, 13, 0.5), nibM));
+      const vane = new THREE.Mesh(new THREE.BoxGeometry(f.len * 0.9, 1, 1.4).translate(f.len * 0.45, 13.5, 0), nibM); piv.add(vane);
+      const hub = new THREE.CylinderGeometry(6, 6, 16, 16); hub.translate(0, 8, 0); piv.add(new THREE.Mesh(hub, M.brass));
+      ag.add(piv);
+      this.flippers.set(f.id, { f, piv, gears: [], fingers: [], nibM });
+    }
+  }
+
+  // -------------------------------------------------------------- backbox
+  buildBackbox() {
+    const M = this.M, tg = this.tg;
+    const bb = new THREE.Group(); tg.add(bb);
+    const back = new THREE.BoxGeometry(600, 420, 30); back.translate(262, 210, -1012); bb.add(new THREE.Mesh(back, M.cabinetDark));
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(560, 380), new THREE.MeshStandardMaterial({ map: T.parchmentTexture(512, 512, 21), roughness: 0.7 }));
+    panel.position.set(262, 210, -996); bb.add(panel);
+    // shelf
+    const shelf = new THREE.BoxGeometry(580, 8, 46); shelf.translate(262, 120, -975); bb.add(new THREE.Mesh(shelf, M.cabinet));
+    // clock
+    const clock = new THREE.Group(); clock.position.set(120, 270, -990);
+    clock.add(new THREE.Mesh(new THREE.CircleGeometry(62, 48), new THREE.MeshStandardMaterial({ map: T.clockFaceTexture(), roughness: 0.5 })));
+    clock.add(new THREE.Mesh(new THREE.TorusGeometry(64, 5, 10, 48), M.brass));
+    const handG = (len, w) => { const g = new THREE.BoxGeometry(w, len, 2); g.translate(0, len / 2, 2); return new THREE.Mesh(g, M.cabinetDark); };
+    this.hourHand = handG(34, 4); this.minHand = handG(52, 2.5); clock.add(this.hourHand, this.minHand);
+    bb.add(clock);
+    // gear wall
+    this.wallGears = [];
+    for (const [x, y, r, t, sp] of [[300, 300, 54, 18, 0.3], [380, 240, 34, 12, -0.48], [430, 320, 28, 10, 0.58], [250, 200, 30, 10, -0.54], [460, 200, 40, 14, 0.4]]) {
+      const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gearShape(r, r - 6, t, r * 0.25), { depth: 6, bevelEnabled: false }), t % 4 ? M.brass : M.copper);
+      gm.position.set(x, y, -994); bb.add(gm); this.wallGears.push({ gm, sp });
+    }
+    // potion bottles on the shelf
+    const cols = [0x40ff90, 0xff4060, 0x60a0ff, 0xffc040, 0xc060ff];
+    for (let i = 0; i < 9; i++) {
+      const c = cols[i % cols.length];
+      const m = new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, transparent: true, opacity: 0.8 });
+      const hgt = 26 + (i * 13) % 22;
+      const b = new THREE.Group(); b.position.set(24 + i * 60, 124, -972 + (i % 2) * 8);
+      b.add(new THREE.Mesh(new THREE.CylinderGeometry(9, 10, hgt, 14).translate(0, hgt / 2, 0), m));
+      b.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 12, 8).translate(0, hgt + 6, 0), M.glassTube));
+      b.add(new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5, 8).translate(0, hgt + 13, 0), M.cabinet));
+      bb.add(b);
+    }
+    // the dragon's empty perch (Stage 4 places the clockwork dragon here)
+    const perch = new THREE.CylinderGeometry(4, 4, 140, 10); perch.rotateZ(Math.PI / 2); perch.translate(440, 400, -985); bb.add(new THREE.Mesh(perch, M.brass));
+  }
+
+  // -------------------------------------------------------------- inserts (lamps)
+  buildInserts() {
+    const tg = this.tg;
+    this.inserts = {};
+    const mk = (id, geo, x, y, col, rot = 0) => {
+      const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.25), emissive: col, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.95 });
+      const g = geo.clone(); g.rotateZ(rot); g.rotateX(-Math.PI / 2);
+      const o = new THREE.Mesh(g, m); o.position.copy(V(x, y, 0.35)); o.userData.noShadow = true; o.receiveShadow = true;
+      tg.add(o); this.inserts[id] = { m, on: 0, blink: false };
+    };
+    const circle = new THREE.CircleGeometry(7, 24);
+    const arrowS = new THREE.Shape(); arrowS.moveTo(0, 14); arrowS.lineTo(9, -4); arrowS.lineTo(3, -2); arrowS.lineTo(3, -12); arrowS.lineTo(-3, -12); arrowS.lineTo(-3, -2); arrowS.lineTo(-9, -4); arrowS.closePath();
+    const arrow = new THREE.ShapeGeometry(arrowS);
+    const diamondS = new THREE.Shape(); diamondS.moveTo(0, 9); diamondS.lineTo(6, 0); diamondS.lineTo(0, -9); diamondS.lineTo(-6, 0); diamondS.closePath();
+    const diamond = new THREE.ShapeGeometry(diamondS);
+    L.LANES.forEach((l, i) => mk('lane' + i, circle, l.x, 838, 0xffd060));
+    [0, 1, 2].forEach((i) => mk('crystal' + i, diamond, 168 + i * 16, 640 + i * 10, 0xc080ff));
+    [0, 1, 2].forEach((i) => mk('lock' + i, circle, 228, 628 - i * 18, 0x50c0ff));
+    mk('vault', arrow, 96, 560, 0xffa040, 0.2);
+    mk('ramp', arrow, 330, 560, 0xff6040, -0.08);
+    mk('orbitL', arrow, 24, 500, 0x60ff90, 0.05);
+    mk('lift', arrow, 400, 492, 0x55aaff, 0.75);
+    mk('kickback', arrow, 24, 170, 0xff4040, 0);
+    mk('save', new THREE.CircleGeometry(9, 24), 244, 72, 0xff3030);
+    ['fire', 'frost', 'storm'].forEach((m, i) => mk('m_' + m, new THREE.CircleGeometry(10, 6), 214 + i * 30, 330, [0xff5020, 0x60c8ff, 0xb070ff][i]));
+    [2, 3, 4, 5, 6].forEach((x, i) => mk('x' + x, new THREE.CircleGeometry(6, 16), 196 + i * 24, 272, 0xffd060));
+  }
+
+  // -------------------------------------------------------------- ball
+  buildBall() {
+    this.cubeRT = new THREE.WebGLCubeRenderTarget(64, { generateMipmaps: false, minFilter: THREE.LinearFilter, type: THREE.HalfFloatType });
+    this.cubeCam = new THREE.CubeCamera(4, 4000, this.cubeRT);
+    this.scene.add(this.cubeCam);
+    this.cubeFace = 0;
+    // Phong + raw cube map: a true mirror (no PMREM re-filter each frame) with light highlights.
+    this.ballMat = new THREE.MeshPhongMaterial({ color: 0x202020, specular: 0xffffff, shininess: 220, envMap: this.cubeRT.texture, combine: THREE.MixOperation, reflectivity: 0.95 });
+    this.ballGeo = new THREE.SphereGeometry(R, 40, 28);
+    this.ballMeshes = [];
+    // enchanted-ball rune sprites (after a containment lock)
+    this.runeSprites = [];
+    const smat = new THREE.SpriteMaterial({ map: T.softDot(), color: 0x66ccff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(smat); s.scale.setScalar(9); s.visible = false; this.tg.add(s); this.runeSprites.push(s); }
+  }
+  ballMesh(i) {
+    while (this.ballMeshes.length <= i) {
+      const m = new THREE.Mesh(this.ballGeo, this.ballMat); m.castShadow = true; m.visible = false; this.tg.add(m); this.ballMeshes.push(m);
+    }
+    return this.ballMeshes[i];
+  }
+  ballPos(b, out = new THREE.Vector3()) {
+    let h = b.h ?? 0;
+    if (b.mode === 'deck' || (b.mode === 'held' && b.heldWorld === 'deck')) h = L.DECK_H;
+    if (b.mode === 'held') h -= 7;
+    if (b.mode === 'shooter' || b.mode === 'play') h = 0;
+    return out.set(b.x, h + R, -b.y);
+  }
+
+  // -------------------------------------------------------------- per-frame
+  update(dt, g) {
+    const t = this.t, time = (this.time += dt);
+    // flippers
+    for (const e of this.flippers.values()) {
+      const f = e.f;
+      e.piv.rotation.y = f.ang;
+      const k = Math.abs(f.ang - f.rest) / Math.abs(f.up - f.rest);
+      for (const gr of e.gears) gr.rotation.y = -f.ang * 3;
+      for (const fg of e.fingers) fg.rotation.y = -k * 0.9 * (f.dir > 0 ? 1 : -1);
+      if (e.piston) e.piston.position.x = -k * 6;
+      if (e.rune) e.rune.emissiveIntensity = 0.6 + k * 3;
+      if (e.nibM) e.nibM.emissiveIntensity = 1 + k * 3;
+    }
+    // balls
+    const live = t.balls.filter((b) => b.mode !== 'gone');
+    for (let i = 0; i < this.ballMeshes.length; i++) this.ballMeshes[i].visible = false;
+    live.forEach((b, i) => {
+      const m = this.ballMesh(i);
+      this.ballPos(b, m.position);
+      m.visible = !(b.mode === 'pipe' && b.animT < 0.82);
+    });
+    // enchanted runes orbit the first enchanted ball
+    const eb = live.find((b) => b.enchantT > 0);
+    this.runeSprites.forEach((s, i) => {
+      s.visible = !!eb;
+      if (!eb) return;
+      eb.enchantT -= i === 0 ? dt : 0;
+      const p = this.ballPos(eb, new THREE.Vector3()), a = time * 5 + (i * Math.PI) / 2;
+      s.position.set(p.x + Math.cos(a) * 22, p.y + 6 + Math.sin(time * 7 + i) * 6, p.z + Math.sin(a) * 22);
+      s.material.opacity = Math.min(1, eb.enchantT);
+    });
+    // plunger
+    this.plunger.position.z = -(L.SHOOTER.y - R - 6) + t.plunger * 30;
+    this.spring.scale.z = 1 - t.plunger * 0.35;
+    // drops
+    t.main.drops.forEach((d, i) => {
+      const want = d.up ? 0 : -24, o = this.drops[i];
+      o.h += (want - o.h) * Math.min(1, dt * (d.up ? 10 : 30));
+      o.face.position.y = o.h;
+    });
+    // bumpers
+    for (const b of this.bumpers) {
+      b.flash = Math.max(0, b.flash - dt * 4);
+      b.domeM.emissiveIntensity = 0.5 + b.flash * 4;
+      b.coreM.emissiveIntensity = 1.5 + b.flash * 6;
+      b.emb.emissiveIntensity = 1 + b.flash * 3;
+      const snap = b.flash > 0.6 ? (1 - b.flash) / 0.4 : b.flash / 0.6;
+      b.ring.position.y = 14 - (b.flash > 0 ? 12 * Math.sin(Math.min(1, (1 - b.flash) * 2.2) * Math.PI) : 0);
+      b.jolt.multiplyScalar(Math.exp(-dt * 10));
+      b.g.position.x = b.g.userData.x0 ?? (b.g.userData.x0 = b.g.position.x);
+      b.g.position.x = b.g.userData.x0 + b.jolt.x * Math.cos(time * 60);
+      b.g.position.z = (b.g.userData.z0 ?? (b.g.userData.z0 = b.g.position.z)) + b.jolt.y * Math.cos(time * 60);
+      void snap;
+    }
+    // slings
+    for (const s of this.slings) {
+      s.flash = Math.max(0, s.flash - dt * 6);
+      s.band.position.copy(s.base).addScaledVector(s.n, s.flash * 7);
+      s.plateM.emissiveIntensity = 0.6 + s.flash * 4;
+    }
+    // crystals, runes
+    this.crystals.forEach((c, i) => {
+      c.flash = Math.max(0, c.flash - dt * 3);
+      c.m.emissiveIntensity = (g?.crystals[i] ? 2.2 : 0.35) + c.flash * 4 + (g?.crystals[i] ? Math.sin(time * 4) * 0.4 : 0);
+    });
+    this.runeTabs.forEach((r, i) => {
+      r.flash = Math.max(0, r.flash - dt * 3);
+      r.m.emissiveIntensity = (g?.runes[i] ? 2.5 : 0.15) + r.flash * 4;
+    });
+    this.deckBumper.flash = Math.max(0, this.deckBumper.flash - dt * 4);
+    this.deckCrystalM.emissiveIntensity = 0.8 + this.deckBumper.flash * 5 + Math.sin(time * 9) * 0.15;
+    // reactor
+    const charge = g ? g.charge : 0.2;
+    this.plasmaU.t.value = time; this.plasmaU.charge.value = charge;
+    this.plasmaU.flash.value = Math.max(0, this.plasmaU.flash.value - dt * 2.5);
+    this.cage.rotation.y += dt * (0.3 + charge * 2);
+    this.reactorLight.intensity = (0.9 + charge * 2.5 + this.plasmaU.flash.value * 6) * this.gi;
+    const bx = g ? g.bonusX : 1;
+    for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
+    // grimoire: hovers and flaps; slams shut on mission start
+    this.bookSlam = Math.max(0, this.bookSlam - dt);
+    const open = this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;
+    this.bookOpen += (open - this.bookOpen) * Math.min(1, dt * (this.bookSlam > 0 ? 25 : 3));
+    this.bookL.rotation.z = this.bookOpen; this.bookR.rotation.z = -this.bookOpen;
+    this.book.position.y = 80 + Math.sin(time * 1.3) * 6 - (this.bookSlam > 0 ? 40 * Math.min(1, this.bookSlam) : 0);
+    this.book.rotation.y = 0.3 + Math.sin(time * 0.7) * 0.2;
+    // spinner
+    this.spinVel *= Math.exp(-dt * 1.4);
+    this.spinAng += this.spinVel * dt;
+    this.spinner.rotation.x = this.spinAng;
+    // lift chain + lift plate glow
+    if (t.balls.some((b) => b.mode === 'lift')) this.liftPhase += dt * 0.45;
+    const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 36; i++) {
+      const s = (((i / 36 + this.liftPhase) % 1) + 1) % 1, P = this.liftPath, p = P.at(s * P.len), tn = P.tangent(s * P.len);
+      q.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(tn[0], tn[2], -tn[1]).normalize());
+      M4.compose(V(p[0], p[1], p[2] + 3), q, new THREE.Vector3(1, 1, 1));
+      this.links.setMatrixAt(i, M4);
+    }
+    this.links.instanceMatrix.needsUpdate = true; void up;
+    this.liftGlowM.opacity = t.liftLit ? 0.35 + Math.sin(time * 5) * 0.25 : 0.04;
+    // saucers glow
+    this.saucers.lock.glowM.opacity = (g?.multiball ? 0.6 + Math.sin(time * 10) * 0.4 : 0.25 + (g?.locks ?? 0) * 0.2) * this.gi;
+    this.saucers.vault.glowM.opacity = (g?.spellLit ? 0.5 + Math.sin(time * 8) * 0.4 : 0.15) * this.gi;
+    // potion vat
+    this.liquidU.t.value = time; this.liquidU.splash.value = Math.max(0, this.liquidU.splash.value - dt * 1.5);
+    if (Math.random() < dt * 6) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: 0x60ff80, speed: 20, up: 1, life: 1.4, gravity: 30, size: 4, drag: 0.5, alpha: 0.7 });
+    if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
+    for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
+    this.candle.intensity = (0.7 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
+    // backbox animation
+    const tm = (Date.now() / 1000) % 43200;
+    this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
+    for (const w of this.wallGears) w.gm.rotation.z += dt * w.sp * (0.6 + charge * 2);
+    this.bigGear.rotation.z += dt * 0.25 * (t.deckTime > 0 ? 4 : 1);
+    this.smallGear.rotation.z -= dt * 0.25 * (78 / 36) * (t.deckTime > 0 ? 4 : 1);
+    // kickback piston
+    this.kickback.position.x = 0 + (this.kickT ?? 0) * 14; this.kickT = Math.max(0, (this.kickT ?? 0) - dt * 4);
+    // inserts
+    this.updateInserts(g, time);
+    // global light state
+    this.blackout = Math.max(0, this.blackout - dt);
+    this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 30);
+    this.pfMat.emissiveIntensity = (0.45 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;
+    this.hemi.intensity = 0.55 * this.giTarget();
+    this.fx.update(dt);
+  }
+
+  get gi() { return this._gi ?? 1; }
+  giTarget() {
+    const target = this.blackout > 0 ? 0.02 : this.dim;
+    this._gi = (this._gi ?? 1) + (target - (this._gi ?? 1)) * 0.12;
+    return this._gi;
+  }
+
+  updateInserts(g, time) {
+    const I = this.inserts;
+    const blink = (on, rate = 6) => (on ? 0.5 + 0.5 * Math.sign(Math.sin(time * rate)) : 0);
+    const set = (id, v) => { if (I[id]) I[id].m.emissiveIntensity = v * 3.2 * this.gi; };
+    if (!g) return;
+    const tilted = this.t.tilted;
+    if (tilted) { for (const k in I) I[k].m.emissiveIntensity = 0; return; }
+    g.lanes.forEach((on, i) => set('lane' + i, on ? 1 : g.skillOpen && g.skillLane === i ? blink(true, 10) : 0.05));
+    g.crystals.forEach((on, i) => set('crystal' + i, on ? 1 : 0.08));
+    [0, 1, 2].forEach((i) => set('lock' + i, g.multiball ? blink(true, 12) : i < g.locks ? 1 : 0.06));
+    set('vault', g.spellLit ? blink(true, 7) : 0.06);
+    set('ramp', g.mission?.need === 'ramp' ? blink(true, 8) : 0.3 + 0.2 * Math.sin(time * 3));
+    set('orbitL', g.mission?.need === 'orbit' ? blink(true, 8) : 0.12);
+    set('lift', this.t.liftLit ? blink(true, 5) : 0.05);
+    set('kickback', this.t.kickbackLit ? 1 : 0.05);
+    set('save', g.ballSave > 0 ? (g.ballSave < 2 ? blink(true, 12) : 1) : 0.05);
+    ['fire', 'frost', 'storm'].forEach((m) => set('m_' + m, g.mission?.id === m ? blink(true, 6) : 0.1));
+    [2, 3, 4, 5, 6].forEach((x) => set('x' + x, g.bonusX >= x ? 1 : 0.06));
+  }
+
+  // render the ball's cube reflection: one face per frame
+  updateReflection(renderer) {
+    const live = this.ballMeshes.find((m) => m.visible);
+    if (!live) return;
+    const cc = this.cubeCam;
+    live.getWorldPosition(cc.position);
+    if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); }
+    cc.updateMatrixWorld(true);
+    const vis = this.ballMeshes.map((m) => m.visible);
+    this.ballMeshes.forEach((m) => (m.visible = false));
+    const glassVis = this.glass.visible; this.glass.visible = false;
+    const prev = renderer.getRenderTarget(), prevTM = renderer.toneMapping;
+    renderer.toneMapping = THREE.NoToneMapping;
+    // the ball sees a lit workshop (cabinet lamps, backglass) above, not the black void
+    const bg = this.scene.background, fog = this.scene.fog;
+    this.scene.background = this.scene.environment; this.scene.backgroundIntensity = 0.7; this.scene.fog = null;
+    const cam = cc.children[this.cubeFace];
+    renderer.setRenderTarget(this.cubeRT, this.cubeFace);
+    renderer.render(this.scene, cam);
+    renderer.setRenderTarget(prev); renderer.toneMapping = prevTM;
+    this.scene.background = bg; this.scene.fog = fog;
+    this.ballMeshes.forEach((m, i) => (m.visible = vis[i]));
+    this.glass.visible = glassVis;
+    this.cubeFace = (this.cubeFace + 1) % 6;
+  }
+
+  // world position of a table point (for score pops / camera fits)
+  toWorld(x, y, h = 0, out = new THREE.Vector3()) {
+    out.set(x, h, -y);
+    return out.applyMatrix4(this.tg.matrixWorld);
+  }
+
+  // -------------------------------------------------------------- event FX
+  onTable(e) {
+    const fx = this.fx;
+    switch (e.type) {
+      case 'bumper': {
+        if (e.world === 'deck') { this.deckBumper.flash = 1; fx.emit(this.deckBumper.pos, { n: 14, color: 0x80f0ff, speed: 260, life: 0.5, size: 5 }); break; }
+        const b = this.bumpers.find((q) => q.id === e.id); if (!b) break;
+        b.flash = 1;
+        if (e.ball) { const dx = b.g.position.x - e.ball.x, dz = b.g.position.z + e.ball.y, l = Math.hypot(dx, dz) || 1; b.jolt.set((dx / l) * 2.5, (dz / l) * 2.5); }
+        fx.shockwave(new THREE.Vector3(b.g.userData.x0 ?? b.g.position.x, 0.6, b.g.userData.z0 ?? b.g.position.z), 0x9a8cff, 70, 0.35);
+        fx.emit(b.pos, { n: 16, color: 0xb0c8ff, speed: 320, life: 0.45, size: 5 });
+        const others = this.bumpers.filter((q) => q !== b);
+        for (const o of others) if (Math.random() < 0.7) fx.arc(b.pos, o.pos, 0xb8a8ff, 0.18, 10);
+        this.flashLight.color.set(0x9080ff); this.flashLight.position.copy(b.pos).add(new THREE.Vector3(0, 40, 0)); this.flashLight.intensity = Math.max(this.flashLight.intensity, 2.5);
+        break;
+      }
+      case 'sling': {
+        const s = this.slings.find((q) => q.id === e.id); if (!s) break;
+        s.flash = 1;
+        fx.emit(s.mid, { n: 6, color: 0x8a847a, speed: 80, up: 0.5, life: 0.7, gravity: 0, size: 8, grow: 14, drag: 2, alpha: 0.18 });
+        break;
+      }
+      case 'standup': {
+        if (e.world === 'deck') { const r = this.runeTabs[Number(e.id.slice(4))]; if (r) r.flash = 1; break; }
+        const c = this.crystals[Number(e.id.slice(7))]; if (c) c.flash = 1;
+        if (e.ball) fx.emit(V(e.ball.x, e.ball.y, 20), { n: 14, color: 0xd0a0ff, speed: 200, life: 0.6, size: 5 });
+        break;
+      }
+      case 'drop':
+        if (e.ball) fx.emit(V(e.ball.x, e.ball.y + 10, 18), { n: 22, color: 0xffc040, speed: 280, life: 0.7, size: 4 });
+        break;
+      case 'reactorHit': this.plasmaU.flash.value = Math.min(1, this.plasmaU.flash.value + 0.5); break;
+      case 'spinner': this.spinVel += Math.min(40, e.spins * 2.2) * Math.sign(e.ball?.vy || 1); break;
+      case 'kickback': this.kickT = 1; break;
+      case 'saucer':
+        if (e.id === 'inkwell') fx.emit(this.inkwellPos, { n: 18, color: 0x40a0ff, speed: 120, up: 0.9, life: 0.8, size: 6 });
+        break;
+      case 'liftStart': fx.emit(V(425, 555, 10), { n: 26, color: 0x60b0ff, speed: 160, up: 0.9, life: 0.8, size: 5 }); break;
+      case 'drain': this.liquidU.splash.value = 1; break;
+      case 'launch': fx.emit(V(506, 70, 10), { n: 6, color: 0x8a847a, speed: 60, up: 0.4, life: 0.7, gravity: 0, size: 8, grow: 12, alpha: 0.18 }); break;
+    }
+  }
+  missionStart() { this.bookSlam = 2.2; this.plasmaU.flash.value = 1; }
+  overload() { this.blackout = 1.0; }
+}

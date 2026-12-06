@@ -1,0 +1,281 @@
+// THE CLOCKWORK CONJURER — browser entry: renderer, 1200 Hz loop, input, HUD glue.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import * as L from './layout.js';
+import { Table, DT } from './physics.js';
+import { Game } from './rules.js';
+import { World } from './world.js';
+import { CameraRig } from './camera.js';
+import { Audio } from './audio.js';
+import { Hud } from './hud.js';
+import { Bot } from './bot.js';
+
+const Q = new URLSearchParams(location.search);
+const HQ = Q.has('hq');
+
+// ------------------------------------------------------------------ setup
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(pixelRatio);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+document.body.prepend(renderer.domElement);
+
+const table = new Table();
+const game = new Game(table);
+const world = new World(renderer, table);
+const camera = new THREE.PerspectiveCamera(44, 1, 5, 12000);
+const rig = new CameraRig(camera, world);
+const audio = new Audio();
+const hud = new Hud();
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(world.scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 0.95);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  composer.setPixelRatio(pixelRatio);
+  rig.fit(w, h);
+  world.fx.setScale((h * pixelRatio) / (2 * Math.tan((camera.fov * Math.PI) / 360)));
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ------------------------------------------------------------------ game state
+let mode = 'attract';             // attract | play | over
+let bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
+let overT = 0;
+
+function startGame() {
+  audio.start();
+  mode = 'play'; bot = null;
+  table.deckTime = 0;
+  game.start();
+  hud.card('startCard', false); hud.card('overCard', false);
+  document.getElementById('attract').classList.remove('on');
+  hud.setScore(0); hud.setBall(1);
+}
+function attract() {
+  mode = 'attract';
+  bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
+  game.start();
+  hud.setBall(0);
+  document.getElementById('attract').classList.add('on');
+}
+attract();
+hud.card('startCard', true);
+
+// ------------------------------------------------------------------ events -> FX/audio
+const FLIPX = Object.fromEntries([...table.main.flippers, ...table.deck.flippers].map((f) => [f.id, f.x]));
+const BUMPI = { coil1: 0, coil2: 1, coil3: 2, crystalBumper: 3 };
+let spinCool = 0;
+table.on((e) => {
+  world.onTable(e);
+  const x = e.ball?.x ?? e.x ?? 244;
+  switch (e.type) {
+    case 'flip': audio.flip(FLIPX[e.id] ?? 244, e.up); break;
+    case 'flipperHit': if (e.imp > 250) audio.flipperHit(FLIPX[e.id] ?? 244, e.imp); break;
+    case 'wall': (e.name === 'outer' || e.name.startsWith('sling') ? audio.wood(x, e.imp) : audio.metal(x, e.imp)); break;
+    case 'rubber': audio.rubber(x, e.imp); break;
+    case 'reactorHit': audio.glass(x, e.imp); break;
+    case 'bumper': audio.bumper(BUMPI[e.id] ?? 0, x); break;
+    case 'sling': audio.sling(x); break;
+    case 'standup': audio.crystal(x); break;
+    case 'drop': audio.drop(x); break;
+    case 'saucer':
+      audio.saucer(x);
+      if (e.id === 'lock' && e.ball) e.ball.enchantT = 5;
+      break;
+    case 'eject': audio.kick(x); break;
+    case 'spinner': if (spinCool <= 0) { audio.spinner(x); spinCool = 0.25; } break;
+    case 'sensor': if (e.id.startsWith('lane')) audio.lane(x); break;
+    case 'drain': audio.drain(); break;
+    case 'rampMade': audio.chime(); break;
+    case 'liftStart': audio.lift(); break;
+    case 'deckDrain': audio.pipe(); break;
+    case 'kickback': audio.kickback(); break;
+    case 'clack': audio.clack(); break;
+    case 'launch': audio.launch(e.power); break;
+  }
+});
+
+const tmpV = new THREE.Vector3();
+function screenOf(at) {
+  const h = at.world === 'deck' ? L.DECK_H : at.h ?? 0;
+  world.toWorld(at.x, at.y, h + 30, tmpV).project(camera);
+  return [(tmpV.x * 0.5 + 0.5) * window.innerWidth, (-tmpV.y * 0.5 + 0.5) * window.innerHeight];
+}
+game.onUi((u) => {
+  if (mode === 'attract' && u.type !== 'score') { if (u.type === 'over') game.start(); return; }
+  switch (u.type) {
+    case 'score':
+      if (mode !== 'play') break;
+      hud.setScore(u.total);
+      if (u.at && (u.pts >= 1000 || u.why)) {
+        const [sx, sy] = screenOf(u.at);
+        hud.pop(u.why ? `${u.why} ${u.pts.toLocaleString('en-US')}` : u.pts.toLocaleString('en-US'), sx, sy, u.pts >= 25000, rig.mode === 'deck' && !u.why);
+      }
+      break;
+    case 'banner': hud.banner(u.title, u.sub); break;
+    case 'sound': audio[u.name]?.(); break;
+    case 'missionStart': world.missionStart(); audio.roar(); break;
+    case 'overload': world.overload(); audio.overload(); break;
+    case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); break;
+    case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); break;
+    case 'ball': hud.setBall(u.n); if (u.n > 1) hud.banner('BALL ' + u.n, ''); break;
+    case 'bonus': hud.setScore(u.total); hud.banner('BONUS ' + u.pts.toLocaleString('en-US'), '× ' + u.x); break;
+    case 'over':
+      mode = 'over'; overT = 0;
+      document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US');
+      hud.card('overCard', true);
+      break;
+  }
+});
+
+// ------------------------------------------------------------------ input
+const held = { pull: false, pullT: 0 };
+function nudge(kind) {
+  if (mode !== 'play') return;
+  game.nudge(kind);
+  audio.nudge();
+  rig.jolt(kind === 'left' ? 1 : kind === 'right' ? -1 : 0);
+  world.tg.position.x = kind === 'left' ? 3 : kind === 'right' ? -3 : 0; world.tg.position.z = -3;
+}
+function flip(side, down) { if (mode === 'play') table.setFlip(side, down); }
+function pullStart() { if (mode !== 'play') return; held.pull = true; held.pullT = 0; }
+function pullEnd() { if (!held.pull) return; held.pull = false; table.release(); }
+
+const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRight', 'Slash', 'KeyM', 'ControlRight']);
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) { if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space') e.preventDefault(); return; }
+  if (mode !== 'play' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); startGame(); return; }
+  if (KL.has(e.code)) { flip('left', true); e.preventDefault(); }
+  else if (KR.has(e.code)) { flip('right', true); e.preventDefault(); }
+  else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') { pullStart(); e.preventDefault(); }
+  else if (e.code === 'KeyN' || e.code === 'ArrowUp') nudge('up');
+  else if (e.code === 'KeyQ') nudge('left');
+  else if (e.code === 'KeyP') nudge('right');
+  else if (e.code === 'KeyF') toggleView();
+});
+window.addEventListener('keyup', (e) => {
+  if (KL.has(e.code)) flip('left', false);
+  else if (KR.has(e.code)) flip('right', false);
+  else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') pullEnd();
+});
+
+// touch: halves are flippers; a quick swipe nudges (up = bump, sideways = side shove)
+const touches = new Map();
+const cv = renderer.domElement;
+cv.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (mode !== 'play') { startGame(); return; }
+  for (const t of e.changedTouches) {
+    const side = t.clientX < window.innerWidth / 2 ? 'left' : 'right';
+    touches.set(t.identifier, { side, x: t.clientX, y: t.clientY, t: performance.now(), done: false });
+    flip(side, true);
+  }
+}, { passive: false });
+cv.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    const s = touches.get(t.identifier); if (!s || s.done) continue;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (performance.now() - s.t < 300 && Math.hypot(dx, dy) > 50) {
+      s.done = true;
+      if (Math.abs(dx) > Math.abs(dy) * 1.2) nudge(dx > 0 ? 'left' : 'right');
+      else if (dy < 0) nudge(s.x < window.innerWidth / 3 ? 'left' : s.x > (window.innerWidth * 2) / 3 ? 'right' : 'up');
+    }
+  }
+}, { passive: false });
+const touchEnd = (e) => {
+  for (const t of e.changedTouches) {
+    const s = touches.get(t.identifier); if (!s) continue;
+    touches.delete(t.identifier);
+    if (![...touches.values()].some((o) => o.side === s.side)) flip(s.side, false);
+  }
+};
+cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
+cv.addEventListener('mousedown', () => { if (mode !== 'play') startGame(); });
+for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', startGame);
+const pb = document.getElementById('plungerBtn');
+pb.addEventListener('touchstart', (e) => { e.preventDefault(); pullStart(); }, { passive: false });
+pb.addEventListener('touchend', (e) => { e.preventDefault(); pullEnd(); });
+pb.addEventListener('mousedown', pullStart); pb.addEventListener('mouseup', pullEnd);
+function toggleView() { rig.follow = !rig.follow; document.getElementById('viewBtn').textContent = 'VIEW: ' + (rig.follow ? 'FOLLOW' : 'FIXED'); }
+document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
+document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
+
+// ------------------------------------------------------------------ loop
+let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  spinCool -= dt;
+
+  // plunger pull
+  if (held.pull) {
+    const before = table.plunger;
+    held.pullT += dt; table.pull(Math.min(1, held.pullT / 0.9));
+    if (Math.floor(table.plunger * 10) !== Math.floor(before * 10)) audio.plungerTick();
+  }
+  // physics at 1200 Hz
+  acc += dt;
+  let n = Math.min(80, Math.floor(acc / DT));
+  acc -= n * DT; if (acc > DT * 4) acc = 0;
+  while (n-- > 0) { if (bot) bot.tick(DT); table.step(); }
+  table.events.length = 0;
+  game.update(dt);
+  if (mode === 'attract' && bot && table.balls.some((b) => b.mode === 'shooter')) { /* bot plunges */ }
+  if (mode === 'over') { overT += dt; if (overT > 8) { hud.card('overCard', false); attract(); } }
+
+  // lighting states
+  world.dim = table.tilted ? 0.25 : game.mission ? 0.62 : 1;
+  world.tg.position.multiplyScalar(Math.exp(-dt * 14));
+
+  world.update(dt, game);
+  rig.update(dt, table.balls);
+  hud.setTilt(game.tiltMeter);
+  hud.setMission(game.mission ? `${game.mission.title} ${game.mission.got}/${game.mission.count} · ${Math.ceil(game.mission.left)}s` : table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
+  hud.update(dt);
+  pb.classList.toggle('on', mode === 'play' && table.balls.some((b) => b.mode === 'shooter') && matchMedia('(pointer: coarse)').matches);
+
+  // audio loops
+  let roll = 0, rampSp = 0;
+  for (const b of table.balls) { if (b.mode === 'play' || b.mode === 'deck') roll = Math.max(roll, Math.hypot(b.vx, b.vy)); if (b.mode === 'rail') rampSp = Math.max(rampSp, Math.abs(b.u)); }
+  audio.update(dt, { rollSpeed: roll, rampSpeed: rampSp, charge: game.charge });
+
+  // render: one cube face for the ball reflection, shadows once, then the composer
+  world.updateReflection(renderer);
+  renderer.shadowMap.needsUpdate = true;
+  if (bloomOn) composer.render(); else renderer.render(world.scene, camera);
+
+  // adaptive quality
+  msAvg = msAvg * 0.95 + dt * 1000 * 0.05;
+  if (!HQ) {
+    if (msAvg > 19) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
+    if (slow > 2) {
+      slow = 0;
+      if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); }
+      else if (bloomOn) bloomOn = false;
+    } else if (fast > 6 && pixelRatio < Math.min(window.devicePixelRatio || 1, 2)) {
+      fast = 0; pixelRatio = Math.min(2, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
+    }
+  }
+}
+requestAnimationFrame(frame);
+
+// debug handle
+window.__pin = { G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };

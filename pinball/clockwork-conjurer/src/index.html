@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>The Clockwork Conjurer — Pinball</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0705;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:Georgia,'Times New Roman',serif}
+  canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+  #panel{position:fixed;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%) perspective(700px) rotateX(16deg);
+    padding:8px 26px 9px;border-radius:12px;min-width:240px;text-align:center;z-index:5;pointer-events:none;
+    background:linear-gradient(180deg,#a7552c 0%,#7a3617 45%,#5a240d 100%);
+    border:3px solid #e0a95a;box-shadow:0 0 0 2px #3a1a08,inset 0 2px 0 rgba(255,220,160,.5),inset 0 -3px 6px rgba(0,0,0,.5),0 10px 24px rgba(0,0,0,.6)}
+  #panel::before,#panel::after{content:'';position:absolute;top:7px;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe2a6,#a06a24);box-shadow:0 calc(100% + 0px) 0 0 transparent}
+  #panel::before{left:8px}#panel::after{right:8px}
+  #panel.bump{animation:bump .22s ease-out}
+  @keyframes bump{40%{transform:translateX(-50%) perspective(700px) rotateX(16deg) scale(1.06)}}
+  .lab{font:700 10px/1 Georgia;letter-spacing:.28em;color:#f6d79b;opacity:.8}
+  #score{font:900 44px/1.05 Georgia,serif;color:#ffd77e;letter-spacing:.02em;
+    text-shadow:0 1px 0 #d39a36,0 2px 0 #b57d22,0 3px 0 #976312,0 4px 0 #7a4c09,0 5px 0 #5e3804,0 7px 9px rgba(0,0,0,.7),0 0 20px rgba(255,190,90,.35)}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;font:700 11px/1 Georgia;color:#f8dca6;letter-spacing:.12em;margin-top:3px}
+  #mission{color:#9fe6ff;transition:opacity .3s;opacity:0}
+  #tiltbar{width:56px;height:6px;border-radius:3px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 1px 2px #000}
+  #tiltbar i{display:block;height:100%;width:0;background:#4ade80;transition:width .15s}
+  #alert{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%) scale(.6);font:900 64px/1 Georgia;letter-spacing:.1em;opacity:0;z-index:7;pointer-events:none;transition:opacity .2s,transform .2s}
+  #alert.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #alert.danger{color:#ffcf3a;text-shadow:0 0 20px #f59e0b,0 4px 0 #7c2d12;animation:blink .3s steps(2) infinite}
+  #alert.tilt{color:#ff3b30;font-size:96px;text-shadow:0 0 30px #f00,0 5px 0 #450a0a}
+  @keyframes blink{50%{opacity:.2}}
+  #banner{position:fixed;left:50%;top:21%;transform:translate(-50%,-50%) scale(.3);opacity:0;z-index:6;pointer-events:none;text-align:center;padding:12px 34px;border-radius:10px;overflow:hidden;
+    background:radial-gradient(ellipse at center,rgba(40,18,6,.86),rgba(20,8,2,.72));border:2px solid #e8b45c;box-shadow:0 0 30px rgba(255,180,70,.45),inset 0 0 18px rgba(255,190,90,.25)}
+  #banner.show{animation:bin .45s cubic-bezier(.2,1.6,.4,1) forwards}
+  #banner.hide{animation:bout .35s ease-in forwards}
+  @keyframes bin{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+  @keyframes bout{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-50%) scale(1.15)}}
+  .bt{font:900 clamp(22px,5.2vw,44px)/1.05 Georgia;letter-spacing:.06em;white-space:nowrap;background:linear-gradient(180deg,#fff3c4,#ffd36b 45%,#c98a22 55%,#ffe39a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #6b3d0a) drop-shadow(0 0 10px rgba(255,200,90,.5))}
+  .bs{font:700 clamp(11px,2.4vw,16px)/1.3 Georgia;letter-spacing:.2em;color:#a8e8ff;margin-top:5px;text-shadow:0 0 8px rgba(80,200,255,.6)}
+  .shine{position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);animation:shine 1s .25s ease-out forwards}
+  @keyframes shine{to{left:130%}}
+  .spark{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#ffe08a;box-shadow:0 0 8px #ffb030;opacity:0;animation:spark .8s ease-out forwards}
+  @keyframes spark{0%{opacity:1;transform:rotate(var(--a)) translateX(10px)}100%{opacity:0;transform:rotate(var(--a)) translateX(calc(var(--d) * 2.6))}}
+  #pops{position:fixed;inset:0;pointer-events:none;z-index:4}
+  .pop{position:absolute;transform:translate(-50%,-50%);font:900 20px/1 Georgia;color:#ffe08a;white-space:nowrap;
+    text-shadow:0 1px 0 #c58a2a,0 2px 0 #8a5a12,0 3px 0 #5e3804,0 4px 6px rgba(0,0,0,.8);animation:pop 1.05s ease-out forwards}
+  .pop.big{font-size:28px;color:#fff1b8}
+  .pop.small{font-size:13px}
+  @keyframes pop{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}15%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
+  .card{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;pointer-events:none;opacity:0;transition:opacity .4s}
+  .card.on{opacity:1;pointer-events:auto}
+  .card .box{text-align:center;padding:22px 26px;border-radius:14px;max-width:min(88vw,440px);background:radial-gradient(ellipse at top,rgba(60,28,10,.93),rgba(18,8,3,.93));border:2px solid #d9a24f;box-shadow:0 0 40px rgba(255,170,60,.3)}
+  .card h1{margin:0 0 4px;font:900 clamp(26px,7vw,40px)/1.05 Georgia;background:linear-gradient(180deg,#fff3c4,#ffd36b 45%,#c98a22 55%,#ffe39a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #5a3008)}
+  .card p{margin:6px 0;color:#f0d9b0;font-size:14px;line-height:1.45}
+  .card .go{margin-top:12px;display:inline-block;padding:10px 26px;border-radius:30px;font:900 16px Georgia;letter-spacing:.15em;color:#2a1405;background:linear-gradient(#ffe08a,#d49a32);box-shadow:0 4px 0 #7a4a10,0 0 20px rgba(255,190,80,.5);animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.06)}}
+  .keys{font-size:12px!important;color:#c9b089!important}
+  #btns{position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:8;display:flex;flex-direction:column;gap:6px}
+  @media (max-aspect-ratio:1/1){#btns{top:auto;right:auto;left:max(8px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 100px))}#panel{min-width:200px;padding:6px 18px 7px}#score{font-size:36px}}
+  #btns button{font:700 11px Georgia;letter-spacing:.1em;color:#f6d79b;background:rgba(60,26,8,.75);border:1px solid #b07a35;border-radius:8px;padding:6px 8px;cursor:pointer}
+  #plungerBtn{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:8;width:74px;height:74px;border-radius:50%;
+    font:900 12px Georgia;color:#2a1405;background:radial-gradient(circle at 35% 30%,#ffe9a8,#c88a2a);border:3px solid #6e400c;box-shadow:0 5px 0 #4a2a06,0 0 18px rgba(255,190,80,.5);display:none}
+  #plungerBtn.on{display:block}
+  #attract{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;color:#ffe08a;font:900 15px Georgia;letter-spacing:.2em;text-shadow:0 2px 0 #5a3008,0 0 12px #ff9a20;animation:pulse 1.4s infinite;pointer-events:none;display:none;white-space:nowrap}
+  #attract.on{display:block}
+</style>
+</head>
+<body>
+<div id="panel"><div class="lab">SCORE</div><div id="score">0</div>
+  <div class="row"><span id="ballno">FREE PLAY</span><span id="mission"></span><span id="tiltbar"><i></i></span></div></div>
+<div id="banner"></div><div id="pops"></div><div id="alert"></div>
+<div id="btns"><button id="viewBtn">VIEW: FIXED</button><button id="soundBtn">SOUND: ON</button></div>
+<button id="plungerBtn">PULL</button>
+<div id="attract">TAP OR PRESS SPACE TO PLAY</div>
+<div class="card" id="startCard"><div class="box">
+  <h1>THE CLOCKWORK CONJURER</h1>
+  <p>An inventor's magic laboratory. Light the L-A-B lanes, ride the Lodestone Lift up to the Enchanter's Annex, cast spells at the Grimoire Vault and overload the Arcane Reactor.</p>
+  <p class="keys">Flippers: Z / Left Shift · / or Right Shift (the right button also works the Gauntlet)<br>Plunger: hold Space · Nudge: N, Q, P · Touch: tap left/right half, swipe to nudge</p>
+  <div class="go">PLAY</div></div></div>
+<div class="card" id="overCard"><div class="box"><h1>GAME OVER</h1><p id="final"></p><div class="go">PLAY AGAIN</div></div></div>
+<script>/*APP*/</script>
+</body>
+</html>

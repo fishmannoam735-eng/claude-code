@@ -428,7 +428,8 @@ export class Table {
     if (this.liftLit && !this.tilted && this.inZone(b, Z.liftPlate) && b.vy > 0) {
       const ang = (Math.atan2(b.vy, b.vx) * 180) / Math.PI, sp = Math.hypot(b.vx, b.vy);
       if (ang > Z.liftPlate.a0 && ang < Z.liftPlate.a1 && sp > Z.liftPlate.vmin && !this.balls.some((o) => o !== b && (o.mode === 'deck' || o.mode === 'lift' || o.mode === 'pipe'))) {
-        b.mode = 'lift'; b.animT = 0;
+        const p0 = this.lift.at(0);
+        b.mode = 'lift'; b.animT = 0; b.animOff = [b.x - p0[0], b.y - p0[1]];
         this.emit('liftStart', { ball: b });
         return;
       }
@@ -480,6 +481,12 @@ export class Table {
     const s = path.len * smooth(Math.min(1, b.animT));
     const p = path.at(s);
     b.x = p[0]; b.y = p[1]; b.h = p[2];
+    // blend in from where the ball was caught (the lift plate is a zone, not a point)
+    if (b.animOff) {
+      const k = Math.max(0, 1 - b.animT / 0.2);
+      b.x += b.animOff[0] * k; b.y += b.animOff[1] * k;
+      if (k === 0) b.animOff = null;
+    }
     if (b.animT >= 1) done();
   }
 
