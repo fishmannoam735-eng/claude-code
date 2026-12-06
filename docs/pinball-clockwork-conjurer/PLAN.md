@@ -65,7 +65,7 @@ field as a prop).
 
 ## Rules flow
 
-3 crystals → spell mission lit at the Vault · ramp+orbit combos → reactor charge
+3 crystals or all 3 gear drops → spell mission lit at the Vault · ramp+orbit combos → reactor charge
 rises · 3 containment locks → OVERLOAD multiball · Annex cleared → super jackpot.
 
 ## Flipper designs
