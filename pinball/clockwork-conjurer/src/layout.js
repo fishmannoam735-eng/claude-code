@@ -46,7 +46,7 @@ W('shooterWall', [[488, 0], [488, 760]], { r: 3, mat: 'metal' });
 // straight run under the annex glass floor, arc into the top passage.
 W('leftOrbitGuide', [[84, 520], [48, 600], [48, 820], ...arc(140, 820, 92, 180, 90).slice(1)], { r: 4, mat: 'metal' });
 // Right orbit (Chimney Flue) inner guide, arc ending above the B lane.
-W('rightOrbitGuide', [[404, 530], [440, 620], [440, 820], ...arc(380, 820, 60, 0, 120).slice(1)], { r: 4, mat: 'metal' });
+W('rightOrbitGuide', [[404, 530], [440, 620], [440, 820], ...arc(380, 820, 60, 0, 105).slice(1)], { r: 4, mat: 'metal' });
 
 // Upper-left: the Crystal pocket (mouth faces the right flipper).
 // Below it, the Grimoire Vault pocket, guarded by the gear drop-target bank.
@@ -101,8 +101,8 @@ export const LANE_Y = [872, 900];
 
 // Arcane coil pop bumpers.
 export const BUMPERS = [
-  { id: 'coil1', x: 318, y: 776, r: 22, e: 0.25, kick: 420 },
-  { id: 'coil2', x: 400, y: 800, r: 22, e: 0.25, kick: 420 },
+  { id: 'coil1', x: 330, y: 784, r: 22, e: 0.25, kick: 420 },
+  { id: 'coil2', x: 408, y: 806, r: 22, e: 0.25, kick: 420 },
   { id: 'coil3', x: 360, y: 705, r: 22, e: 0.25, kick: 420 },
 ];
 
