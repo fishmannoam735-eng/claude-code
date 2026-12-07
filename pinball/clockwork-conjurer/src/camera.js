@@ -4,6 +4,12 @@ import * as THREE from 'three';
 import * as L from './layout.js';
 
 const v = new THREE.Vector3();
+// Camera elevation above the floor, degrees (lower = more like standing at the machine).
+// ?elevL= / ?elevP= override them for trying angles.
+const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const ELEV_L = +(Q.get('elevL') ?? 28), ELEV_P = +(Q.get('elevP') ?? 34);
+const FOLLOW_ZOOM = +(Q.get('fz') ?? 0.8);   // follow view sits this much closer, always the same
+const dirAt = (deg) => new THREE.Vector3(0, Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180));
 
 export class CameraRig {
   constructor(camera, world) {
@@ -50,18 +56,40 @@ export class CameraRig {
     const aspect = w / h, portrait = aspect < 1;
     const W = this.world;
     W.tg.updateMatrixWorld(true);
-    const dirP = new THREE.Vector3(0, 0.8, 0.6).normalize(), dirL = new THREE.Vector3(0, 0.58, 0.81).normalize();
-    const dir = portrait ? dirP : dirL, fov = portrait ? 38 : 44;
+    const dir = dirAt(portrait ? ELEV_P : ELEV_L), fov = portrait ? 38 : 44;
     const P = (x, y, hh = 0) => W.toWorld(x, y, hh);
     const bottomPts = [P(90, 66), P(398, 66)];
-    const pts = [P(-36, 66, 40), P(560, 66, 40), P(-36, 990, 60), P(560, 990, 60), P(262, 1000, 70), ...bottomPts];
-    this.main = this.solve(dir, fov, aspect, pts, bottomPts, { bottom: portrait ? -0.9 : -0.97, top: portrait ? 0.82 : 0.87, xLim: 0.99 }, [262, 480]);
+    // a phone is narrow: frame the playfield itself and let the outer cabinet edges go off screen
+    const [xa, xb] = portrait ? [-4, 528] : [-36, 560];
+    const pts = [P(xa, 66, 40), P(xb, 66, 40), P(xa, 990, 60), P(xb, 990, 60), P(262, 1000, 70), ...bottomPts];
+    // the giant dragon behind the Annex stays in frame (head and shoulders) on wide screens
+    if (!portrait && W.dragonFit) pts.push(...W.dragonFit.map(([x, y, hh]) => P(x, y, hh)));
+    const bottom = portrait ? -0.9 : -0.97, top = portrait ? 0.82 : 0.87;
+    this.main = this.solve(dir, fov, aspect, pts, bottomPts, { bottom, top, xLim: 0.99 }, [262, 480]);
+    this.followRange(this.main, bottomPts, [P(-20, 1000, 60), P(544, 1000, 60), P(262, 1000, 70)], bottom, top);
     // Annex close-up framing the whole deck
     const dp = [P(-225, 480, L.DECK_H), P(65, 480, L.DECK_H), P(-225, 765, L.DECK_H + 20), P(65, 765, L.DECK_H + 20)];
     const db = [P(-150, 480, L.DECK_H), P(-10, 480, L.DECK_H)];
-    this.deck = this.solve(dir, fov, aspect, dp, db, { bottom: -0.78, top: 0.7, xLim: 0.9 }, [-80, 620, L.DECK_H]);
+    // (on wide screens the Annex close-up keeps the higher angle: lower, it would sit inside the cabinet)
+    this.deck = this.solve(portrait ? dir : dirAt(35.6), fov, aspect, dp, db, { bottom: -0.78, top: 0.7, xLim: 0.9 }, [-80, 620, L.DECK_H]);
     this.portrait = portrait;
     this.apply(this.mode === 'deck' ? this.deck : this.main);
+  }
+
+  // Follow view: one fixed distance (FOLLOW_ZOOM of the main view); the camera only slides
+  // along the table between uLow (flippers at the screen bottom) and uHigh (back wall at the top).
+  followRange(s, bottomPts, topPts, bottom, top) {
+    const cam = this.cam, T = new THREE.Vector3(), dir = s.pos.clone().sub(s.target).normalize();
+    const place = (u) => { T.copy(s.C).addScaledVector(s.axis, u); cam.position.copy(T).addScaledVector(dir, s.D * FOLLOW_ZOOM); cam.lookAt(T); cam.updateMatrixWorld(true); };
+    const ys = (list) => list.map((p) => v.copy(p).project(cam).y);
+    const search = (ok) => { let a = s.u - 2000, b = s.u + 2000; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } return a; };
+    // bottom points sink as u grows: the largest u that keeps them on screen
+    const uLow = search((u) => { place(u); return Math.min(...ys(bottomPts)) >= bottom; });
+    // top points sink as u grows: the smallest u that brings them under `top`
+    const uHigh = -search((nu) => { place(-nu); return Math.max(...ys(topPts)) > top; });
+    this.fLow = Math.min(uLow, uHigh); this.fHigh = Math.max(uLow, Math.min(uHigh, uLow + 320));
+    this.fDir = dir;
+    this.apply(s);
   }
 
   apply(s) {
@@ -77,19 +105,26 @@ export class CameraRig {
     const want = deckOnly ? 'deck' : 'main';
     if (want !== this.mode) this.mode = want;  // hard cut, never a swoop
     let base = this.mode === 'deck' ? this.deck : this.main;
-    if (this.follow && this.mode === 'main' && free.length) {
-      const b = free.find((q) => q.mode === 'play') ?? free[0];
-      const zoom = b.y < 300 || b.vy < -200 ? (this.portrait ? 0.95 : 0.9) : 0.62;
-      const ty = Math.max(this.main.u - 120, Math.min(this.main.u + 600, (b.y + b.vy * 0.28) - 480));
-      const tx = (262 + (b.x - 262) * 0.1) - 262;
-      this.fTarget ??= { u: this.main.u, x: 0, z: 1 };
-      const rate = b.vy < 0 ? 9 : 4;
-      this.fTarget.u += (Math.max(this.main.u, ty) - this.fTarget.u) * Math.min(1, dt * rate);
-      if (b.y > 250) this.fTarget.x += (tx - this.fTarget.x) * Math.min(1, dt * 1.6);
-      this.fTarget.z += (zoom - this.fTarget.z) * Math.min(1, dt * 4);
-      const T = base.C.clone().addScaledVector(base.axis, this.fTarget.u).add(new THREE.Vector3(this.fTarget.x, 0, 0));
-      const dir = base.pos.clone().sub(base.target).normalize();
-      this.cam.position.copy(T).addScaledVector(dir, base.D * this.fTarget.z);
+    if (this.follow && this.mode === 'main') {
+      // Gentle follow: no zoom, no sideways drift. The goal steps through a dead zone, and a
+      // slow critically damped spring (speed-capped) slides the camera up and down the table.
+      const inPlay = free.filter((q) => q.mode === 'play');
+      const range = this.fHigh - this.fLow;
+      let goal = this.fLow;
+      if (inPlay.length === 1) {
+        const b = inPlay[0];
+        const k = Math.max(0, Math.min(1, (b.y - 300) / 520));
+        goal = b.vy < -700 && b.y < 650 ? this.fLow : this.fLow + k * range;   // heading for the flippers: go back early
+      }
+      this.fTarget ??= { u: this.fLow, v: 0, goal: this.fLow };
+      const f = this.fTarget;
+      if (Math.abs(goal - f.goal) > range * 0.35 || goal === this.fLow) f.goal = goal;
+      const w = f.goal === this.fLow && f.u > f.goal ? 3.2 : 1.8;   // returning to the flippers is a little quicker
+      const acc = Math.max(-1200, Math.min(1200, w * w * (f.goal - f.u) - 2 * w * f.v));   // never a lurch
+      f.v = Math.max(-380, Math.min(380, f.v + acc * dt));
+      f.u += f.v * dt;
+      const T = base.C.clone().addScaledVector(base.axis, f.u);
+      this.cam.position.copy(T).addScaledVector(this.fDir, base.D * FOLLOW_ZOOM);
       this.cam.lookAt(T);
     } else {
       this.fTarget = null;

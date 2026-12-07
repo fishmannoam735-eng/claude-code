@@ -809,10 +809,18 @@ export class World {
       this.boilerTop.copy(V(396, 92, 110));
     });
     use('dragon', 1.1, (fit) => {
-      // perched on the cabinet's upper-right corner, watching the table (in view from the player's spot)
-      const m = fit({ length: 238 });
-      m.position.set(552, 44, -810); m.rotation.y = Math.PI / 2 + 0.5;
-      this.backbox.add(m); this.dragon = m; this.dragonBase = 44;
+      // a giant lurking behind the Enchanter's Annex, chest and head rising over it, watching the
+      // table (the model's head points along its -x). Its statue plinth is clipped away.
+      const m = fit({ length: 714 });
+      m.position.set(-260, -180, -1000); m.rotation.y = 2.2;
+      this.backbox.add(m); this.dragon = m; this.dragonBase = -180;
+      m.updateMatrixWorld(true);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(this.tg.matrixWorld);
+      const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(up, m.localToWorld(new THREE.Vector3(0, m.userData.size.y * 0.2 / m.scale.y, 0)));
+      m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = [cut]; o.material.clipShadows = true; } });
+      // wide screens keep its head and shoulders in frame
+      this.dragonFit = [[-120, 800, 220], [-420, 900, 300]];
+      this.onDragon?.();
     });
   }
 

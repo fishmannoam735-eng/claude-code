@@ -177,6 +177,20 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
        the ball sideways at the handoff. The main flippers moved 6 mm down (y 108 → 102), and
        the ball now rolls onto the bat (impact 258 → 120 mm/s). The shot map (sim/shots.mjs)
        is unchanged for the ramp, orbits and saucer.
+   - 2026-12-07 camera and dragon (Noam: follow view "makes my head spin"; "lower the angle
+     on PC and a lot on mobile"; dragon "very big, lurking behind the minigame at the left"):
+     - Follow view: no zoom and no sideways drift. It only slides along the table over a short
+       range, through a dead zone, on a slow critically damped spring (max 0.38 m/s, 1.2 m/s²).
+       Back at the flippers for multiball and when the ball heads down. Bot measurement over
+       6 games: travel 422 → 151 mm/s, peak speed 6 → 0.38 m/s, flippers off screen while the
+       ball is near them 20% → 0%.
+     - Camera elevation 35.6° → 28° on wide screens, 53° → 34° on phones. Phones frame the
+       playfield and let the outer cabinet edge go off screen. The landscape Annex close-up
+       keeps 35.6° (lower, it sits inside the cabinet). ?elevL= / ?elevP= / ?fz= for trying.
+     - Dragon: 714 mm long, rising from behind the Annex and facing the table, with the
+       statue plinth clipped away. Wide screens keep its head in frame (the table shrinks a
+       little). On phones it shows in the Annex close-up. Pictures: stage4/camera-before-after-*.jpg,
+       dragon-annex-closeup.jpg.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

@@ -27,6 +27,7 @@ renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+renderer.localClippingEnabled = true;   // the dragon's plinth is clipped away
 document.body.prepend(renderer.domElement);
 
 const table = new Table();
@@ -53,6 +54,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+world.onDragon = resize;   // re-frame once the dragon has arrived
 
 // ------------------------------------------------------------------ game state
 let mode = 'attract';             // attract | play | over
