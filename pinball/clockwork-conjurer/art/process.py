@@ -33,12 +33,20 @@ for name, q in quads.items():
     meta[name] = {'w': out.shape[1], 'h': out.shape[0]}
 
 bg = cv2.imread(os.path.join(A, 'gemini-background.jpg')).astype(np.float32)
-# deepen the ink so the drawings read from the player's eye height: values under the
-# paper level are pushed down (curve f(x) = p * (x / p) ** 1.9), the paper keeps its tone
-lum = bg.mean(axis=2, keepdims=True); paper = np.percentile(lum, 70)
-k = np.where(lum < paper, (np.clip(lum, 1, 255) / paper) ** 0.9, 1.0)
-bg = np.clip(bg * k, 0, 255).astype(np.uint8)
-webp('pf-background.webp', bg, 86)
+# Night blueprint: the parchment turns nearly black and its ink drawings turn into faint
+# tarnished-gold linework. The paper tone is estimated locally (max filter + blur), so the
+# ink mask is clean everywhere and the old stains survive as subtle variation in the dark.
+lum = bg.mean(axis=2)
+paper = cv2.GaussianBlur(cv2.dilate(lum, np.ones((15, 15), np.uint8)), (0, 0), 6)
+ink = np.clip((paper - lum) / np.maximum(paper, 1) * 2.2, 0, 1) ** 0.85
+stain = np.clip((paper - np.percentile(paper, 50)) / 40, -1, 1)  # -1 dark stain .. 1 clean paper
+base = np.array([22, 15, 12], np.float32) + np.array([10, 9, 8], np.float32) * stain[..., None]  # BGR deep umber
+gold = np.array([70, 128, 168], np.float32)  # BGR tarnished brass
+dark = base * (1 - ink[..., None]) + gold * ink[..., None] * 0.8
+webp('pf-background.webp', np.clip(dark, 0, 255).astype(np.uint8), 86)
+# glow layer: the same linework as light (warm amber), for the emissive map
+glow = (np.dstack([ink * 70, ink * 170, ink * 255])).astype(np.uint8)
+webp('pf-inkglow.webp', cv2.resize(glow, (glow.shape[1] * 3 // 4, glow.shape[0] * 3 // 4), interpolation=cv2.INTER_AREA), 80)
 ann = cv2.imread(os.path.join(A, 'gemini-annex.jpg'))
 ann = cv2.resize(ann, (1400, 1400), interpolation=cv2.INTER_AREA)
 webp('annex.webp', ann, 86)

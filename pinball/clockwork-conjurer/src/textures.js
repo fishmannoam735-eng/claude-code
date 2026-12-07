@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as L from './layout.js';
 import bgUrl from './assets/pf-background.webp';
+import inkGlowUrl from './assets/pf-inkglow.webp';
 import magicUrl from './assets/emblem-magic.webp';
 import reactorUrl from './assets/emblem-reactor.webp';
 import nestUrl from './assets/emblem-nest.webp';
@@ -101,39 +102,42 @@ export function playfieldTextures() {
   const w = Math.round((W1 - W0) * PX), h = Math.round(H1 * PX);
   const c = canvas(w, h), g = c.getContext('2d');
   const e = canvas(w, h), ge = e.getContext('2d');
-  g.fillStyle = '#e4d3a6'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#16100c'; g.fillRect(0, 0, w, h);
   ge.fillStyle = '#000'; ge.fillRect(0, 0, w, h);
   const map = tex(c), emissive = tex(e);
   const mm = (v) => v * PX;
 
   // each piece draws if it loads: one failed picture must not lose the rest
-  Promise.allSettled([bgUrl, magicUrl, reactorUrl, nestUrl, cartUrl].map(loadImg)).then((res) => {
-    const [bg, magic, reactor, nest, cart] = res.map((r) => (r.status === 'fulfilled' ? r.value : null));
+  Promise.allSettled([bgUrl, magicUrl, reactorUrl, nestUrl, cartUrl, inkGlowUrl].map(loadImg)).then((res) => {
+    const [bg, magic, reactor, nest, cart, inkGlow] = res.map((r) => (r.status === 'fulfilled' ? r.value : null));
     for (const r of res) { if (r.status === 'fulfilled') artStatus.loaded++; else { artStatus.failed++; console.warn(r.reason); } }
-    // --- Gemini parchment sheet, scaled to cover, aged towards the edges
-    const s = bg ? Math.max(w / bg.width, h / bg.height) : 1;
-    if (bg) g.drawImage(bg, (w - bg.width * s) / 2, (h - bg.height * s) / 2, bg.width * s, bg.height * s);
+    // --- night blueprint (Gemini sheet, darkened in art/process.py), deeper towards the edges
+    const cover = (ctx, im) => { const k = Math.max(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); };
+    if (bg) cover(g, bg);
     g.save(); g.globalCompositeOperation = 'multiply';
-    const vg = g.createRadialGradient(w / 2, h * 0.55, h * 0.22, w / 2, h * 0.5, h * 0.78);
-    vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#b0915e'); g.fillStyle = vg; g.fillRect(0, 0, w, h); g.restore();
+    const vg = g.createRadialGradient(w / 2, h * 0.55, h * 0.18, w / 2, h * 0.5, h * 0.8);
+    vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#3a3440'); g.fillStyle = vg; g.fillRect(0, 0, w, h); g.restore();
+    // the drawings breathe: a faint copy of the linework in the glow map
+    if (inkGlow) { ge.save(); ge.globalAlpha = 0.22; cover(ge, inkGlow); ge.restore(); }
 
-    // --- emblems: printed ink on the map (multiply), light on the glow map
+    // --- emblems: luminous ink, drawn as it is on the dark sheet and again as light
     const emblem = (im, x, y, d, ink = 0.95, glow = 1) => {
       if (!im) return;
       const dd = mm(d), px = cx(x) - dd / 2, py = cy(y) - dd / 2;
-      // twice: the halo stays light, the ink lines go deep and crisp
-      g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = ink; g.drawImage(im, px, py, dd, dd); g.drawImage(im, px, py, dd, dd); g.restore();
-      ge.save(); ge.globalAlpha = glow; ge.drawImage(im, px, py, dd, dd); ge.restore();
+      g.save(); g.globalAlpha = ink; g.drawImage(im, px, py, dd, dd); g.restore();
+      // a soft bloom halo under the sharp copy in the glow map
+      ge.save(); ge.globalAlpha = glow * 0.35; ge.filter = `blur(${Math.round(mm(1.6))}px)`; ge.drawImage(im, px, py, dd, dd); ge.restore();
+      ge.save(); ge.globalAlpha = glow; ge.globalCompositeOperation = 'lighter'; ge.drawImage(im, px, py, dd, dd); ge.restore();
     };
-    emblem(magic, MAGIC.x, MAGIC.y, MAGIC.d, 1, 0.55);
-    emblem(reactor, L.REACTOR.x, L.REACTOR.y, 196, 1, 0.6);
-    emblem(nest, 366, 764, 178, 1, 0.6);
+    emblem(magic, MAGIC.x, MAGIC.y, MAGIC.d, 0.9, 0.5);
+    emblem(reactor, L.REACTOR.x, L.REACTOR.y, 196, 0.85, 0.55);
+    emblem(nest, 366, 764, 178, 0.85, 0.55);
 
     // --- rune-ink paths from the magic circle to every shot
     const rand = rng(17);
     for (const [x, y] of SHOT_TARGETS) {
       const pts = shotPath(x, y);
-      for (const [ctx, col, lw, blur] of [[g, 'rgba(10,95,105,0.8)', 1.1, 0], [ge, 'rgba(60,235,255,0.95)', 1.3, 10]]) {
+      for (const [ctx, col, lw, blur] of [[g, 'rgba(40,200,220,0.75)', 0.9, 0], [ge, 'rgba(60,235,255,0.9)', 1.0, 8]]) {
         ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = mm(lw); ctx.shadowColor = col; ctx.shadowBlur = blur; ctx.lineCap = 'round';
         poly(ctx, pts); ctx.stroke();
         // glyphs along the path
@@ -150,32 +154,36 @@ export function playfieldTextures() {
     // --- title cartouche with engraved lettering
     const cw = 152, ch = cart ? cw * cart.height / cart.width : 92, tcy = 196;
     if (cart) g.drawImage(cart, cx(244 - cw / 2), cy(tcy + ch / 2), mm(cw), mm(ch));
-    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
-    const fit = (text, size, maxW) => { g.font = `bold ${mm(size)}px Georgia, 'Times New Roman', serif`; const k = Math.min(1, mm(maxW) / g.measureText(text).width); g.font = `bold ${mm(size * k)}px Georgia, 'Times New Roman', serif`; };
-    const engrave = (text, y, size, maxW) => {
-      fit(text, size, maxW);
-      g.fillStyle = 'rgba(255,226,150,0.55)'; g.fillText(text, cx(244), cy(y) + mm(0.5));
-      g.fillStyle = '#2b1606'; g.fillText(text, cx(244), cy(y));
-    };
+    // lettering: gilt on the dark plate, and lit in the glow map so it shines like enchanted metal
+    const both = (fn) => { for (const ctx of [g, ge]) { ctx.save(); fn(ctx, ctx === ge); ctx.restore(); } };
+    const font = (ctx, text, size, maxW, style = 'bold') => { ctx.font = `${style} ${mm(size)}px Georgia, 'Times New Roman', serif`; const k = Math.min(1, mm(maxW) / ctx.measureText(text).width); ctx.font = `${style} ${mm(size * k)}px Georgia, 'Times New Roman', serif`; };
+    const engrave = (text, y, size, maxW) => both((ctx, lit) => {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; font(ctx, text, size, maxW);
+      if (lit) { ctx.shadowColor = 'rgba(255,170,60,0.9)'; ctx.shadowBlur = mm(2.5); ctx.fillStyle = 'rgba(255,190,90,0.85)'; }
+      else { ctx.fillStyle = '#000'; ctx.fillText(text, cx(244), cy(y) + mm(0.6)); ctx.fillStyle = '#f0c870'; }
+      ctx.fillText(text, cx(244), cy(y));
+    });
     engrave('THE CLOCKWORK', tcy + 11, 9, 92);
     engrave('CONJURER', tcy - 7, 17, 100);
-    g.restore();
 
-    // --- rail shadow lines in ink
-    g.save(); g.strokeStyle = 'rgba(35,40,55,0.45)'; g.lineWidth = mm(1.4); g.lineJoin = 'round';
+    // --- rails: a thin dark groove so the brass stands out
+    g.save(); g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = mm(2); g.lineJoin = 'round';
     for (const wl of L.WALLS) { poly(g, wl.pts); g.stroke(); }
     g.restore();
 
-    // --- shot names, blueprint lettering
-    g.save(); g.fillStyle = 'rgba(28,45,70,0.85)'; g.textAlign = 'center'; g.font = `italic bold ${Math.round(mm(9))}px Georgia, serif`;
-    const label = (t, x, y, rot = 0) => { g.save(); g.translate(cx(x), cy(y)); g.rotate(rot); g.fillText(t, 0, 0); g.restore(); };
+    // --- shot names: pale spectral lettering that glows faintly
+    const label = (t, x, y, rot = 0) => both((ctx, lit) => {
+      ctx.textAlign = 'center'; ctx.font = `italic bold ${Math.round(mm(9))}px Georgia, serif`;
+      ctx.fillStyle = lit ? 'rgba(120,220,255,0.45)' : 'rgba(170,215,235,0.8)';
+      if (lit) { ctx.shadowColor = 'rgba(80,200,255,0.8)'; ctx.shadowBlur = mm(2); }
+      ctx.translate(cx(x), cy(y)); ctx.rotate(rot); ctx.fillText(t, 0, 0);
+    });
     label('AETHER LOOP', 24, 470, -Math.PI / 2);
     label('GRIMOIRE', 96, 545, -0.2);
     label('CONTAINMENT', 228, 585, 0);
     label('ALEMBIC', 330, 535, 0.1);
     label('LODESTONE LIFT', 410, 505, -0.75);
     label('CHIMNEY FLUE', 464, 660, -Math.PI / 2);
-    g.restore();
 
     map.needsUpdate = true; emissive.needsUpdate = true;
   });

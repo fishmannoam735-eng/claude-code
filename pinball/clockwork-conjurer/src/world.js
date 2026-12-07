@@ -82,12 +82,12 @@ export class World {
 
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.3;   // a dark room: metal catches the local lights, not a bright studio
 
     // ----------------------------------------------------- materials
     const M = (this.M = {});
-    M.brass = new THREE.MeshStandardMaterial({ color: 0xd4a84f, metalness: 1, roughness: 0.28 });
-    M.brassDark = new THREE.MeshStandardMaterial({ color: 0x9a7330, metalness: 1, roughness: 0.4 });
+    M.brass = new THREE.MeshStandardMaterial({ color: 0xb88f42, metalness: 1, roughness: 0.3 });
+    M.brassDark = new THREE.MeshStandardMaterial({ color: 0x6e5226, metalness: 1, roughness: 0.4 });
     M.copper = new THREE.MeshStandardMaterial({ color: 0xc06a3c, metalness: 1, roughness: 0.32 });
     M.chrome = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, metalness: 1, roughness: 0.07 });
     M.steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.25 });
@@ -95,11 +95,11 @@ export class World {
     M.blackRubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
     const wood = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 3); wood.repeat.set(0.004, 0.004);
     const oakT = T.woodTexture('#b37a43', '#2e190b', 256, 256, 9); oakT.repeat.set(0.02, 0.02);
-    M.oak = new THREE.MeshStandardMaterial({ color: 0xc58a4e, map: oakT, roughness: 0.45 });
+    M.oak = new THREE.MeshStandardMaterial({ color: 0x7a5232, map: oakT, roughness: 0.45 });
     const woodBox = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 4); woodBox.repeat.set(1, 3);
-    M.cabinet = new THREE.MeshStandardMaterial({ color: 0x8a5530, map: woodBox, roughness: 0.55 });
-    M.cabinetEx = new THREE.MeshStandardMaterial({ color: 0x8a5530, map: wood, roughness: 0.55 });
-    M.cabinetDark = new THREE.MeshStandardMaterial({ color: 0x3a2214, map: wood, roughness: 0.6 });
+    M.cabinet = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, map: woodBox, roughness: 0.55 });
+    M.cabinetEx = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, map: wood, roughness: 0.55 });
+    M.cabinetDark = new THREE.MeshStandardMaterial({ color: 0x24150c, map: wood, roughness: 0.6 });
     // cover glass: black + additive, so only faint reflections (ghosting) show
     M.glass = new THREE.MeshBasicMaterial({ color: 0x000000, envMap: scene.environment, combine: THREE.MixOperation, reflectivity: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     M.glassTube = new THREE.MeshStandardMaterial({ color: 0x9fc4e0, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.35 });
@@ -132,9 +132,9 @@ export class World {
   // -------------------------------------------------------------- lights (≤ 8)
   buildLights() {
     const s = this.scene, tg = this.tg;
-    this.hemi = new THREE.HemisphereLight(0xffe2b0, 0x281408, 0.55);
+    this.hemi = new THREE.HemisphereLight(0x9aa4d8, 0x120806, 0.28);
     s.add(this.hemi);
-    const key = (this.key = new THREE.DirectionalLight(0xffe6c0, 1.7));
+    const key = (this.key = new THREE.DirectionalLight(0xd8d4ff, 1.0));
     key.position.set(-120, 1500, 420);   // over the player's shoulder: no clearcoat hotspot in view
     key.target.position.set(262, 0, -480);
     key.castShadow = true;
@@ -142,11 +142,11 @@ export class World {
     const sc = key.shadow.camera; sc.left = -700; sc.right = 700; sc.top = 700; sc.bottom = -700; sc.near = 200; sc.far = 3500;
     key.shadow.bias = -0.0006; key.shadow.normalBias = 0.6;
     tg.add(key); tg.add(key.target);
-    this.reactorLight = new THREE.PointLight(0x66ccff, 1.2, 420, 1.6); this.reactorLight.position.copy(V(L.REACTOR.x, L.REACTOR.y, 70)); tg.add(this.reactorLight);
-    this.nestLight = new THREE.PointLight(0xa080ff, 0.9, 360, 1.6); this.nestLight.position.copy(V(360, 765, 90)); tg.add(this.nestLight);
+    this.reactorLight = new THREE.PointLight(0x66ccff, 1.6, 460, 1.5); this.reactorLight.position.copy(V(L.REACTOR.x, L.REACTOR.y, 70)); tg.add(this.reactorLight);
+    this.nestLight = new THREE.PointLight(0xa080ff, 1.3, 380, 1.5); this.nestLight.position.copy(V(360, 765, 90)); tg.add(this.nestLight);
     this.annexLight = new THREE.PointLight(0xffb060, 0.9, 520, 1.5); this.annexLight.position.copy(V(-90, 640, 200)); tg.add(this.annexLight);
     this.flashLight = new THREE.PointLight(0xffffff, 0, 900, 1.2); this.flashLight.position.copy(V(244, 400, 260)); tg.add(this.flashLight);
-    this.candle = new THREE.PointLight(0xff9a40, 0.8, 700, 1.4); this.candle.position.copy(V(250, 120, 200)); tg.add(this.candle);
+    this.candle = new THREE.PointLight(0xff9a40, 1.0, 620, 1.5); this.candle.position.copy(V(250, 120, 200)); tg.add(this.candle);
   }
 
   // -------------------------------------------------------------- cabinet
@@ -203,7 +203,7 @@ export class World {
     const pos = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) { const [u, v] = uvOf(pos.getX(i), pos.getY(i)); uv.setXY(i, u, v); }
     g.rotateX(-Math.PI / 2);
-    this.pfMat = new THREE.MeshPhysicalMaterial({ map, color: 0xc4b294, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.22 });
+    this.pfMat = new THREE.MeshPhysicalMaterial({ map, color: 0xffffff, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.06 });
     // rune guidance: pulses of light run along the ink path to each lit shot
     const [flowA, flowB] = T.flowTextures();
     this.flowU = { flowA: { value: flowA }, flowB: { value: flowB }, uFlowT: { value: 0 }, uLitA: { value: new THREE.Vector3() }, uLitB: { value: new THREE.Vector3() } };
@@ -372,7 +372,7 @@ export class World {
       const body = extrude([s.a, s.inner, s.b], 22); this.tg.add(new THREE.Mesh(body, M.cabinet));
       const cxp = (s.a[0] + s.inner[0] + s.b[0]) / 3, cyp = (s.a[1] + s.inner[1] + s.b[1]) / 3;
       const inset = [s.a, s.inner, s.b].map(([x, y]) => [cxp + (x - cxp) * 0.8, cyp + (y - cyp) * 0.8]);
-      const plateM = new THREE.MeshStandardMaterial({ color: 0xffc070, emissive: 0xff8a20, emissiveIntensity: 0.6, transparent: true, opacity: 0.8, roughness: 0.2 });
+      const plateM = new THREE.MeshStandardMaterial({ color: 0x5a3418, emissive: 0xff8a20, emissiveIntensity: 0.3, transparent: true, opacity: 0.85, roughness: 0.2 });
       const plate = new THREE.Mesh(extrude(inset, 2.5, 23), plateM); plate.userData.noShadow = true; this.tg.add(plate);
       const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy);
       let nx = -dy / l, ny = dx / l; if (nx * (cxp - s.a[0]) + ny * (cyp - s.a[1]) > 0) { nx = -nx; ny = -ny; }
@@ -416,8 +416,8 @@ export class World {
         void main(){ vec2 p = vUv - 0.5; float r = length(p);
           float w = sin(r*60.0 - t*6.0)*0.5+0.5; float w2 = sin((p.x+p.y)*40.0 + t*2.3)*0.5+0.5;
           float s = sin(r*90.0 - t*20.0)*splash*smoothstep(0.5,0.0,r);
-          vec3 c = mix(vec3(0.05,0.45,0.12), vec3(0.4,1.0,0.35), w*0.35 + w2*0.25 + s);
-          gl_FragColor = vec4(c*1.6, 0.85); }`,
+          vec3 c = mix(vec3(0.01,0.07,0.03), vec3(0.16,0.55,0.2), w*0.3 + w2*0.2 + s);
+          gl_FragColor = vec4(c*(0.75 + s*0.8), 0.9); }`,
     }));
     liquid.position.y = 30; liquid.userData.noShadow = true; vat.add(liquid);
     this.tg.add(vat);
@@ -531,7 +531,7 @@ export class World {
     // planar UVs over the deck bounds
     const pos = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 220) / 280, (-pos.getZ(i) - 470) / 290);
-    this.deckBoard = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: deckTex.map, emissiveMap: deckTex.emissive, emissive: 0xffffff, emissiveIntensity: 0.8, color: 0xffffff, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.15 }));
+    this.deckBoard = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: deckTex.map, emissiveMap: deckTex.emissive, emissive: 0xffffff, emissiveIntensity: 1.2, color: 0x8a8080, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.15 }));
     ag.add(this.deckBoard);
     const edge = wallGeo([...board, board[0]], 2.2, 3, H - 9); ag.add(new THREE.Mesh(edge, M.brass));
     // glass shelf over the main playfield
@@ -667,8 +667,11 @@ export class World {
     mk('lift', arrow, 400, 492, 0x55aaff, 0.75);
     mk('kickback', arrow, 24, 170, 0xff4040, 0);
     mk('save', new THREE.CircleGeometry(9, 24), 244, 72, 0xff3030);
-    ['fire', 'frost', 'storm'].forEach((m, i) => mk('m_' + m, new THREE.CircleGeometry(10, 6), 214 + i * 30, 330, [0xff5020, 0x60c8ff, 0xb070ff][i]));
-    [2, 3, 4, 5, 6].forEach((x, i) => mk('x' + x, new THREE.CircleGeometry(6, 16), 196 + i * 24, 272, 0xffd060));
+    // spell gems sit in the magic circle's medallions (left, top, right: 0.425 d from its centre);
+    // the bonus multipliers are jewels set into its gear ring, along the lower arc
+    const mr = T.MAGIC.d * 0.425;
+    [[-mr, 0], [0, mr], [mr, 0]].forEach(([dx, dy], i) => mk('m_' + ['fire', 'frost', 'storm'][i], new THREE.CircleGeometry(8.5, 6), T.MAGIC.x + dx, T.MAGIC.y + dy, [0xff5020, 0x60c8ff, 0xb070ff][i]));
+    [2, 3, 4, 5, 6].forEach((x, i) => { const a = (222 + i * 24) * Math.PI / 180, rr = T.MAGIC.d * 0.3; mk('x' + x, new THREE.CircleGeometry(5, 16), T.MAGIC.x + Math.cos(a) * rr, T.MAGIC.y + Math.sin(a) * rr, 0xffd060); });
   }
 
   // -------------------------------------------------------------- ball
@@ -759,7 +762,7 @@ export class World {
     for (const s of this.slings) {
       s.flash = Math.max(0, s.flash - dt * 6);
       s.band.position.copy(s.base).addScaledVector(s.n, s.flash * 7);
-      s.plateM.emissiveIntensity = 0.6 + s.flash * 4;
+      s.plateM.emissiveIntensity = 0.3 + s.flash * 5;
     }
     // crystals, runes
     this.crystals.forEach((c, i) => {
@@ -777,7 +780,7 @@ export class World {
     this.plasmaU.t.value = time; this.plasmaU.charge.value = charge;
     this.plasmaU.flash.value = Math.max(0, this.plasmaU.flash.value - dt * 2.5);
     this.cage.rotation.y += dt * (0.3 + charge * 2);
-    this.reactorLight.intensity = (0.9 + charge * 2.5 + this.plasmaU.flash.value * 6) * this.gi;
+    this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * this.gi;
     const bx = g ? g.bonusX : 1;
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
     // grimoire: hovers and flaps; slams shut on mission start
@@ -810,7 +813,7 @@ export class World {
     if (Math.random() < dt * 6) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: 0x60ff80, speed: 20, up: 1, life: 1.4, gravity: 30, size: 4, drag: 0.5, alpha: 0.7 });
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
     for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
-    this.candle.intensity = (0.7 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
+    this.candle.intensity = (0.95 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
     this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
@@ -824,15 +827,16 @@ export class World {
     // global light state
     this.blackout = Math.max(0, this.blackout - dt);
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 30);
-    this.pfMat.emissiveIntensity = (0.45 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;
+    this.pfMat.emissiveIntensity = (0.85 + Math.sin(time * 1.7) * 0.15 + charge * 0.5) * this.gi;
     // lightning in the storm window lights the room (brightness curve of the video)
     let storm = 0;
     const sv = this.storm?.video;
     if (sv && !sv.paused && sv.readyState >= 2) storm = this.storm.light[Math.min(this.storm.light.length - 1, Math.floor(sv.currentTime * this.storm.fps))] ?? 0;
     const gi = this.giTarget();
-    this.hemi.intensity = 0.55 * gi + 0.7 * storm * gi;
-    this.hemi.color.setRGB(1 - 0.3 * storm, 0.886 - 0.08 * storm, 0.69 + 0.31 * storm);
-    const pc = 0.87 * Math.max(0.35, gi);
+    this.hemi.intensity = 0.28 * gi + 0.9 * storm * gi;
+    this.hemi.color.setRGB(0.6 + 0.2 * storm, 0.64 + 0.2 * storm, 0.85 + 0.15 * storm);
+    // the back wall sits in near darkness until the lightning catches it
+    const pc = (0.5 + 0.5 * storm) * Math.max(0.35, gi);
     this.panelM.color.setScalar(pc); this.stormM.color.setScalar(pc);
     this.fx.update(dt);
   }

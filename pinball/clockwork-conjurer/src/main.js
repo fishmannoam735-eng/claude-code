@@ -38,7 +38,7 @@ const hud = new Hud();
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(world.scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 0.95);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.5, 0.85);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
