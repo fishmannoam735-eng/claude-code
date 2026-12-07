@@ -32,7 +32,12 @@ for name, q in quads.items():
     webp(f'emblem-{name}.webp', out, 90)
     meta[name] = {'w': out.shape[1], 'h': out.shape[0]}
 
-bg = cv2.imread(os.path.join(A, 'gemini-background.jpg'))
+bg = cv2.imread(os.path.join(A, 'gemini-background.jpg')).astype(np.float32)
+# deepen the ink so the drawings read from the player's eye height: values under the
+# paper level are pushed down (curve f(x) = p * (x / p) ** 1.9), the paper keeps its tone
+lum = bg.mean(axis=2, keepdims=True); paper = np.percentile(lum, 70)
+k = np.where(lum < paper, (np.clip(lum, 1, 255) / paper) ** 0.9, 1.0)
+bg = np.clip(bg * k, 0, 255).astype(np.uint8)
 webp('pf-background.webp', bg, 86)
 ann = cv2.imread(os.path.join(A, 'gemini-annex.jpg'))
 ann = cv2.resize(ann, (1400, 1400), interpolation=cv2.INTER_AREA)

@@ -8,7 +8,8 @@ const r = await build({
   legalComments: 'none',
 });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const html = fs.readFileSync('src/index.html', 'utf8').replace('/*APP*/', () => js);
+const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+const html = fs.readFileSync('src/index.html', 'utf8').replace('/*APP*/', () => js).replace('__BUILD__', stamp);
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

@@ -14,7 +14,9 @@ import backpanelUrl from './assets/backpanel.webp';
 import stormUrl from './assets/window-storm.mp4';
 import stormLight from './assets/window-storm-light.json';
 
-const loadImg = (url) => { const i = new Image(); i.src = url; return i.decode().then(() => i); };
+// onload rather than decode(): decode() can reject on some browsers for large images.
+const loadImg = (url) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('art image failed to load')); i.src = url; });
+export const artStatus = { loaded: 0, failed: 0 };
 
 const PX = 3; // canvas pixels per mm on the playfield
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
@@ -104,23 +106,28 @@ export function playfieldTextures() {
   const map = tex(c), emissive = tex(e);
   const mm = (v) => v * PX;
 
-  Promise.all([bgUrl, magicUrl, reactorUrl, nestUrl, cartUrl].map(loadImg)).then(([bg, magic, reactor, nest, cart]) => {
+  // each piece draws if it loads: one failed picture must not lose the rest
+  Promise.allSettled([bgUrl, magicUrl, reactorUrl, nestUrl, cartUrl].map(loadImg)).then((res) => {
+    const [bg, magic, reactor, nest, cart] = res.map((r) => (r.status === 'fulfilled' ? r.value : null));
+    for (const r of res) { if (r.status === 'fulfilled') artStatus.loaded++; else { artStatus.failed++; console.warn(r.reason); } }
     // --- Gemini parchment sheet, scaled to cover, aged towards the edges
-    const s = Math.max(w / bg.width, h / bg.height);
-    g.drawImage(bg, (w - bg.width * s) / 2, (h - bg.height * s) / 2, bg.width * s, bg.height * s);
+    const s = bg ? Math.max(w / bg.width, h / bg.height) : 1;
+    if (bg) g.drawImage(bg, (w - bg.width * s) / 2, (h - bg.height * s) / 2, bg.width * s, bg.height * s);
     g.save(); g.globalCompositeOperation = 'multiply';
     const vg = g.createRadialGradient(w / 2, h * 0.55, h * 0.22, w / 2, h * 0.5, h * 0.78);
     vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#b0915e'); g.fillStyle = vg; g.fillRect(0, 0, w, h); g.restore();
 
     // --- emblems: printed ink on the map (multiply), light on the glow map
     const emblem = (im, x, y, d, ink = 0.95, glow = 1) => {
+      if (!im) return;
       const dd = mm(d), px = cx(x) - dd / 2, py = cy(y) - dd / 2;
-      g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = ink; g.drawImage(im, px, py, dd, dd); g.restore();
+      // twice: the halo stays light, the ink lines go deep and crisp
+      g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = ink; g.drawImage(im, px, py, dd, dd); g.drawImage(im, px, py, dd, dd); g.restore();
       ge.save(); ge.globalAlpha = glow; ge.drawImage(im, px, py, dd, dd); ge.restore();
     };
-    emblem(magic, MAGIC.x, MAGIC.y, MAGIC.d, 0.95, 0.9);
-    emblem(reactor, L.REACTOR.x, L.REACTOR.y, 196, 0.95, 0.9);
-    emblem(nest, 366, 764, 178, 0.9, 0.85);
+    emblem(magic, MAGIC.x, MAGIC.y, MAGIC.d, 1, 0.55);
+    emblem(reactor, L.REACTOR.x, L.REACTOR.y, 196, 1, 0.6);
+    emblem(nest, 366, 764, 178, 1, 0.6);
 
     // --- rune-ink paths from the magic circle to every shot
     const rand = rng(17);
@@ -141,8 +148,8 @@ export function playfieldTextures() {
     }
 
     // --- title cartouche with engraved lettering
-    const cw = 152, ch = cw * cart.height / cart.width, tcy = 196;
-    g.drawImage(cart, cx(244 - cw / 2), cy(tcy + ch / 2), mm(cw), mm(ch));
+    const cw = 152, ch = cart ? cw * cart.height / cart.width : 92, tcy = 196;
+    if (cart) g.drawImage(cart, cx(244 - cw / 2), cy(tcy + ch / 2), mm(cw), mm(ch));
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
     const fit = (text, size, maxW) => { g.font = `bold ${mm(size)}px Georgia, 'Times New Roman', serif`; const k = Math.min(1, mm(maxW) / g.measureText(text).width); g.font = `bold ${mm(size * k)}px Georgia, 'Times New Roman', serif`; };
     const engrave = (text, y, size, maxW) => {
@@ -178,7 +185,7 @@ export function playfieldTextures() {
 
 function imageTex(url) {
   const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  loadImg(url).then((i) => { t.image = i; t.needsUpdate = true; });
+  loadImg(url).then((i) => { t.image = i; t.needsUpdate = true; artStatus.loaded++; }, (e) => { artStatus.failed++; console.warn(e); });
   return t;
 }
 export const backpanelTexture = () => imageTex(backpanelUrl);
