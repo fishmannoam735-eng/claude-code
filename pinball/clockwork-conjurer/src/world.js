@@ -729,8 +729,7 @@ export class World {
       b.add(new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5, 8).translate(0, hgt + 13, 0), M.cabinet));
       bb.add(b);
     }
-    // the dragon's empty perch (Stage 4 places the clockwork dragon here)
-    const perch = new THREE.CylinderGeometry(4, 4, 140, 10); perch.rotateZ(Math.PI / 2); perch.translate(440, 400, -985); bb.add(new THREE.Mesh(perch, M.brass)); this.backbox = bb;
+    this.backbox = bb;
   }
 
   // -------------------------------------------------------------- inserts (lamps)
@@ -810,9 +809,10 @@ export class World {
       this.boilerTop.copy(V(396, 92, 110));
     });
     use('dragon', 1.1, (fit) => {
-      const m = fit({ length: 170 });
-      m.position.set(440, 404, -955); m.rotation.y = 0.4;
-      this.backbox.add(m); this.dragon = m;
+      // perched on the cabinet's upper-right corner, watching the table (in view from the player's spot)
+      const m = fit({ length: 238 });
+      m.position.set(552, 44, -810); m.rotation.y = Math.PI / 2 + 0.5;
+      this.backbox.add(m); this.dragon = m; this.dragonBase = 44;
     });
   }
 
@@ -946,7 +946,7 @@ export class World {
     const bx = g ? g.bonusX : 1;
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
     if (this.orreryModel) this.orreryModel.rotation.y += dt * 0.35 * (0.5 + bx * 0.5);
-    if (this.dragon) this.dragon.position.y = 404 + Math.sin(time * 1.1) * 0.8;   // slow clockwork breathing
+    if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(time * 1.1) * 0.8;   // slow clockwork breathing
     // grimoire: hovers and flaps; slams shut on mission start
     this.bookSlam = Math.max(0, this.bookSlam - dt);
     const open = this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;

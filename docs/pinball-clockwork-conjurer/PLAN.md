@@ -163,6 +163,20 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      Dark scenes during spell missions (and tilt): the lamps and lanterns go out and the
      room drops to ~16%; only the ball (a pale glowing pearl carrying its own light) and
      the glowing flippers stay bright. Pictures: stage4/lamps-*.png/jpg, dark-scene-portrait.png.
+   - 2026-12-07 fixes after Noam's play test:
+     - Models on the artifact page: its CSP forbids fetching data: addresses (connect-src),
+       so the loader failed there. The GLBs are now packed with quantize instead of meshopt
+       (3.7 MB). The page decodes the GLB bytes itself and parses them, and textures load as
+       <img>, so nothing is fetched. The start card shows "models n/6" and any failure reason.
+     - Smoothness: the reactor orb and potion vat glass no longer use transmission, which
+       re-rendered the scene for the view and the mirror. The mirror refreshes every other
+       frame, sharp screens start at 1.5x, and adaptive quality reacts sooner.
+     - Dragon: it was perched above the frame on the backbox. It now sits on the cabinet's
+       upper-right corner (238 mm long), facing the table, in view in both cameras.
+     - Inlane to flipper: the flipper's top edge sat ~2 mm above the inlane line and kicked
+       the ball sideways at the handoff. The main flippers moved 6 mm down (y 108 → 102), and
+       the ball now rolls onto the bat (impact 258 → 120 mm/s). The shot map (sim/shots.mjs)
+       is unchanged for the ramp, orbits and saucer.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
