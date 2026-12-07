@@ -18,7 +18,8 @@ const HQ = Q.has('hq');
 
 // ------------------------------------------------------------------ setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const maxRatio = HQ ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 1.5);
+let pixelRatio = maxRatio;
 renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -251,7 +252,7 @@ document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopProp
 document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
 
 // ------------------------------------------------------------------ loop
-let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16;
+let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -291,20 +292,21 @@ function frame(now) {
   audio.update(dt, { rollSpeed: roll, rampSpeed: rampSp, charge: game.charge });
 
   // render: one cube face for the ball reflection, shadows once, then the composer
-  world.updateReflection(renderer);
+  // (the mirror refreshes a face every other frame: a whole turn in 12 frames)
+  if (HQ || (frameNo++ & 1)) world.updateReflection(renderer);
   renderer.shadowMap.needsUpdate = true;
   if (bloomOn) composer.render(); else renderer.render(world.scene, camera);
 
   // adaptive quality
   msAvg = msAvg * 0.95 + dt * 1000 * 0.05;
   if (!HQ) {
-    if (msAvg > 19) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
-    if (slow > 2) {
+    if (msAvg > 18) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
+    if (slow > 1.5) {
       slow = 0;
       if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); }
       else if (bloomOn) bloomOn = false;
-    } else if (fast > 6 && pixelRatio < Math.min(window.devicePixelRatio || 1, 2)) {
-      fast = 0; pixelRatio = Math.min(2, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
+    } else if (fast > 6 && pixelRatio < maxRatio) {
+      fast = 0; pixelRatio = Math.min(maxRatio, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
     }
   }
 }

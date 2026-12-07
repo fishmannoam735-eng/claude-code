@@ -347,7 +347,7 @@ export class World {
           gl_FragColor = vec4(c, 1.0); }`,
     });
     const core = new THREE.Mesh(new THREE.SphereGeometry(24, 32, 24), plasma); core.position.y = 50; rg.add(core); this.reactorCore = core;
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xeef6ff, roughness: 0.02, metalness: 0, transmission: 1, thickness: 8, ior: 1.47, envMapIntensity: 1.6, specularIntensity: 1 }));
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xeef6ff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02 }));
     orb.position.y = 50; orb.userData.noShadow = true; rg.add(orb); this.reactorOrb = orb;
     this.cage = new THREE.Group(); this.cage.position.y = 50;
     for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r.r - 1, 1.6, 8, 48), M.brass); t.rotation.set(Math.PI / 2, (k * Math.PI) / 3, 0); t.rotation.order = 'YXZ'; this.cage.add(t); }
@@ -485,7 +485,7 @@ export class World {
 
     // Potion vat in the left apron dead space; steam boiler on the right
     const vat = (this.vat = new THREE.Group()); vat.position.copy(V(92, 92));
-    const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, new THREE.MeshPhysicalMaterial({ color: 0xe8fff0, roughness: 0.04, metalness: 0, transmission: 1, thickness: 3, ior: 1.5, side: THREE.DoubleSide, envMapIntensity: 1.4 })));
+    const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, new THREE.MeshPhysicalMaterial({ color: 0xe8fff0, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 2 })));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(34, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 40, 0), M.brass));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(31, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 2, 0), M.brass));
     this.liquidU = { t: { value: 0 }, splash: { value: 0 } };
