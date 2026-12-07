@@ -118,6 +118,7 @@ export class World {
 
     this.buildLights();
     this.buildCabinet();
+    this.buildLanterns();
     this.buildPlayfield();
     this.buildWalls();
     this.buildToys();
@@ -134,12 +135,14 @@ export class World {
     this.deckBoard.receiveShadow = true;
   }
 
-  // -------------------------------------------------------------- lights (≤ 8)
+  // -------------------------------------------------------------- lights (8: hemi, moon, reactor, nest, annex, 2 lamps, ball)
   buildLights() {
     const s = this.scene, tg = this.tg;
-    this.hemi = new THREE.HemisphereLight(0x9aa4d8, 0x2a1c18, 1.05);
+    // A dark room lit by lamps: dim moonlit fill outside, warm lamp pools on the playfield.
+    // (Scene units are mm, so lights use decay 1; decay 2 would need huge numbers.)
+    this.hemi = new THREE.HemisphereLight(0x9aa4d8, 0x2a1c18, 0.6);
     s.add(this.hemi);
-    const key = (this.key = new THREE.DirectionalLight(0xcfc4ee, 2.3));
+    const key = (this.key = new THREE.DirectionalLight(0xcfc4ee, 1.3));   // moonlight
     key.position.set(-120, 1500, 420);   // over the player's shoulder: no clearcoat hotspot in view
     key.target.position.set(262, 0, -480);
     key.castShadow = true;
@@ -147,13 +150,50 @@ export class World {
     const sc = key.shadow.camera; sc.left = -700; sc.right = 700; sc.top = 700; sc.bottom = -700; sc.near = 200; sc.far = 3500;
     key.shadow.bias = -0.0006; key.shadow.normalBias = 0.6;
     tg.add(key); tg.add(key.target);
-    this.reactorLight = new THREE.PointLight(0x66ccff, 1.6, 460, 1.5); this.reactorLight.position.copy(V(L.REACTOR.x, L.REACTOR.y, 70)); tg.add(this.reactorLight);
-    this.nestLight = new THREE.PointLight(0xa080ff, 1.3, 380, 1.5); this.nestLight.position.copy(V(360, 765, 90)); tg.add(this.nestLight);
-    this.annexLight = new THREE.PointLight(0xffb060, 0.9, 520, 1.5); this.annexLight.position.copy(V(-90, 640, 200)); tg.add(this.annexLight);
-    this.flashLight = new THREE.PointLight(0xffffff, 0, 900, 1.2); this.flashLight.position.copy(V(244, 400, 260)); tg.add(this.flashLight);
-    this.candle = new THREE.PointLight(0xff9a40, 1.0, 620, 1.5); this.candle.position.copy(V(250, 120, 200)); tg.add(this.candle);
-    // the ball's own light: off in twilight, it carries the ball through the dark scenes (8th light)
-    this.ballLight = new THREE.PointLight(0xcfe2ff, 0, 240, 1.6); tg.add(this.ballLight);
+    this.reactorLight = new THREE.PointLight(0x66ccff, 140, 460, 1); this.reactorLight.position.copy(V(L.REACTOR.x, L.REACTOR.y, 70)); tg.add(this.reactorLight);
+    this.nestLight = new THREE.PointLight(0xa080ff, 120, 380, 1); this.nestLight.position.copy(V(360, 765, 90)); tg.add(this.nestLight);
+    this.annexLight = new THREE.PointLight(0xffb060, 170, 520, 1); this.annexLight.position.copy(V(-90, 640, 200)); tg.add(this.annexLight);
+    // two hanging lamps high above the player's end of the table, out of view: soft warm
+    // pools over the lower and upper playfield, the edges falling off into the dark room.
+    // Placed so their mirror spot on the glossy playfield lands below the screen in both
+    // the landscape and the (much higher) portrait camera.
+    const lamp = (y, h, ty) => {
+      const l = new THREE.SpotLight(0xffd6a0, 0, 2600, 0.42, 0.8, 1);
+      l.position.copy(V(262, y, h)); l.target.position.copy(V(262, ty, 0));
+      tg.add(l); tg.add(l.target); return l;
+    };
+    this.lampLow = lamp(-60, 1000, 250); this.lampHigh = lamp(150, 1100, 660);
+    this.lampLow.castShadow = true;   // the ball's lamp shadow where it is played
+    this.lampLow.shadow.mapSize.set(1024, 1024); this.lampLow.shadow.camera.near = 500; this.lampLow.shadow.camera.far = 1900;
+    this.lampLow.shadow.bias = -0.0005; this.lampLow.shadow.normalBias = 0.6;
+    // the ball's own light: off in twilight, it carries the ball through the dark scenes
+    this.ballLight = new THREE.PointLight(0xcfe2ff, 0, 260, 1); tg.add(this.ballLight);
+  }
+
+  // brass lanterns on the side rails: the visible source of the warm lamp light
+  buildLanterns() {
+    const M = this.M, tg = this.tg;
+    this.lanternMats = [];
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x2a1606, emissive: 0xffa848, emissiveIntensity: 2.2, roughness: 0.3 });
+    const flameM = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
+    this.lanternMats.push(glassM); this.lanternFlame = flameM;
+    for (const [x, y, h] of [[-19, 250, 34], [544, 250, 44], [544, 700, 44]]) {
+      const g = new THREE.Group(); g.position.copy(V(x, y, h)); tg.add(g);
+      const add = (geo, m, py) => { const o = new THREE.Mesh(geo, m); o.position.y = py; g.add(o); return o; };
+      add(new THREE.CylinderGeometry(7, 8, 3, 16), M.brassDark, 1.5);           // foot
+      add(new THREE.CylinderGeometry(2.2, 2.8, 40, 10), M.brassDark, 22);       // post
+      add(new THREE.CylinderGeometry(9, 9, 2.5, 6), M.brass, 43);               // lantern floor
+      add(new THREE.CylinderGeometry(6.6, 6.6, 20, 6), glassM, 55);             // glowing glass
+      add(new THREE.SphereGeometry(2.2, 10, 8), flameM, 52).scale.y = 1.6;      // flame
+      for (let i = 0; i < 6; i++) {                                              // cage bars
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const bar = add(new THREE.BoxGeometry(1.3, 22, 1.3), M.brass, 55); bar.position.x = Math.cos(a) * 7.6; bar.position.z = Math.sin(a) * 7.6;
+      }
+      add(new THREE.CylinderGeometry(9.5, 9.5, 2, 6), M.brass, 66);             // roof rim
+      add(new THREE.ConeGeometry(9, 9, 6), M.brass, 71.5);                      // roof
+      add(new THREE.TorusGeometry(2.6, 0.8, 6, 12), M.brass, 78.5);             // ring
+      g.traverse((o) => { if (o.isMesh) o.userData.noShadow = true; });
+    }
   }
 
   // -------------------------------------------------------------- cabinet
@@ -771,12 +811,12 @@ export class World {
       const m = this.ballMesh(i);
       this.ballPos(b, m.position);
       m.visible = !(b.mode === 'pipe' && b.animT < 0.82);
-      if (i === 0) this.ballLight.position.copy(m.position).add(new THREE.Vector3(0, 45, 0));
+      if (i === 0) this.ballLight.position.copy(m.position);   // at the centre: its glossy reflection hides under the ball
     });
     // dark scenes: everything sinks into shadow except the ball (own light + a faint glow) and
     // the flippers (their rune light is never dimmed)
     const dark = THREE.MathUtils.clamp((0.7 - this.gi) / 0.5, 0, 1);
-    this.ballLight.intensity = live.length ? dark * 4.5 : 0;
+    this.ballLight.intensity = live.length ? dark * 70 : 0;
     this.ballMat.emissive.setRGB(0.3 * dark, 0.42 * dark, 0.68 * dark);   // a moonlit ball you can always follow
     this.ballMat.reflectivity = 0.95 - 0.5 * dark;                          // (the chrome mirror would hide the glow)
     // enchanted runes orbit the first enchanted ball
@@ -834,7 +874,7 @@ export class World {
     this.plasmaU.t.value = time; this.plasmaU.charge.value = charge;
     this.plasmaU.flash.value = Math.max(0, this.plasmaU.flash.value - dt * 2.5);
     this.cage.rotation.y += dt * (0.3 + charge * 2);
-    this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * this.gi;
+    this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * 108 * this.gi;
     const bx = g ? g.bonusX : 1;
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
     // grimoire: hovers and flaps; slams shut on mission start
@@ -867,7 +907,13 @@ export class World {
     if (Math.random() < dt * 6) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: 0x60ff80, speed: 20, up: 1, life: 1.4, gravity: 30, size: 4, drag: 0.5, alpha: 0.7 });
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
     for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
-    this.candle.intensity = (0.8 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
+    // gas lamps: steady with a faint breath; they go out in the dark scenes
+    const lampK = (1 + Math.sin(time * 9.3) * 0.012 + Math.sin(time * 5.7) * 0.01) * this.gi;
+    this.lampLow.intensity = 2600 * lampK; this.lampHigh.intensity = 2900 * lampK;
+    this.coilFlash = Math.max(0, (this.coilFlash ?? 0) - dt * 6);
+    this.nestLight.intensity = (120 + this.coilFlash * 520) * Math.max(this.gi, this.coilFlash * 0.5); this.annexLight.intensity = 170 * this.gi;
+    for (const m of this.lanternMats) m.emissiveIntensity = 2.2 * Math.max(0.04, lampK);
+    this.lanternFlame.color.setRGB(1, 0.94, 0.75).multiplyScalar(Math.max(0.08, this.gi));
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
     this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
@@ -880,15 +926,14 @@ export class World {
     this.updateInserts(g, time);
     // global light state
     this.blackout = Math.max(0, this.blackout - dt);
-    this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 30);
-    this.pfMat.emissiveIntensity = (0.85 + Math.sin(time * 1.7) * 0.15 + charge * 0.5) * this.gi;
+        this.pfMat.emissiveIntensity = (0.85 + Math.sin(time * 1.7) * 0.15 + charge * 0.5) * this.gi;
     // lightning in the storm window lights the room (brightness curve of the video)
     let storm = 0;
     const sv = this.storm?.video;
     if (sv && !sv.paused && sv.readyState >= 2) storm = this.storm.light[Math.min(this.storm.light.length - 1, Math.floor(sv.currentTime * this.storm.fps))] ?? 0;
     const gi = this.giTarget();
-    this.hemi.intensity = 1.05 * gi + 0.9 * storm * gi;
-    this.key.intensity = 2.3 * gi;
+    this.hemi.intensity = 0.6 * gi + 0.9 * storm * gi;
+    this.key.intensity = 1.3 * gi;
     // the room's reflection light follows the scene too, so dark scenes really go dark
     if (this.envBase) this.scene.environmentIntensity = this.envBase * Math.max(0.06, gi);
     this.hemi.color.setRGB(0.6 + 0.2 * storm, 0.64 + 0.2 * storm, 0.85 + 0.15 * storm);
@@ -984,7 +1029,7 @@ export class World {
         fx.emit(b.pos, { n: 16, color: 0xb0c8ff, speed: 320, life: 0.45, size: 5 });
         const others = this.bumpers.filter((q) => q !== b);
         for (const o of others) if (Math.random() < 0.7) fx.arc(b.pos, o.pos, 0xb8a8ff, 0.18, 10);
-        this.flashLight.color.set(0x9080ff); this.flashLight.position.copy(b.pos).add(new THREE.Vector3(0, 40, 0)); this.flashLight.intensity = Math.max(this.flashLight.intensity, 2.5);
+        this.coilFlash = 1;   // the violet nest light over the coils flares
         break;
       }
       case 'sling': {
