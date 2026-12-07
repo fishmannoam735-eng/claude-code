@@ -763,20 +763,20 @@ export class World {
 
   // -------------------------------------------------------------- ball
   buildBall() {
-    this.cubeRT = new THREE.WebGLCubeRenderTarget(64, { generateMipmaps: false, minFilter: THREE.LinearFilter, type: THREE.HalfFloatType });
+    this.cubeRT = new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: false, minFilter: THREE.LinearFilter, type: THREE.HalfFloatType });
     this.cubeCam = new THREE.CubeCamera(4, 4000, this.cubeRT);
     this.scene.add(this.cubeCam);
     this.cubeFace = 0;
     // Phong + raw cube map: a true mirror (no PMREM re-filter each frame) with light highlights.
     // A silver steel ball: a bright metal body under the lamps, mixed with the live mirror image.
-    this.ballMat = new THREE.MeshPhongMaterial({ color: 0xc4cad4, specular: 0xffffff, shininess: 320, envMap: this.cubeRT.texture, combine: THREE.MixOperation, reflectivity: 0.85 });
+    this.ballMat = new THREE.MeshPhongMaterial({ color: 0xe2e6ec, specular: 0xffffff, shininess: 400, envMap: this.cubeRT.texture, combine: THREE.MixOperation, reflectivity: 0.93 });
     // What a real ball mirrors: the cabinet's lamps overhead. Bright HDR discs at the two lamp
     // positions, on layer 1, which only the ball's cube camera sees.
     this.cubeCam.children.forEach((c) => c.layers.enable(1));
     this.lampDiscs = [];
     for (const l of [this.lampLow, this.lampHigh]) {
       const m = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide });
-      const d = new THREE.Mesh(new THREE.CircleGeometry(260, 32), m);
+      const d = new THREE.Mesh(new THREE.CircleGeometry(420, 40), m);
       this.tg.updateMatrixWorld(true);
       d.position.copy(l.position); d.lookAt(this.tg.localToWorld(l.target.position.clone()));
       d.layers.set(1); this.tg.add(d); this.lampDiscs.push(d);
@@ -830,9 +830,9 @@ export class World {
     const dark = THREE.MathUtils.clamp((0.7 - this.gi) / 0.5, 0, 1);
     this.ballLight.intensity = live.length ? dark * 70 : 0;
     this.ballMat.emissive.setRGB(0.3 * dark, 0.42 * dark, 0.68 * dark);   // a moonlit ball you can always follow
-    this.ballMat.reflectivity = 0.85 - 0.4 * dark;                           // (the chrome mirror would hide the glow)
+    this.ballMat.reflectivity = 0.93 - 0.45 * dark;                          // (the chrome mirror would hide the glow)
     // the mirrored lamp discs: warm white, out with the lamps in the dark scenes
-    for (const d of this.lampDiscs) d.material.color.setRGB(5.5, 5.3, 4.9).multiplyScalar(this.gi);
+    for (const d of this.lampDiscs) d.material.color.setRGB(8, 7.8, 7.3).multiplyScalar(this.gi);
     // enchanted runes orbit the first enchanted ball
     const eb = live.find((b) => b.enchantT > 0);
     this.runeSprites.forEach((s, i) => {
@@ -1013,7 +1013,7 @@ export class World {
     renderer.toneMapping = THREE.NoToneMapping;
     // the ball sees a lit workshop (cabinet lamps, backglass) above, not the black void
     const bg = this.scene.background, fog = this.scene.fog;
-    this.scene.background = this.scene.environment; this.scene.backgroundIntensity = 1.5 * Math.max(0.15, this.gi); this.scene.fog = null;
+    this.scene.background = this.scene.environment; this.scene.backgroundIntensity = 2.8 * Math.max(0.15, this.gi); this.scene.fog = null;
     const cam = cc.children[this.cubeFace];
     renderer.setRenderTarget(this.cubeRT, this.cubeFace);
     renderer.render(this.scene, cam);
