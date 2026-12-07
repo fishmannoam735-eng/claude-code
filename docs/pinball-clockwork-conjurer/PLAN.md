@@ -142,6 +142,13 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      shadows; bevels, rivets and screws on procedural parts; dragon animated by
      vertex shader (head follows the ball, steam snorts, wings and roar at mission
      start). Performance budget kept (≤8 lights, adaptive quality).
+   - 2026-12-07: all 13 Gemini pictures in (art/stage4). DONE: photographic brass,
+     copper, walnut, iron and leather surfaces (triplanar + photo bump, src/surfaces.js),
+     workshop panorama reflections, real glass orb and vat, slingshots rebuilt (iron
+     body, smoked-glass art plate with glowing lightning, black rubber loop, kicker blade).
+   - WAITING: image-to-3D for C1–C6 on Higgsfield. Quote: dragon Meshy 7 textured+PBR
+     38 cr; others Tripo H3.1 18 cr detailed / 9 standard → 128 or 83 total. Higgsfield
+     balance was 0 (free plan), so Noam must top up and say yes first.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

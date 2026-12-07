@@ -8,6 +8,7 @@ import * as L from './layout.js';
 import { Path } from './physics.js';
 import { FX } from './fx.js';
 import * as T from './textures.js';
+import * as S from './surfaces.js';
 
 const R = L.BALL_R;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -83,23 +84,27 @@ export class World {
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.3;   // a dark room: metal catches the local lights, not a bright studio
+    // Stage 4: the Gemini workshop panorama replaces the studio room in every reflection
+    S.workshopEnvironment(renderer, (env) => { scene.environment = env; this.M.glass.envMap = env; scene.environmentIntensity = 1.6; });
 
     // ----------------------------------------------------- materials
     const M = (this.M = {});
-    M.brass = new THREE.MeshStandardMaterial({ color: 0xb88f42, metalness: 1, roughness: 0.3 });
-    M.brassDark = new THREE.MeshStandardMaterial({ color: 0x6e5226, metalness: 1, roughness: 0.4 });
-    M.copper = new THREE.MeshStandardMaterial({ color: 0xc06a3c, metalness: 1, roughness: 0.32 });
+    const brassT = S.MAT.brass(), copperT = S.MAT.copper(), walnutT = S.MAT.walnut(), ironT = S.MAT.iron();
+    M.brass = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.34 }), brassT, { scale: 90, bump: 0.5, rough: [1.1, 0.8], tint: 1.25 });
+    M.brassDark = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xc8b8a0, metalness: 1, roughness: 0.45 }), brassT, { scale: 70, bump: 0.6, tint: 0.8 });
+    M.copper = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.36 }), copperT, { scale: 110, bump: 1.1, tint: 1.2 });
+    M.iron = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.6 }), ironT, { scale: 100, bump: 1.2, rough: [1.1, 0.75], tint: 1.1 });
     M.chrome = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, metalness: 1, roughness: 0.07 });
     M.steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.25 });
-    M.rubber = new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.65 });
+    M.rubber = new THREE.MeshStandardMaterial({ color: 0x24201e, roughness: 0.62 });   // black rubber
     M.blackRubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
     const wood = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 3); wood.repeat.set(0.004, 0.004);
     const oakT = T.woodTexture('#b37a43', '#2e190b', 256, 256, 9); oakT.repeat.set(0.02, 0.02);
-    M.oak = new THREE.MeshStandardMaterial({ color: 0x7a5232, map: oakT, roughness: 0.45 });
+    M.oak = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), walnutT, { scale: 260, bump: 0.25, rough: [1, 0.9], tint: 1.3 }); void oakT;
     const woodBox = T.woodTexture('#6b3d1b', '#2e190b', 512, 512, 4); woodBox.repeat.set(1, 3);
-    M.cabinet = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, map: woodBox, roughness: 0.55 });
-    M.cabinetEx = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, map: wood, roughness: 0.55 });
-    M.cabinetDark = new THREE.MeshStandardMaterial({ color: 0x24150c, map: wood, roughness: 0.6 });
+    // dark polished walnut cabinet (grain runs along the table)
+    const walnut = (tint, rough) => S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: rough }), walnutT, { scale: 420, bump: 0.25, rough: [1.05, 0.85], tint });
+    M.cabinet = walnut(0.95, 0.42); M.cabinetEx = walnut(0.95, 0.42); M.cabinetDark = walnut(0.45, 0.5); void wood; void woodBox;
     // cover glass: black + additive, so only faint reflections (ghosting) show
     M.glass = new THREE.MeshBasicMaterial({ color: 0x000000, envMap: scene.environment, combine: THREE.MixOperation, reflectivity: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     M.glassTube = new THREE.MeshStandardMaterial({ color: 0x9fc4e0, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.35 });
@@ -171,7 +176,7 @@ export class World {
     const bar = new THREE.CapsuleGeometry(14, 590, 6, 16); bar.rotateZ(Math.PI / 2); bar.translate(262, 62, 84); add(bar, M.chrome);
     // apron: covers the drain (y < 34) between the cabinet walls
     const apron = extrude([[0, -60], [524, -60], [524, 30], [488, 30], [488, 20], [330, 20], [300, 34], [188, 34], [158, 20], [0, 20]], 18);
-    add(apron, new THREE.MeshStandardMaterial({ color: 0x2a3d52, metalness: 0.6, roughness: 0.45 }));
+    add(apron, M.iron);
     add(extrude([[2, 20], [158, 20], [188, 34], [300, 34], [330, 20], [486, 20], [486, 23], [330, 23], [300, 37], [188, 37], [158, 23], [2, 23]], 2, 18), M.brass);
     // plunger: crossbow launcher in the shooter lane
     const pl = (this.plunger = new THREE.Group());
@@ -297,7 +302,7 @@ export class World {
           gl_FragColor = vec4(c, 1.0); }`,
     });
     const core = new THREE.Mesh(new THREE.SphereGeometry(24, 32, 24), plasma); core.position.y = 50; rg.add(core); this.reactorCore = core;
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.25, depthWrite: false, envMapIntensity: 2 }));
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xeef6ff, roughness: 0.02, metalness: 0, transmission: 1, thickness: 8, ior: 1.47, envMapIntensity: 1.6, specularIntensity: 1 }));
     orb.position.y = 50; orb.userData.noShadow = true; rg.add(orb);
     this.cage = new THREE.Group(); this.cage.position.y = 50;
     for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r.r - 1, 1.6, 8, 48), M.brass); t.rotation.set(Math.PI / 2, (k * Math.PI) / 3, 0); t.rotation.order = 'YXZ'; this.cage.add(t); }
@@ -328,7 +333,7 @@ export class World {
     }
     // grimoire
     const book = (this.book = new THREE.Group());
-    const coverM = new THREE.MeshStandardMaterial({ color: 0x5a1a14, roughness: 0.6 });
+    const coverM = S.triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), S.MAT.leather(), { scale: 45, bump: 0.8, tint: 0.9 });
     const pageM = new THREE.MeshStandardMaterial({ color: 0xf0e2c0, roughness: 0.8 });
     const mkHalf = (sgn) => { const h = new THREE.Group(); const c = new THREE.BoxGeometry(34, 3, 46); c.translate(sgn * 17, 0, 0); h.add(new THREE.Mesh(c, coverM)); const p = new THREE.BoxGeometry(31, 5, 42); p.translate(sgn * 16, 3, 0); h.add(new THREE.Mesh(p, pageM)); const clasp = new THREE.BoxGeometry(4, 4, 10); clasp.translate(sgn * 33, 2, 0); h.add(new THREE.Mesh(clasp, M.brass)); return h; };
     this.bookL = mkHalf(-1); this.bookR = mkHalf(1); book.add(this.bookL, this.bookR);
@@ -368,17 +373,47 @@ export class World {
 
     // Slingshots: carved body, lit plate, rubber band, kicker
     this.slings = [];
+    const slingTex = S.slingArt();
     for (const s of L.SLINGS) {
-      const body = extrude([s.a, s.inner, s.b], 22); this.tg.add(new THREE.Mesh(body, M.cabinet));
+      // blackened-iron body
+      const body = extrude([s.a, s.inner, s.b], 22); this.tg.add(new THREE.Mesh(body, M.iron));
       const cxp = (s.a[0] + s.inner[0] + s.b[0]) / 3, cyp = (s.a[1] + s.inner[1] + s.b[1]) / 3;
-      const inset = [s.a, s.inner, s.b].map(([x, y]) => [cxp + (x - cxp) * 0.8, cyp + (y - cyp) * 0.8]);
-      const plateM = new THREE.MeshStandardMaterial({ color: 0x5a3418, emissive: 0xff8a20, emissiveIntensity: 0.3, transparent: true, opacity: 0.85, roughness: 0.2 });
-      const plate = new THREE.Mesh(extrude(inset, 2.5, 23), plateM); plate.userData.noShadow = true; this.tg.add(plate);
+      const inset = [s.a, s.inner, s.b].map(([x, y]) => [cxp + (x - cxp) * 0.84, cyp + (y - cyp) * 0.84]);
+      // smoked-glass cover plate with the Gemini art (cut to the triangle; mirrored on the right)
+      const plateM = new THREE.MeshPhysicalMaterial({ map: slingTex.map, emissiveMap: slingTex.glow, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
+      const pg = extrude(inset, 1.5, 23, 0.6);
+      const xs = inset.map((q) => q[0]), ys = inset.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const mirror = s.inner[0] > cxp; // right sling: its right angle is on the right
+      const pos = pg.attributes.position, uv = pg.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const u = (pos.getX(i) - x0) / (x1 - x0), v = (-pos.getZ(i) - y0) / (y1 - y0);
+        uv.setXY(i, mirror ? 1 - u : u, v);
+      }
+      const plate = new THREE.Mesh(pg, plateM); plate.userData.noShadow = true; this.tg.add(plate);
+      // black rubber loop stretched round the three corner posts
+      // corners in counter-clockwise order; round each corner from the incoming edge's
+      // outward normal to the outgoing one's (convex, so the turn is always under 180°)
+      let corners = [s.a, s.b, s.inner];
+      const area = (corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1]) - (corners[2][0] - corners[0][0]) * (corners[1][1] - corners[0][1]);
+      if (area < 0) corners = corners.reverse();
+      const outN = (p, q) => Math.atan2(-(q[0] - p[0]), q[1] - p[1]); // angle of (dy, -dx)
+      const loop = [];
+      for (let k = 0; k < 3; k++) {
+        const p = corners[k], prev = corners[(k + 2) % 3], next = corners[(k + 1) % 3];
+        const a0 = outN(prev, p); let da = outN(p, next) - a0;
+        while (da < 0) da += Math.PI * 2; while (da >= Math.PI * 2) da -= Math.PI * 2;
+        for (let j = 0; j <= 5; j++) { const t = a0 + (j / 5) * da; loop.push(V(p[0] + Math.cos(t) * 6.5, p[1] + Math.sin(t) * 6.5, 12)); }
+      }
+      const ring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true), 90, 2.6, 8, true), M.rubber);
+      this.tg.add(ring);
       const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy);
       let nx = -dy / l, ny = dx / l; if (nx * (cxp - s.a[0]) + ny * (cyp - s.a[1]) > 0) { nx = -nx; ny = -ny; }
-      const band = new THREE.Mesh(new THREE.BoxGeometry(l - 6, 10, 3), M.rubber);
+      // the striking rubber (kicks out on a hit) and a steel kicker blade behind it
+      const band = new THREE.Group();
+      const rub = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, l - 14, 10).rotateZ(Math.PI / 2), M.rubber); band.add(rub);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(l - 26, 7, 1.6).translate(0, 0, 4), M.chrome); band.add(blade);
       band.rotation.y = Math.atan2(dy, dx);
-      const base = V((s.a[0] + s.b[0]) / 2 + nx * 3.5, (s.a[1] + s.b[1]) / 2 + ny * 3.5, 12);
+      const base = V((s.a[0] + s.b[0]) / 2 + nx * 4, (s.a[1] + s.b[1]) / 2 + ny * 4, 12);
       band.position.copy(base); this.tg.add(band);
       this.slings.push({ id: s.id, band, base, n: V(nx, ny, 0), plateM, flash: 0, mid: V((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, 14) });
     }
@@ -405,7 +440,7 @@ export class World {
 
     // Potion vat in the left apron dead space; steam boiler on the right
     const vat = (this.vat = new THREE.Group()); vat.position.copy(V(92, 92));
-    const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, M.glassTube));
+    const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, new THREE.MeshPhysicalMaterial({ color: 0xe8fff0, roughness: 0.04, metalness: 0, transmission: 1, thickness: 3, ior: 1.5, side: THREE.DoubleSide, envMapIntensity: 1.4 })));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(34, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 40, 0), M.brass));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(31, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 2, 0), M.brass));
     this.liquidU = { t: { value: 0 }, splash: { value: 0 } };
@@ -772,7 +807,7 @@ export class World {
     for (const s of this.slings) {
       s.flash = Math.max(0, s.flash - dt * 6);
       s.band.position.copy(s.base).addScaledVector(s.n, s.flash * 7);
-      s.plateM.emissiveIntensity = 0.3 + s.flash * 5;
+      s.plateM.emissiveIntensity = 0.9 + s.flash * 5;
     }
     // crystals, runes
     this.crystals.forEach((c, i) => {
