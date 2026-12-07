@@ -770,12 +770,12 @@ export class World {
     const M = this.M;
     const hide = (list) => list.forEach((o) => (o.visible = false));
     // the start card shows how many models arrived, so a failure is visible without a console
-    const tally = { ok: 0, bad: 0 }, note = () => {
+    const tally = { ok: 0, bad: 0, why: '' }, note = () => {
       const el = typeof document !== 'undefined' && document.getElementById('models');
-      if (el) el.textContent = ` · models ${tally.ok}/6` + (tally.bad ? ` (${tally.bad} failed)` : '');
+      if (el) el.textContent = ` · models ${tally.ok}/6` + (tally.bad ? ` (${tally.bad} failed: ${tally.why})` : '');
     };
     const use = (name, env, place) => loadModel(name, env).then((fit) => { place(fit); tally.ok++; note(); })
-      .catch((e) => { tally.bad++; note(); console.warn('model', name, 'not loaded:', e); });
+      .catch((e) => { tally.bad++; tally.why ||= String(e?.message ?? e).slice(0, 90); note(); console.warn('model', name, 'not loaded:', e); });
     use('coil', 1.2, (fit) => {
       for (const b of this.bumpers) {
         const m = fit({ width: 2 * (b.r + 11) });

@@ -12,6 +12,9 @@ import orreryUrl from './assets/models/c6-orrery.glb';
 
 const URLS = { dragon: dragonUrl, grimoire: grimoireUrl, reactor: reactorUrl, coil: coilUrl, boiler: boilerUrl, orrery: orreryUrl };
 const loader = new GLTFLoader();
+// Desktop Chrome and Firefox would read the embedded textures with fetch(); an <img> works the same
+// everywhere (as on iPhone Safari), so every browser takes that path.
+loader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'textures-as-img' }; });
 
 // The artifact page may not fetch data: addresses (its connect-src), so the embedded GLB is
 // decoded here and parsed directly instead of going through the loader's fetch.
