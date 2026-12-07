@@ -218,11 +218,16 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      flippers off screen while the ball is near them 19% → 0%, ball off screen 1.2% → 0.1%,
      travel unchanged (41 mm/s).
 4b. Story and minigames (Stage B, plan for Noam's yes, 2026-12-07): doc at
-   https://claude.ai/artifact/SjwFkwytgjoxd2MjGp64Yj. The apprentice restarts Orla
-   Brasswick's frozen workshop with Cinder, the clockwork dragon guardian: 8 chapters in
-   3 acts (spinner, ramp, orbits, coils, Annex runes, potion recipe, dark table, reactor
-   multiball), then the Stillstorm finale. ~33 English voice lines, 12 new sound effects
-   (Stage D, quote first). Open decisions: saved story, names, length, text cards.
+   https://claude.ai/artifact/SjwFkwytgjoxd2MjGp64Yj. The apprentice restarts Isadora
+   Gearhart's frozen workshop with Cinder, the clockwork dragon guardian: 8 chapters in
+   3 acts (spinner, ramp, orbits, Midway Derby, Annex runes, potion recipe, dark table,
+   reactor multiball), then the Stillstorm finale (coil charging moved there). Eight diary
+   pages carry the story. ~33 English voice lines, 12 new sound effects (Stage D, quote
+   first). Noam decided: Story mode (saved) + Arcade mode (chapters 1-8 in order until the
+   game ends), 8 chapters, two-line cards, Midway Derby as chapter 4 (pinball shots move
+   the horses: Walk 1 / Trot 2 / Gallop 3 / gold +1, 15 steps; Derby horse art and sounds
+   from the derby-standalone-app branch). Open: the inventor's name (Isadora Gearhart
+   proposed), Derby as shot race (recommended) or a real Derby video mode.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
