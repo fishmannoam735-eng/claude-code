@@ -444,24 +444,26 @@ export class World {
   buildFlippers() {
     const M = this.M;
     this.flippers = new Map();
-    const runeM = new THREE.MeshStandardMaterial({ color: 0x113344, emissive: 0x44ddff, emissiveIntensity: 1.2 });
-    // pale ivory bats: the brightest solid shapes on the dark table, so the eye finds them at once
-    const ivoryM = new THREE.MeshPhysicalMaterial({ color: 0xf2e6cc, emissive: 0x3a3022, emissiveIntensity: 1, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1 });
+    const runeM = new THREE.MeshStandardMaterial({ color: 0x113344, emissive: 0x44ddff, emissiveIntensity: 1.6 });
+    // polished obsidian bats: dark like the table, outlined and inlaid with glowing rune light
+    const obsidianM = new THREE.MeshPhysicalMaterial({ color: 0x14121a, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 });
     for (const f of this.t.main.flippers) {
       const piv = new THREE.Group(); piv.position.copy(V(f.x, f.y));
       const side = f.side === 'left' ? 1 : -1;
       const entry = { f, piv, gears: [], fingers: [] };
       if (!f.gauntlet) {
-        piv.add(new THREE.Mesh(extrude(capsuleShape(f.len, f.r0, f.r1), 20, 1, 1.2), ivoryM));
+        piv.add(new THREE.Mesh(extrude(capsuleShape(f.len, f.r0, f.r1), 20, 1, 1.2), obsidianM));
         // glowing rune strips along both edges (they flare as the flipper swings)
         const glowM = runeM.clone();
         for (const sd of [1, -1]) {
           const strip = [[6, sd * (f.r0 - 0.5)], [f.len - 4, sd * (f.r1 - 0.3)], [f.len - 4, sd * (f.r1 + 2)], [6, sd * (f.r0 + 2.1)]];
           piv.add(new THREE.Mesh(extrude(sd > 0 ? strip : strip.slice().reverse(), 5, 8), glowM));
         }
+        // rune inlay line along the top, tapering to the tip
+        const inlay = [[12, -1.5], [f.len - 10, -0.8], [f.len - 10, 0.8], [12, 1.5]];
+        piv.add(new THREE.Mesh(extrude(inlay, 0.5, 22.1), glowM));
         const hub = new THREE.CylinderGeometry(8, 9, 26, 20); hub.translate(0, 13, 0); piv.add(new THREE.Mesh(hub, M.brass));
         const gear = new THREE.Mesh(gearGeo(15, 12.5, 12, 3, 3), M.brass); gear.position.y = 26; piv.add(gear); entry.gears.push(gear);
-        for (let k = 0; k < 4; k++) { const rv = new THREE.SphereGeometry(1.6, 8, 6); rv.translate(14 + k * 14, 21.5, side * 0); piv.add(new THREE.Mesh(rv, M.copper)); }
         entry.rune = glowM;
       } else {
         // Mechanical Gauntlet: brass forearm, wrist piston, articulated fingers
@@ -719,7 +721,7 @@ export class World {
       for (const gr of e.gears) gr.rotation.y = -f.ang * 3;
       for (const fg of e.fingers) fg.rotation.y = -k * 0.9 * (f.dir > 0 ? 1 : -1);
       if (e.piston) e.piston.position.x = -k * 6;
-      if (e.rune) e.rune.emissiveIntensity = 1.2 + k * 3;
+      if (e.rune) e.rune.emissiveIntensity = 1.6 + k * 3;
       if (e.nibM) e.nibM.emissiveIntensity = 1 + k * 3;
     }
     // balls
