@@ -211,6 +211,12 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    - 2026-12-07 brightness at full quality (Noam: "somewhat too bright"): exposure 1.2 → 1.0,
      bloom strength 0.7 → 0.5 (threshold 0.85 → 0.88), ramp glass dimmer (env 0.35 → 0.25),
      playfield ink glow 0.85 → 0.7. Picture about 18% darker on average, half the glare.
+   - 2026-12-07 follow view (Noam: "the ball runs down and the camera misses it"): the
+     camera may sit no higher than keeps each ball, and a falling ball's spot 0.4 s ahead,
+     150 mm above the screen's bottom edge; above that it comes down with the ball (≤ 9 m/s²),
+     brakes firmly at the flipper view and never goes below it. Camera sim, 6 bot games:
+     flippers off screen while the ball is near them 19% → 0%, ball off screen 1.2% → 0.1%,
+     travel unchanged (41 mm/s).
 4b. Story and minigames (Stage B, plan for Noam's yes, 2026-12-07): doc at
    https://claude.ai/artifact/SjwFkwytgjoxd2MjGp64Yj. The apprentice restarts Orla
    Brasswick's frozen workshop with Cinder, the clockwork dragon guardian: 8 chapters in

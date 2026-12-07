@@ -9,6 +9,7 @@ const v = new THREE.Vector3();
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const ELEV_L = +(Q.get('elevL') ?? 28), ELEV_P = +(Q.get('elevP') ?? 34);
 const FOLLOW_ZOOM = +(Q.get('fz') ?? 0.8);   // follow view sits this much closer, always the same
+const KEEP = 150;   // follow view: mm of table kept between the ball and the screen's bottom edge
 const dirAt = (deg) => new THREE.Vector3(0, Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180));
 
 export class CameraRig {
@@ -89,6 +90,11 @@ export class CameraRig {
     const uHigh = -search((nu) => { place(-nu); return Math.max(...ys(topPts)) > top; });
     this.fLow = Math.min(uLow, uHigh); this.fHigh = Math.max(uLow, Math.min(uHigh, uLow + 320));
     this.fDir = dir;
+    // which table y sits on the screen's bottom edge at fLow and at fHigh (centre line), so
+    // update() can tell how high the camera may sit and still show a given spot
+    const edgeY = (u) => { place(u); let a = -800, b = 1400; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (v.copy(W.toWorld(262, m, 0)).project(cam).y < bottom) a = m; else b = m; } return a; };
+    const W = this.world;
+    this.fEdgeLow = edgeY(this.fLow); this.fEdgeHigh = edgeY(this.fHigh);
     this.apply(s);
   }
 
@@ -116,13 +122,30 @@ export class CameraRig {
         const k = Math.max(0, Math.min(1, (b.y - 300) / 520));
         goal = b.vy < -700 && b.y < 650 ? this.fLow : this.fLow + k * range;   // heading for the flippers: go back early
       }
+      // Never lose the ball (Noam: "the ball runs down and the camera misses it"): the camera
+      // sits no higher than keeps each ball, and where a falling ball will be 0.4 s ahead,
+      // KEEP mm above the screen's bottom edge.
+      let cap = this.fHigh;
+      const per = (this.fEdgeHigh - this.fEdgeLow) / Math.max(1, range);   // table mm per mm of slide
+      for (const b of inPlay) {
+        const ahead = b.y + Math.min(0, b.vy) * 0.4;
+        cap = Math.min(cap, this.fLow + (ahead - KEEP - this.fEdgeLow) / per);
+      }
+      cap = Math.max(this.fLow, cap);
       this.fTarget ??= { u: this.fLow, v: 0, goal: this.fLow };
       const f = this.fTarget;
       if (Math.abs(goal - f.goal) > range * 0.35 || goal === this.fLow) f.goal = goal;
+      f.goal = Math.min(f.goal, cap);
       const w = f.goal === this.fLow && f.u > f.goal ? 3.2 : 1.8;   // returning to the flippers is a little quicker
-      const acc = Math.max(-1200, Math.min(1200, w * w * (f.goal - f.u) - 2 * w * f.v));   // never a lurch
+      // gentle to set off (never a lurch); braking may be firmer, so a fast return stops at the goal
+      const want = w * w * (f.goal - f.u) - 2 * w * f.v, lim = want * f.v < 0 ? 9000 : 1200;
+      const acc = Math.max(-lim, Math.min(lim, want));
       f.v = Math.max(-380, Math.min(380, f.v + acc * dt));
+      // above the cap: come down with the ball, as fast as it falls (the eye is on the ball,
+      // so this reads as following it, not as the camera moving)
+      if (f.u > cap) f.v = Math.max(-2500, f.v - 9000 * dt, Math.min(f.v, -(f.u - cap) * 10));   // (≤ 9 m/s²: no jolt)
       f.u += f.v * dt;
+      if (f.u < this.fLow) { f.u = this.fLow; f.v = Math.max(0, f.v); }   // never below the flipper view
       const T = base.C.clone().addScaledVector(base.axis, f.u);
       this.cam.position.copy(T).addScaledVector(this.fDir, base.D * FOLLOW_ZOOM);
       this.cam.lookAt(T);
