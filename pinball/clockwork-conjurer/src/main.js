@@ -13,6 +13,7 @@ import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE } from './story.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -80,17 +81,39 @@ let BENCH = Q.has('bench');   // speed test (bench.js): measures the full pictur
 let wantLite = !BENCH && !Q.has('full') && (Q.has('lite') || store.get('cc-lite') === gpu);   // (remembered per graphics chip: a fixed driver starts full again)
 
 // ------------------------------------------------------------------ game state
+// Story progress is saved on this device; Arcade saves nothing.
+const loadStory = () => { try { const v = JSON.parse(store.get('cc-story')); if (v && Array.isArray(v.pages)) return v; } catch { /* none yet */ } return { chapter: 0, pages: [], done: false }; };
+let story = loadStory();
+let playMode = store.get('cc-mode') === 'arcade' ? 'arcade' : 'story';
+const saveStory = () => store.set('cc-story', JSON.stringify(story));
+function storyLine() {
+  const found = story.pages.filter(Boolean).length;
+  if (story.done && story.chapter === 0) return `Story complete: all eight pages found. Story mode plays it again from chapter I.`;
+  const next = story.chapter >= 8 ? 'the finale, THE STILLSTORM' : `chapter ${ROMAN[story.chapter]}, ${CHAPTERS[story.chapter].title}`;
+  return found || story.chapter ? `Next: ${next} · ${found} of 8 pages found` : 'A new story: the workshop is silent.';
+}
+function showProgress() {
+  document.getElementById('storyProg').textContent = storyLine();
+  document.getElementById('storyBtn').textContent = story.chapter || story.pages.some(Boolean) ? 'CONTINUE STORY' : 'STORY';
+  document.getElementById('overProg').textContent = playMode === 'story' ? storyLine() : 'Arcade · chapter ' + ROMAN[Math.min(7, game.chapter)] + (game.lap ? ' · lap ' + (game.lap + 1) : '');
+}
 let mode = 'attract';             // attract | play | over
 let bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
 let overT = 0;
 
-function startGame() {
+function startGame(m = playMode) {
+  playMode = m; store.set('cc-mode', m);
   audio.start();
   mode = 'play'; bot = null;
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
   table.deckTime = 0;
-  game.start();
+  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages } : { mode: 'arcade' });
+  hud.setPages(game.pages, game.chapter);
+  const ch = game.current();
+  hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE · SHOOT THE VAULT' : ch.title + ' · LIGHT THE VAULT');
+  if (m === 'story' && !story.chapter && !story.pages.some(Boolean)) hud.story('', FIRST_LINE[0], FIRST_LINE[1]);
+  if (game.chapter === 8) game.spellLit = true;   // the finale waits at the Vault
   hud.card('startCard', false); hud.card('overCard', false);
   document.getElementById('attract').classList.remove('on');
   hud.setScore(0); hud.setBall(1);
@@ -101,6 +124,8 @@ function attract() {
   bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
   game.start();
   hud.setBall(0);
+  hud.setPages(story.pages, -1); world.pages = story.pages; world.pageCur = -1;
+  showProgress();
   document.getElementById('attract').classList.add('on');
 }
 attract();
@@ -159,7 +184,14 @@ game.onUi((u) => {
       break;
     case 'banner': hud.banner(u.title, u.sub); break;
     case 'sound': audio[u.name]?.(); break;
-    case 'missionStart': world.missionStart(); audio.roar(); break;
+    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); break;
+    case 'story': hud.story(u.head, u.who, u.text, u.long); break;
+    case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
+    case 'chapterWon':
+      if (game.playMode === 'story') { story = { chapter: u.next, pages: u.pages, done: story.done || !!u.done }; saveStory(); }
+      hud.setPages(game.pages, game.chapter);
+      break;
+    case 'storyDone': hud.story('', DONE_LINE[0], DONE_LINE[1]); break;
     case 'overload': world.overload(); audio.overload(); break;
     case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); break;
     case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); break;
@@ -168,6 +200,7 @@ game.onUi((u) => {
     case 'over':
       mode = 'over'; overT = 0;
       document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US');
+      showProgress();
       hud.card('overCard', true);
       break;
   }
@@ -269,7 +302,18 @@ window.addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 window.addEventListener('pagehide', releaseAll);
 cv.addEventListener('mousedown', () => { if (mode !== 'play') startGame(); });
-for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', startGame);
+for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', () => startGame());
+document.getElementById('storyBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('story'); });
+document.getElementById('arcadeBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('arcade'); });
+// New story: a second tap erases the saved pages (so a stray tap cannot)
+const newBtn = document.getElementById('newStory');
+newBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (newBtn.dataset.sure) {
+    story = { chapter: 0, pages: [], done: false }; saveStory(); delete newBtn.dataset.sure; newBtn.textContent = 'NEW STORY';
+    hud.setPages(story.pages, -1); world.pages = story.pages; showProgress();
+  } else { newBtn.dataset.sure = '1'; newBtn.textContent = 'TAP AGAIN TO ERASE THE SAVED STORY'; setTimeout(() => { delete newBtn.dataset.sure; newBtn.textContent = 'NEW STORY'; }, 4000); }
+});
 const pb = document.getElementById('plungerBtn');
 pb.addEventListener('touchstart', (e) => { e.preventDefault(); pullStart(); }, { passive: false });
 pb.addEventListener('touchend', (e) => { e.preventDefault(); pullEnd(); });
@@ -326,13 +370,15 @@ function frame(now) {
   if (mode === 'over') { overT += dt; if (overT > 8) { hud.card('overCard', false); attract(); } }
 
   // lighting states
-  world.dim = table.tilted ? 0.12 : game.mission ? 0.16 : 1;   // missions are dark scenes: ball + flippers lit
+  world.dim = table.tilted ? 0.12 : game.mission?.dark ? 0.06 : game.mission ? 0.16 : 1;   // chapters are dark scenes (Lights Out darker still): ball + flippers lit
+  if (mode === 'play') { world.pages = game.pages; world.pageCur = game.chapter < 8 ? game.chapter : -1; }
   world.tg.position.multiplyScalar(Math.exp(-dt * 14));
 
   world.update(dt, game);
   rig.update(dt, table.balls);
   hud.setTilt(game.tiltMeter);
-  hud.setMission(game.mission ? `${game.mission.title} ${game.mission.got}/${game.mission.count} · ${Math.ceil(game.mission.left)}s` : table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
+  const gm = game.mission;
+  hud.setMission(gm ? `${gm.finale ? 'STORM' : 'CH ' + ROMAN[gm.n - 1]} ${gm.label} ${gm.got}/${gm.count} · ${Math.ceil(gm.left)}s` : table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
   hud.update(dt);
   pb.classList.toggle('on', mode === 'play' && table.balls.some((b) => b.mode === 'shooter') && matchMedia('(pointer: coarse)').matches);
 

@@ -8,6 +8,17 @@ export class Hud {
     this.panel = $('panel'); this.bannerEl = $('banner'); this.pops = $('pops'); this.alert = $('alert');
     this.shown = 0; this.target = 0;
     this.bannerQ = []; this.bannerT = 0;
+    this.storyEl = $('story'); this.storyQ = []; this.storyT = 0;
+    this.pagesEl = $('pages');
+  }
+  // two-line story card under the banner: a scene line, then who speaks (or a diary page)
+  story(head, who, text, long = false) {
+    if (this.storyQ.length > 1) this.storyQ.shift();
+    this.storyQ.push({ head, who, text, long });
+  }
+  // the eight diary pages in the score panel: found ones glow, the next chapter breathes
+  setPages(pages, cur) {
+    this.pagesEl.innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="${pages[i] ? 'got' : ''}${i === cur ? ' cur' : ''}"></i>`).join('');
   }
   setScore(v) { this.target = v; this.panel.classList.remove('bump'); void this.panel.offsetWidth; this.panel.classList.add('bump'); }
   setBall(n, balls = 3) { this.ballEl.textContent = n > 0 ? `BALL ${n} / ${balls}` : 'FREE PLAY'; }
@@ -48,6 +59,16 @@ export class Hud {
       this.bannerT = this.bannerQ.length ? 1.4 : 2.5;
     }
     if (this.bannerT <= 0 && this.bannerEl.className === 'show') this.bannerEl.className = 'hide';
+    this.storyT -= dt;
+    if (this.storyT <= 0 && this.storyQ.length) {
+      const s = this.storyQ.shift(), el = this.storyEl;
+      const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      el.innerHTML = (s.head ? `<div class="sh">${esc(s.head)}</div>` : '') + `<div class="sl">${s.who ? `<b>${esc(s.who)}:</b> ` : ''}${esc(s.text)}</div>`;
+      el.classList.toggle('diary', !!s.long);
+      el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+      this.storyT = s.long ? 7 : 4.5;
+    }
+    if (this.storyT <= 0 && this.storyEl.classList.contains('on')) this.storyEl.classList.remove('on');
   }
   card(id, show) { $(id).classList.toggle('on', show); }
 }

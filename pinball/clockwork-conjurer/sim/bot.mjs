@@ -20,7 +20,7 @@ export function runGame(seed, opts = {}) {
     if (e.type === 'deckDrain' && deckVisits.length) deckVisits[deckVisits.length - 1].len = e.t - deckVisits[deckVisits.length - 1].start;
   });
   g.onUi((u) => { if (u.type === 'stuck') stuck.push([Math.round(u.x), Math.round(u.y), u.world]); });
-  g.start();
+  g.start(opts.story);
   const maxT = opts.maxT ?? 1200;
   while (!g.over && t.time < maxT) {
     for (let i = 0; i < 24; i++) { bot.tick(DT); t.step(); }

@@ -1,13 +1,9 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-export const MISSIONS = [
-  { id: 'fire', title: 'FIRE SPELL', sub: 'SHOOT THE ALEMBIC RAMP ×3', need: 'ramp', count: 3, reward: 100000 },
-  { id: 'frost', title: 'FROST SPELL', sub: 'SHOOT THE ORBITS ×3', need: 'orbit', count: 3, reward: 150000 },
-  { id: 'storm', title: 'STORM SPELL', sub: 'CHARGE THE COILS ×25', need: 'bumper', count: 25, reward: 200000 },
-];
-const MISSION_TIME = 45;
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN } from './story.js';
 const BALLS_PER_GAME = 3;
+const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
 export class Game {
   constructor(table, opts = {}) {
@@ -17,7 +13,18 @@ export class Game {
     this.stats = {};
     table.on((e) => this.onTable(e));
     this.reset();
+    this.setStory({});
   }
+  // Story mode carries on from the saved chapter with the pages already found; Arcade
+  // starts at chapter 1 every game, and after the finale goes round again at double value.
+  setStory({ mode = 'arcade', chapter = 0, pages = [] }) {
+    this.playMode = mode;
+    this.chapter = Math.max(0, Math.min(8, chapter | 0));   // 0-7 = chapters 1-8, 8 = the finale
+    this.pages = Array.from({ length: 8 }, (_, i) => !!pages[i]);
+    this.lap = 0;
+    this.finaleTries = 0;
+  }
+  current() { return this.chapter < 8 ? CHAPTERS[this.chapter] : FINALE; }
   onUi(fn) { this.ui.push(fn); }
   out(type, data = {}) { for (const fn of this.ui) fn({ type, ...data }); }
   stat(k, n = 1) { this.stats[k] = (this.stats[k] ?? 0) + n; }
@@ -28,7 +35,6 @@ export class Game {
     this.over = false;
     this.bonusX = 1;
     this.mission = null;
-    this.missionIdx = 0;
     this.locks = 0;
     this.multiball = false;
     this.jackpot = 250000;
@@ -48,8 +54,9 @@ export class Game {
     this.loopFrom = null;
   }
 
-  start() {
+  start(story) {
     this.reset();
+    this.setStory(story ?? {});
     this.t.balls.length = 0;
     this.t.kickbackLit = true;
     this.nextBall();
@@ -75,7 +82,7 @@ export class Game {
     this.out('score', { pts, why, at, total: this.score });
   }
 
-  shot(name, at) {
+  shot(name, at, n = 1) {
     // combos: any two major shots within 3 s
     const now = this.t.time;
     if (now - this.lastShot < 3) {
@@ -84,20 +91,78 @@ export class Game {
       this.out('combo', { n: this.combo + 1 });
     } else this.combo = 0;
     this.lastShot = now;
-    if (this.mission && this.mission.need === name) this.missionProgress(at);
+    this.progress('major', 1, at);
+    this.progress(name, n, at);
   }
 
-  missionProgress(at) {
+  // ------------------------------------------------------------------ chapters
+  startChapter(b) {
+    const ch = this.current(), s = ch.steps[0];
+    this.spellLit = false;
+    this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time };
+    if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
+    if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
+    this.out('banner', { title: ch.title, sub: (ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1]) + ' · ' + ch.goal });
+    this.out('story', { head: ch.beat, who: ch.start[0], text: ch.start[1] });
+    this.out('missionStart', { m: this.mission });
+    if (b) this.t.hold(b, 2.6);
+    this.stat('missionStart'); this.stat('chStart' + ch.n);
+  }
+
+  // one more of the shot the chapter's current step asks for
+  progress(need, n, at) {
     const m = this.mission;
-    m.got++;
+    if (!m || m.need !== need || this.t.tilted || this.over) return;
+    m.got = Math.min(m.count, m.got + n);
     this.out('mission', { m });
-    if (m.got >= m.count) {
-      this.add(m.reward, m.title + ' COMPLETE', at);
-      this.out('banner', { title: m.title + ' CAST!', sub: (m.reward / 1000) + 'K' });
-      this.out('sound', { name: 'jingle' });
-      this.stat('missionsDone');
-      this.mission = null;
+    if (m.got < m.count) return;
+    const next = m.steps[m.stepI + 1];
+    if (next) {
+      m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
+      if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
+      return;
     }
+    this.chapterWon(at);
+  }
+
+  chapterWon(at) {
+    const m = this.mission, pts = m.reward * 2 ** this.lap;
+    this.mission = null;
+    this.add(pts, m.title, at);
+    this.out('sound', { name: 'jingle' });
+    this.stat('missionsDone'); this.stat('chWon' + m.n);
+    if (m.finale) {
+      this.out('banner', { title: 'THE STORM BREAKS', sub: K(pts) });
+      this.out('story', { head: 'Isadora steps out of the grimoire.', who: m.win[0], text: m.win[1] });
+      this.lap++; this.chapter = 0; this.finaleTries = 0;
+      this.out('storyDone', { lap: this.lap });
+      this.out('chapterWon', { next: 0, pages: this.pages.slice(), done: true });
+      if (this.playMode === 'arcade') this.out('banner', { title: 'THE CLOCKS RUN AGAIN', sub: 'CHAPTER I AGAIN · VALUES ×' + 2 ** this.lap });
+      return;
+    }
+    const i = m.n - 1;
+    this.pages[i] = true;
+    this.chapter = m.n;
+    this.out('banner', { title: 'PAGE ' + ROMAN[i] + ' RETURNS', sub: K(pts) });
+    this.out('page', { i });
+    this.out('story', { head: "Isadora's diary, page " + ROMAN[i], who: '', text: m.page, long: true });
+    this.out('chapterWon', { next: this.chapter, pages: this.pages.slice() });
+    if (this.chapter === 8) {
+      this.spellLit = true;   // the finale opens at the very next Vault shot
+      this.out('banner', { title: 'THE STILLSTORM GATHERS', sub: 'ALL EIGHT PAGES · SHOOT THE VAULT' });
+    }
+  }
+
+  // the timer ran out or the ball drained: the page fades and the chapter stays lit
+  chapterLost() {
+    const m = this.mission;
+    this.mission = null;
+    this.stat('chLost' + m.n);
+    const retry = !m.finale || this.finaleTries < 2;   // the finale gives one more try per game
+    if (retry) this.spellLit = true;
+    this.out('banner', { title: 'THE PAGE FADES', sub: m.finale ? (retry ? 'ONE MORE TRY AT THE VAULT' : 'THE STORM WAITS FOR THE NEXT GAME') : 'THE CHAPTER STAYS LIT' });
+    this.out('story', { head: '', who: LOSE_LINE[0], text: LOSE_LINE[1] });
+    this.out('chapterLost', { n: m.n });
   }
 
   chargeUp(v) {
@@ -110,7 +175,7 @@ export class Game {
     if (this.tiltMeter > 0) this.tiltMeter = Math.max(0, this.tiltMeter - 0.4 * dt);
     if (this.mission) {
       this.mission.left -= dt;
-      if (this.mission.left <= 0) { this.out('banner', { title: 'SPELL FIZZLED', sub: '' }); this.mission = null; }
+      if (this.mission.left <= 0) this.chapterLost();
     }
     this.charge = Math.max(0, this.charge - 0.004 * dt);
     if (this.pendingLaunch.length) {
@@ -168,16 +233,17 @@ export class Game {
       case 'bumper':
         if (e.world === 'deck') { this.add(2000, '', at); break; }
         this.add(1000, '', at); this.bonus.bumpers++; this.stat('bumper');
-        if (this.mission?.need === 'bumper') this.missionProgress(at);
+        this.progress('bumper', 1, at);
         this.chargeUp(0.006);
         break;
       case 'sling': this.add(110, '', at); this.stat('sling'); break;
-      case 'spinner': this.add(150 * e.spins, '', at); this.bonus.spins += e.spins; this.stat('spins', e.spins); break;
+      case 'spinner': this.add(150 * e.spins, '', at); this.bonus.spins += e.spins; this.stat('spins', e.spins); this.progress('spin', e.spins, at); break;
       case 'standup': {
         if (e.world === 'deck') { this.rune(Number(e.id.slice(4)), at); break; }
         const i = Number(e.id.slice(7));
         this.add(5000, '', at);
         this.stat('crystal');
+        this.progress('crystal', 1, at);
         if (!this.crystals[i]) { this.crystals[i] = true; this.out('light', { id: e.id, on: true }); }
         if (this.crystals.every(Boolean)) {
           this.crystals = [false, false, false];
@@ -230,7 +296,7 @@ export class Game {
     const id = e.id;
     if (id.startsWith('lane')) {
       const i = 'LAB'.indexOf(id[4]);
-      this.add(2500, '', at); this.stat('lane');
+      this.add(2500, '', at); this.stat('lane'); this.progress('lane', 1, at);
       if (this.skillOpen && e.ball && this.t.time - (e.ball.born ?? 0) < 12) {
         this.skillOpen = false;
         if (i === this.skillLane) { this.add(50000, 'SKILL SHOT', at); this.out('banner', { title: 'SKILL SHOT', sub: '50K' }); this.stat('skill'); }
@@ -250,7 +316,9 @@ export class Game {
       this.add(15000, id === 'orbitUpL' ? 'AETHER LOOP' : 'CHIMNEY FLUE', at);
       this.bonus.orbits++; this.stat(id);
       this.chargeUp(0.08);
-      this.shot('orbit', at);
+      const combo = id === 'orbitUpR' && this.t.time - (this.orbitLT ?? -9) < 4;   // left orbit, then right: counts double
+      if (id === 'orbitUpL') this.orbitLT = this.t.time; else this.orbitLT = -9;
+      this.shot('orbit', at, combo ? 2 : 1);
       this.loopFrom = { side: id === 'orbitUpL' ? 'L' : 'R', t: this.t.time };
       return;
     }
@@ -271,6 +339,7 @@ export class Game {
   rune(i, at) {
     this.add(15000, '', at);
     this.stat('rune');
+    this.progress('rune', 1, at);
     if (!this.runes[i]) { this.runes[i] = true; this.out('rune', { i, on: true }); }
     this.checkRunes(at);
   }
@@ -297,14 +366,8 @@ export class Game {
     if (e.id === 'vault') {
       this.stat('vault');
       this.shot('vault', at);
-      if (this.spellLit && !this.mission) {
-        this.spellLit = false;
-        const m = MISSIONS[this.missionIdx++ % MISSIONS.length];
-        this.mission = { ...m, got: 0, left: MISSION_TIME };
-        this.out('banner', { title: m.title, sub: m.sub });
-        this.out('missionStart', { m: this.mission });
-        this.t.hold(b, 2.6);
-        this.stat('missionStart');
+      if (this.spellLit && !this.mission && !(this.chapter === 8 && this.finaleTries >= 2)) {
+        this.startChapter(b);
       } else {
         this.add(15000, 'GRIMOIRE', at);
       }
@@ -312,7 +375,7 @@ export class Game {
     }
     if (e.id === 'lock') {
       this.stat('lock');
-      this.shot('lock', at);
+      this.shot('reactor', at);   // (a major shot; containment and jackpots count for chapter 8 below)
       if (this.multiball) {
         this.add(this.jackpot, 'JACKPOT', at);
         this.out('banner', { title: 'JACKPOT', sub: (this.jackpot / 1000) + 'K' });
@@ -320,11 +383,13 @@ export class Game {
         this.jackpot += 50000;
         this.t.hold(b, 1.0);
         this.stat('jackpot');
+        this.progress('jackpot', 1, at);
         return;
       }
       this.locks++;
       this.chargeUp(0.2);
       this.add(30000, 'CONTAINMENT ' + this.locks, at);
+      this.progress('lock', 1, at);
       if (this.locks >= 3) {
         this.locks = 0;
         this.multiball = true;
@@ -336,6 +401,7 @@ export class Game {
         this.launchMore(2);
         this.stat('multiball');
         this.charge = 0;
+        if (this.mission?.overloadTime) this.mission.left += this.mission.overloadTime;
       } else {
         this.out('banner', { title: 'CONTAINMENT ' + this.locks + ' OF 3', sub: 'CHARGING THE REACTOR' });
       }
@@ -356,7 +422,7 @@ export class Game {
       return;
     }
     this.multiball = false;
-    this.mission = null;
+    if (this.mission) this.chapterLost();
     this.t.deckTime = 0;
     if (!this.t.tilted) {
       const bo = this.bonus;

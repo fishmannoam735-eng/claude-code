@@ -231,6 +231,17 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    derby-app/src/main.js, three 0.170 like the table) becomes a start/stop module; the
    pinball scene stands still meanwhile (no shadow or mirror redraw). Open: the inventor's
    name (Isadora Gearhart proposed).
+4c. Stage C step 1, chapter engine (2026-12-07): src/story.js holds the 8 chapters and the
+   finale (goal steps, time, reward, story lines, diary pages). The Vault starts the current
+   chapter (title banner + two-line story card, no camera move); a win returns a diary page
+   (banner, diary card, page marker in the score panel and a glowing parchment page between
+   the bottles on the back shelf); a loss says "The page fades" and relights the Vault. After
+   chapter 8 the Vault is lit for the finale (2 balls, one retry per game). Story mode saves
+   {chapter, pages, done} in localStorage cc-story; Arcade starts at chapter I and doubles
+   values after each finale. Start card: CONTINUE STORY / ARCADE, progress line, NEW STORY
+   (second tap erases). Stand-ins until their step: Derby = L-A-B lanes ×3, runes and potion
+   in any order, Lights Out = any 4 shots, finale heart = any 6 shots. Bot (story started at
+   each chapter, 12 games): chapters 2, 6 and 8 never won yet, tuned in step 5.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

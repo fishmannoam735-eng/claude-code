@@ -729,6 +729,23 @@ export class World {
       b.add(new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5, 8).translate(0, hgt + 13, 0), M.cabinet));
       bb.add(b);
     }
+    // Isadora's diary: eight torn pages standing in the gaps between the bottles. A found page
+    // glows warm; the chapter being played breathes; the rest stay dark parchment.
+    this.pageTags = [];
+    for (let i = 0; i < 8; i++) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 96;
+      const x = c.getContext('2d');
+      x.fillStyle = '#e9d6a8'; x.beginPath(); x.moveTo(3, 4); x.lineTo(60, 2); x.lineTo(62, 50); x.lineTo(58, 93); x.lineTo(30, 90); x.lineTo(5, 94); x.lineTo(2, 48); x.closePath(); x.fill();
+      x.strokeStyle = '#8a6a3a'; x.lineWidth = 2; x.stroke();
+      x.fillStyle = '#5a3a18'; for (let k = 0; k < 6; k++) x.fillRect(10, 52 + k * 6, 30 + ((k * 17) % 14), 1.5);
+      x.font = 'bold 26px Georgia'; x.textAlign = 'center'; x.fillText(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][i], 32, 36);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffc070, emissiveIntensity: 0, color: 0x3a3028, roughness: 0.9, transparent: true, alphaTest: 0.5 });
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(26, 39), m);
+      tag.position.set(54 + i * 60, 124 + 20, -960); tag.rotation.x = -0.12;
+      bb.add(tag); this.pageTags.push({ tag, m, pop: 0 });
+    }
+    this.pages = []; this.pageCur = -1;
     this.backbox = bb;
   }
 
@@ -1009,6 +1026,13 @@ export class World {
     const tm = (Date.now() / 1000) % 43200;
     this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
     for (const w of this.wallGears) w.gm.rotation.z += dt * w.sp * (0.6 + charge * 2);
+    this.pageTags.forEach((p, i) => {
+      p.pop = Math.max(0, p.pop - dt * 0.5);
+      const found = !!this.pages[i], cur = i === this.pageCur;
+      p.m.color.setHex(found ? 0xffffff : 0x3a3028);
+      p.m.emissiveIntensity = (found ? 0.55 : cur ? 0.18 + 0.16 * Math.sin(time * 4) : 0) + p.pop * 2.5;
+      p.tag.scale.setScalar(1 + p.pop * 0.6);
+    });
     this.bigGear.rotation.z += dt * 0.25 * (t.deckTime > 0 ? 4 : 1);
     this.smallGear.rotation.z -= dt * 0.25 * (78 / 36) * (t.deckTime > 0 ? 4 : 1);
     // kickback piston
@@ -1048,8 +1072,9 @@ export class World {
     this.flowU.uFlowT.value = time;
     const idle = 0.12, on = (c) => (c ? 1 : idle);
     const tilted = this.t.tilted, k = tilted ? 0 : this.gi;
-    const orbit = g?.mission?.need === 'orbit';
-    const lit = [orbit, g?.spellLit, g && !g.multiball && g.locks === 2, g?.mission?.need === 'ramp', this.t.liftLit, orbit];
+    const need = g?.mission?.need, major = need === 'major';
+    const orbit = need === 'orbit' || major;
+    const lit = [orbit || need === 'spin', g?.spellLit || need === 'vault' || major, (g && !g.multiball && g.locks === 2) || need === 'lock' || need === 'jackpot' || major, need === 'ramp' || major, this.t.liftLit || need === 'rune', orbit];
     this.flowU.uLitA.value.set(on(lit[0]) * k, on(lit[1]) * k, on(lit[2]) * k);
     this.flowU.uLitB.value.set(on(lit[3]) * k, on(lit[4]) * k, on(lit[5]) * k);
   }
@@ -1062,16 +1087,18 @@ export class World {
     if (!g) return;
     const tilted = this.t.tilted;
     if (tilted) { for (const k in I) I[k].m.emissiveIntensity = 0; return; }
+    const need = g.mission?.need;
     g.lanes.forEach((on, i) => set('lane' + i, on ? 1 : g.skillOpen && g.skillLane === i ? blink(true, 10) : 0.05));
     g.crystals.forEach((on, i) => set('crystal' + i, on ? 1 : 0.08));
     [0, 1, 2].forEach((i) => set('lock' + i, g.multiball ? blink(true, 12) : i < g.locks ? 1 : 0.06));
-    set('vault', g.spellLit ? blink(true, 7) : 0.06);
-    set('ramp', g.mission?.need === 'ramp' ? blink(true, 8) : 0.3 + 0.2 * Math.sin(time * 3));
-    set('orbitL', g.mission?.need === 'orbit' ? blink(true, 8) : 0.12);
+    set('vault', g.spellLit || need === 'vault' ? blink(true, 7) : 0.06);
+    set('ramp', need === 'ramp' || need === 'major' ? blink(true, 8) : 0.3 + 0.2 * Math.sin(time * 3));
+    set('orbitL', need === 'orbit' || need === 'spin' || need === 'major' ? blink(true, 8) : 0.12);
     set('lift', this.t.liftLit ? blink(true, 5) : 0.05);
     set('kickback', this.t.kickbackLit ? 1 : 0.05);
     set('save', g.ballSave > 0 ? (g.ballSave < 2 ? blink(true, 12) : 1) : 0.05);
-    ['fire', 'frost', 'storm'].forEach((m) => set('m_' + m, g.mission?.id === m ? blink(true, 6) : 0.1));
+    // the three chapter lamps: fire = ramp, frost = orbits, storm = coils (and the finale)
+    set('m_fire', need === 'ramp' ? blink(true, 6) : 0.1); set('m_frost', need === 'orbit' ? blink(true, 6) : 0.1); set('m_storm', need === 'bumper' || g.mission?.finale ? blink(true, 6) : 0.1);
     [2, 3, 4, 5, 6].forEach((x) => set('x' + x, g.bonusX >= x ? 1 : 0.06));
   }
 
@@ -1175,6 +1202,7 @@ export class World {
       case 'launch': fx.emit(V(506, 70, 10), { n: 6, color: 0x8a847a, speed: 60, up: 0.4, life: 0.7, gravity: 0, size: 8, grow: 12, alpha: 0.18 }); break;
     }
   }
+  pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; }
   missionStart() { this.bookSlam = 2.2; this.plasmaU.flash.value = 1; }
   overload() { this.blackout = 1.0; }
 }
