@@ -167,20 +167,28 @@ function applyFlips() {
   }
 }
 function releaseAll() { keyHeld.left.clear(); keyHeld.right.clear(); touches.clear(); applyFlips(); pullEnd(); }
-// Windows drops the keyup of the first Shift released while both are held: once no
-// Shift is down any more, forget both.
-function shiftCheck(e) { if (!e.shiftKey) for (const s of Object.values(keyHeld)) { s.delete('ShiftLeft'); s.delete('ShiftRight'); } }
+// Windows drops the keyup of the first Shift (or Ctrl) released while both are held:
+// once the modifier is no longer down at all, forget both sides of it.
+function shiftCheck(e) {
+  for (const s of Object.values(keyHeld)) {
+    if (!e.shiftKey) { s.delete('ShiftLeft'); s.delete('ShiftRight'); }
+    if (!e.ctrlKey) { s.delete('ControlLeft'); s.delete('ControlRight'); }
+  }
+}
 function pullStart() { if (mode !== 'play') return; held.pull = true; held.pullT = 0; }
 function pullEnd() { if (!held.pull) return; held.pull = false; table.release(); }
 
 const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRight', 'Slash', 'KeyM', 'ControlRight']);
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) { if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space') e.preventDefault(); return; }
-  if (mode !== 'play' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); startGame(); return; }
+  // Flipper keys first and even when flagged as repeats: Windows reports the second Shift
+  // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
+  // dropping repeats left the left flipper dead while the right one was held.
   shiftCheck(e);
-  if (KL.has(e.code)) { keyHeld.left.add(e.code); applyFlips(); e.preventDefault(); }
-  else if (KR.has(e.code)) { keyHeld.right.add(e.code); applyFlips(); e.preventDefault(); }
-  else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') { pullStart(); e.preventDefault(); }
+  if (KL.has(e.code)) { e.preventDefault(); if (!keyHeld.left.has(e.code)) { keyHeld.left.add(e.code); applyFlips(); } return; }
+  if (KR.has(e.code)) { e.preventDefault(); if (!keyHeld.right.has(e.code)) { keyHeld.right.add(e.code); applyFlips(); } return; }
+  if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
+  if (mode !== 'play' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); startGame(); return; }
+  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') { pullStart(); e.preventDefault(); }
   else if (e.code === 'KeyN' || e.code === 'ArrowUp') nudge('up');
   else if (e.code === 'KeyQ') nudge('left');
   else if (e.code === 'KeyP') nudge('right');
@@ -188,7 +196,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keyHeld.left.delete(e.code); keyHeld.right.delete(e.code); shiftCheck(e);
-  if (KL.has(e.code) || KR.has(e.code) || e.key === 'Shift') applyFlips();
+  if (KL.has(e.code) || KR.has(e.code) || e.key === 'Shift' || e.key === 'Control') applyFlips();
   else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') pullEnd();
 });
 

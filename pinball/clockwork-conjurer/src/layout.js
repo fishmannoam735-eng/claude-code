@@ -138,7 +138,7 @@ export const FLIPPERS = [
   { id: 'R', side: 'right', x: MIRROR - 160, y: 108, len: 70, r0: 11, r1: 6, rest: 208, up: 150 },
   { id: 'G', side: 'right', x: 478, y: 470, len: 62, r0: 10, r1: 6, rest: 230, up: 172, gauntlet: true },
 ];
-export const FLIP = { upSpeed: 21, downSpeed: 12, eMoving: 0.62, eStill: 0.3, grip: 0.1 };
+export const FLIP = { upSpeed: 32, downSpeed: 26, eMoving: 0.4, eStill: 0.3, grip: 0.1 };
 
 // One-way gate at the top of the shooter lane (blocks balls coming down; slanted so
 // they roll into the right orbit).
