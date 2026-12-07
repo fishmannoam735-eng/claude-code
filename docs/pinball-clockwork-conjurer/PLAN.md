@@ -205,6 +205,9 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      remembered per graphics chip, so a fixed machine starts full again. Speed test (key B on
      the start screen, or ?bench): times each feature on the player's own machine, uncapped,
      with a 1-pixel read to wait for the chip, and shows a table to send back.
+   - 2026-12-07 result: with the graphics driver fixed, Noam's laptop (AMD Radeon 840M) draws a
+     full-quality frame in 8-9 ms at 1.5x (GPU 7.6 ms; biggest parts: models 2 ms, bloom
+     1.7, dragon 1.5, shadows 1.5). In play: 60 fps at quality 1.50x. Nothing cut.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
