@@ -128,8 +128,20 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    lettering (shot names, title in the cartouche) drawn in code, glow map from the
    cyan/blue/violet ink for the rune-guidance flow, wire into world.js, screenshots in
    portrait and landscape, republish the preview.
-4. 3D dressing + creature — Gemini side-view dragon picture → image-to-3D or
-   procedural sculpt; shader-animated head/jaw/wings/breathing; head follows ball.
+4. 3D dressing + creature — IN PROGRESS. Noam: every object highly detailed and as
+   realistic as possible, side bumpers (slingshots) included. Prompts in
+   stage4/PROMPTS.md:
+   - A1–A5 seamless material photos (brass, copper, walnut, blackened iron, leather)
+     → textures + normal/gloss maps made in code.
+   - B1 360° dark workshop panorama → reflections for metal, ball and glass.
+   - C1–C6 hero objects (dragon, grimoire, reactor cradle, coil bumper, boiler,
+     orrery) → image-to-3D on Higgsfield (paid: quote first), textures recompressed.
+   - D1 slingshot cover art; slingshots rebuilt in code (rubber rings, posts, kicker
+     arm, screws), exact physics shape kept.
+   - Code side: real glass (transmission) for the orb, vat and tubes; contact
+     shadows; bevels, rivets and screws on procedural parts; dragon animated by
+     vertex shader (head follows the ball, steam snorts, wings and roar at mission
+     start). Performance budget kept (≤8 lights, adaptive quality).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
