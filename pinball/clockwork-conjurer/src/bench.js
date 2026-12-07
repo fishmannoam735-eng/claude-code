@@ -70,7 +70,7 @@ export async function runBench({ renderer, world, renderFrame, setRatio, maxRati
     ['resolution 1x', () => setRatio(1), () => setRatio(maxRatio)],
     ['tiny resolution (0.25x)', () => setRatio(0.25), () => setRatio(maxRatio)],
   ];
-  const lines = [], head = `SPEED TEST · ${innerWidth}x${innerHeight} at ${maxRatio}x · ${gpu}\n` +
+  const lines = [], head = `SPEED TEST · ${innerWidth}x${innerHeight} at ${maxRatio}x${world.lite ? ' · LITE' : ''} · ${gpu}\n` +
     `(time per frame; 16.7 ms = 60 fps. "saves" = how much faster than everything on)\n\n`;
   const fmt = (r, base) => {
     const save = base ? base.total - r.total : 0;
@@ -88,5 +88,7 @@ export async function runBench({ renderer, world, renderFrame, setRatio, maxRati
   }
   const again = await measure();   // the first test again: shows how steady the numbers are
   lines.push(`${'everything on (again)'.padEnd(28)}${fmt(again, base)}`);
-  panel.textContent = head + lines.join('\n') + `\n\nGPU timer: ${timer ? 'yes' : 'not offered by this browser'}\n\nDone. Please send a screenshot of this box (Windows: Win+Shift+S).`;
+  panel.textContent = head + lines.join('\n') + `\n\nGPU timer: ${timer ? 'yes' : 'not offered by this browser'}\n\nDone. Please send a screenshot of this box (Windows: Win+Shift+S). Click the box to close it.`;
+  panel.style.cursor = 'pointer';
+  return panel;
 }

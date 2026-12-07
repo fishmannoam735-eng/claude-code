@@ -206,7 +206,7 @@ function pullEnd() { if (!held.pull) return; held.pull = false; table.release();
 
 const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRight', 'Slash', 'KeyM', 'ControlRight']);
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyB' && !e.repeat && mode !== 'play' && !BENCH) { BENCH = true; location.hash = ''; if (world.lite) { alert('Lite mode is on: reload the page with lite off first (it switches back on its own if needed).'); } }   // speed test
+  if (e.code === 'KeyB' && !e.repeat) askBench();   // speed test (start screen only)
   if (e.code === 'KeyI' && !e.repeat) fpsEl.style.display = fpsEl.style.display === 'none' ? 'block' : 'none';   // frame-rate readout
   // Flipper keys first and even when flagged as repeats: Windows reports the second Shift
   // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
@@ -275,6 +275,7 @@ pb.addEventListener('touchstart', (e) => { e.preventDefault(); pullStart(); }, {
 pb.addEventListener('touchend', (e) => { e.preventDefault(); pullEnd(); });
 pb.addEventListener('mousedown', pullStart); pb.addEventListener('mouseup', pullEnd);
 function toggleView() { rig.follow = !rig.follow; document.getElementById('viewBtn').textContent = 'VIEW: ' + (rig.follow ? 'FOLLOW' : 'FIXED'); }
+document.getElementById('benchBtn').addEventListener('click', (e) => { e.stopPropagation(); askBench(); });
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
 document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
 
@@ -284,6 +285,7 @@ const fpsEl = document.createElement('div');
 fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;font:12px monospace;color:#fc6;background:#0009;padding:3px 6px;border-radius:4px;display:none;pointer-events:none;white-space:pre-line';
 document.body.append(fpsEl);
 let fpsN = 0, fpsT = 0, tier = 0, benchOn = false;
+function askBench() { if (mode !== 'play' && !BENCH) { BENCH = true; hud.card('startCard', false); hud.card('overCard', false); } }
 function startBench() {
   benchOn = true;
   const setRatio = (r) => { pixelRatio = r; renderer.setPixelRatio(r); resize(); };
@@ -293,7 +295,10 @@ function startBench() {
     renderer.shadowMap.needsUpdate = true;
     if (world.benchNoBloom) renderer.render(world.scene, camera); else composer.render();
   };
-  runBench({ renderer, world, renderFrame, setRatio, maxRatio, gpu });
+  // (a click on the results box closes it and returns to the start screen)
+  runBench({ renderer, world, renderFrame, setRatio, maxRatio, gpu }).then((panel) => panel.addEventListener('click', () => {
+    panel.remove(); benchOn = false; BENCH = false; hud.card('startCard', true);
+  }));
 }
 const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'shooter' && b.mode !== 'gone');
 function frame(now) {
