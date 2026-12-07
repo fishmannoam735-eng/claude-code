@@ -204,6 +204,18 @@ export class World {
     for (let i = 0; i < pos.count; i++) { const [u, v] = uvOf(pos.getX(i), pos.getY(i)); uv.setXY(i, u, v); }
     g.rotateX(-Math.PI / 2);
     this.pfMat = new THREE.MeshPhysicalMaterial({ map, color: 0xc4b294, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.22 });
+    // rune guidance: pulses of light run along the ink path to each lit shot
+    const [flowA, flowB] = T.flowTextures();
+    this.flowU = { flowA: { value: flowA }, flowB: { value: flowB }, uFlowT: { value: 0 }, uLitA: { value: new THREE.Vector3() }, uLitB: { value: new THREE.Vector3() } };
+    this.pfMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.flowU);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D flowA, flowB; uniform float uFlowT; uniform vec3 uLitA, uLitB;\nfloat runePulse(float v, float lit) { if (v < 0.04) return 0.0; float ph = fract(v * 5.0 - uFlowT * 1.1); return lit * smoothstep(0.72, 1.0, ph) * (1.0 - smoothstep(0.93, 1.0, v)); }')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec3 fa = texture2D(flowA, vEmissiveMapUv).rgb, fb = texture2D(flowB, vEmissiveMapUv).rgb;
+          float rp = runePulse(fa.r, uLitA.x) + runePulse(fa.g, uLitA.y) + runePulse(fa.b, uLitA.z) + runePulse(fb.r, uLitB.x) + runePulse(fb.g, uLitB.y) + runePulse(fb.b, uLitB.z);
+          totalEmissiveRadiance += min(rp, 1.5) * vec3(0.3, 1.0, 1.0) * 2.2;`);
+    };
     this.playfield = new THREE.Mesh(g, this.pfMat);
     this.tg.add(this.playfield);
     // glass over the cabinet (faint reflections = POV realism)
@@ -514,12 +526,12 @@ export class World {
     const ag = (this.annex = new THREE.Group()); tg.add(ag);
     const arcPts = L.arc(-170, 710, 50, 180, 90).slice(1);
     const board = [[-151, 498], [-151, 532], [-220, 600], [-220, 710], ...arcPts, [-10, 760], [0, 751.4], [0, 540.9], [-9, 532], [-9, 498]];
-    const deckTex = T.parchmentTexture(512, 512, 11);
+    const deckTex = T.annexTextures();
     const g = extrude(board, 8, H - 8);
     // planar UVs over the deck bounds
     const pos = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 220) / 280, (-pos.getZ(i) - 470) / 290);
-    this.deckBoard = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: deckTex, color: 0xffffff, roughness: 0.6 }));
+    this.deckBoard = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: deckTex.map, emissiveMap: deckTex.emissive, emissive: 0xffffff, emissiveIntensity: 0.8, color: 0xffffff, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.15 }));
     ag.add(this.deckBoard);
     const edge = wallGeo([...board, board[0]], 2.2, 3, H - 9); ag.add(new THREE.Mesh(edge, M.brass));
     // glass shelf over the main playfield
@@ -813,7 +825,21 @@ export class World {
     return this._gi;
   }
 
+  // Which shots the rune ink leads to (order = T.SHOT_TARGETS): lit shots pulse
+  // strongly, the rest shimmer faintly so the ink always feels alive.
+  updateFlow(g, time) {
+    if (!this.flowU) return;
+    this.flowU.uFlowT.value = time;
+    const idle = 0.12, on = (c) => (c ? 1 : idle);
+    const tilted = this.t.tilted, k = tilted ? 0 : this.gi;
+    const orbit = g?.mission?.need === 'orbit';
+    const lit = [orbit, g?.spellLit, g && !g.multiball && g.locks === 2, g?.mission?.need === 'ramp', this.t.liftLit, orbit];
+    this.flowU.uLitA.value.set(on(lit[0]) * k, on(lit[1]) * k, on(lit[2]) * k);
+    this.flowU.uLitB.value.set(on(lit[3]) * k, on(lit[4]) * k, on(lit[5]) * k);
+  }
+
   updateInserts(g, time) {
+    this.updateFlow(g, time);
     const I = this.inserts;
     const blink = (on, rate = 6) => (on ? 0.5 + 0.5 * Math.sign(Math.sin(time * rate)) : 0);
     const set = (id, v) => { if (I[id]) I[id].m.emissiveIntensity = v * 3.2 * this.gi; };

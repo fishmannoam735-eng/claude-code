@@ -1,9 +1,19 @@
 // Procedural canvas textures: parchment-blueprint playfield (+ glowing ink map),
-// wood grain, rune glyphs, gear emblem. Stage 3 swaps the playfield for the Gemini art.
+// wood grain, rune glyphs, gear emblem. Stage 3: the playfield and annex use the Gemini
+// art kit (art/process.py -> src/assets), placed at exact layout positions in code.
 import * as THREE from 'three';
 import * as L from './layout.js';
+import bgUrl from './assets/pf-background.webp';
+import magicUrl from './assets/emblem-magic.webp';
+import reactorUrl from './assets/emblem-reactor.webp';
+import nestUrl from './assets/emblem-nest.webp';
+import cartUrl from './assets/emblem-cartouche.webp';
+import annexUrl from './assets/annex.webp';
+import annexGlowUrl from './assets/annex-glow.webp';
 
-const PX = 2; // canvas pixels per mm on the playfield
+const loadImg = (url) => { const i = new Image(); i.src = url; return i.decode().then(() => i); };
+
+const PX = 3; // canvas pixels per mm on the playfield
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -53,103 +63,124 @@ function runeCircle(g, x, y, r, R, glyphs = 12, seed = 1) {
   if (R) { g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.stroke(); }
 }
 
+// Shots the rune-ink paths lead to (from the magic circle between the slings).
+export const MAGIC = { x: 244, y: 345, d: 206 };
+export const SHOT_TARGETS = [[24, 540], [96, 600], [228, 640], [330, 596], [425, 548], [464, 560]];
+
+// Rune-guidance flow maps: path k stores its distance along the path (0..1, 0 = none)
+// in channel k % 3 of map k < 3 ? A : B. The playfield shader runs pulses along lit paths.
+function shotPath(x, y) {
+  const fx = MAGIC.x, fy = MAGIC.y, mx = (fx + x) / 2, my = (fy + y) / 2 - 40, pts = [];
+  for (let k = 0; k <= 60; k++) {
+    const t = k / 60, px = (1 - t) ** 2 * fx + 2 * (1 - t) * t * mx + t * t * x, py = (1 - t) ** 2 * fy + 2 * (1 - t) * t * my + t * t * y;
+    if (Math.hypot(px - fx, py - fy) > MAGIC.d / 2 + 2) pts.push([px, py]);
+  }
+  return pts;
+}
+export function flowTextures() {
+  const FPX = 1, w = Math.round((W1 - W0) * FPX), h = Math.round(H1 * FPX);
+  const maps = [canvas(w, h), canvas(w, h)];
+  for (const c of maps) { const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'lighten'; g.lineCap = 'round'; g.lineWidth = 4 * FPX; }
+  SHOT_TARGETS.forEach(([x, y], k) => {
+    const g = maps[k < 3 ? 0 : 1].getContext('2d'), pts = shotPath(x, y);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const v = Math.round(20 + 235 * (i / (pts.length - 2))), col = [0, 0, 0]; col[k % 3] = v;
+      g.strokeStyle = `rgb(${col.join(',')})`; g.beginPath();
+      g.moveTo((pts[i][0] - W0) * FPX, (H1 - pts[i][1]) * FPX); g.lineTo((pts[i + 1][0] - W0) * FPX, (H1 - pts[i + 1][1]) * FPX); g.stroke();
+    }
+  });
+  return maps.map((c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; });
+}
+
 export function playfieldTextures() {
-  const w = Math.round((W1 - W0) * PX), h = Math.round((H1 + 0) * PX);
+  const w = Math.round((W1 - W0) * PX), h = Math.round(H1 * PX);
   const c = canvas(w, h), g = c.getContext('2d');
   const e = canvas(w, h), ge = e.getContext('2d');
-  const rand = rng(7);
+  g.fillStyle = '#e4d3a6'; g.fillRect(0, 0, w, h);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, w, h);
+  const map = tex(c), emissive = tex(e);
+  const mm = (v) => v * PX;
 
-  // --- parchment base
-  const grd = g.createRadialGradient(w * 0.5, h * 0.55, 50, w * 0.5, h * 0.5, h * 0.7);
-  grd.addColorStop(0, '#ead8ab'); grd.addColorStop(0.6, '#d6bd86'); grd.addColorStop(1, '#a5834e');
-  g.fillStyle = grd; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 90; i++) { // stains
-    const x = rand() * w, y = rand() * h, r = 20 + rand() * 120;
-    const sg = g.createRadialGradient(x, y, 0, x, y, r);
-    sg.addColorStop(0, `rgba(120,80,30,${0.04 + rand() * 0.07})`); sg.addColorStop(1, 'rgba(120,80,30,0)');
-    g.fillStyle = sg; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  const img = g.getImageData(0, 0, w, h), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (rand() - 0.5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.8; }
-  g.putImageData(img, 0, 0);
+  Promise.all([bgUrl, magicUrl, reactorUrl, nestUrl, cartUrl].map(loadImg)).then(([bg, magic, reactor, nest, cart]) => {
+    // --- Gemini parchment sheet, scaled to cover, aged towards the edges
+    const s = Math.max(w / bg.width, h / bg.height);
+    g.drawImage(bg, (w - bg.width * s) / 2, (h - bg.height * s) / 2, bg.width * s, bg.height * s);
+    g.save(); g.globalCompositeOperation = 'multiply';
+    const vg = g.createRadialGradient(w / 2, h * 0.55, h * 0.22, w / 2, h * 0.5, h * 0.78);
+    vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#b0915e'); g.fillStyle = vg; g.fillRect(0, 0, w, h); g.restore();
 
-  // --- blueprint grid in faded ink
-  g.strokeStyle = 'rgba(40,70,95,0.16)'; g.lineWidth = 1;
-  for (let x = 0; x <= L.TABLE_W; x += 20) { g.beginPath(); g.moveTo(cx(x), 0); g.lineTo(cx(x), h); g.stroke(); }
-  for (let y = 0; y <= L.TABLE_L; y += 20) { g.beginPath(); g.moveTo(0, cy(y)); g.lineTo(w, cy(y)); g.stroke(); }
-  g.strokeStyle = 'rgba(40,70,95,0.3)';
-  for (let x = 0; x <= L.TABLE_W; x += 100) { g.beginPath(); g.moveTo(cx(x), 0); g.lineTo(cx(x), h); g.stroke(); }
+    // --- emblems: printed ink on the map (multiply), light on the glow map
+    const emblem = (im, x, y, d, ink = 0.95, glow = 1) => {
+      const dd = mm(d), px = cx(x) - dd / 2, py = cy(y) - dd / 2;
+      g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = ink; g.drawImage(im, px, py, dd, dd); g.restore();
+      ge.save(); ge.globalAlpha = glow; ge.drawImage(im, px, py, dd, dd); ge.restore();
+    };
+    emblem(magic, MAGIC.x, MAGIC.y, MAGIC.d, 0.95, 0.9);
+    emblem(reactor, L.REACTOR.x, L.REACTOR.y, 196, 0.95, 0.9);
+    emblem(nest, 366, 764, 178, 0.9, 0.85);
 
-  // --- technical drawings (ink + glow layer)
-  const ink = (alpha = 0.55, lw = 2) => { g.strokeStyle = `rgba(28,58,84,${alpha})`; g.fillStyle = `rgba(28,58,84,${alpha})`; g.lineWidth = lw; };
-  const glow = (col, lw = 3) => { ge.strokeStyle = col; ge.fillStyle = col; ge.lineWidth = lw; ge.shadowColor = col; ge.shadowBlur = 14; };
+    // --- rune-ink paths from the magic circle to every shot
+    const rand = rng(17);
+    for (const [x, y] of SHOT_TARGETS) {
+      const pts = shotPath(x, y);
+      for (const [ctx, col, lw, blur] of [[g, 'rgba(10,95,105,0.8)', 1.1, 0], [ge, 'rgba(60,235,255,0.95)', 1.3, 10]]) {
+        ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = mm(lw); ctx.shadowColor = col; ctx.shadowBlur = blur; ctx.lineCap = 'round';
+        poly(ctx, pts); ctx.stroke();
+        // glyphs along the path
+        ctx.fillStyle = col; ctx.font = `${Math.round(mm(6))}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let k = 3; k < pts.length - 2; k += 5) {
+          const [ax, ay] = pts[k], [bx, by] = pts[k + 1], ang = Math.atan2(-(by - ay), bx - ax);
+          ctx.save(); ctx.translate(cx(ax) + Math.cos(ang + Math.PI / 2) * mm(4.5), cy(ay) + Math.sin(ang + Math.PI / 2) * mm(4.5)); ctx.rotate(ang);
+          ctx.fillText(RUNES[Math.floor(rand() * RUNES.length)], 0, 0); ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
 
-  // big gears behind everything
-  ink(0.22, 2);
-  for (const [x, y, r, t] of [[150, 430, 110, 24], [360, 470, 80, 18], [250, 640, 60, 14], [90, 260, 50, 12], [400, 300, 46, 12]]) {
-    gearPath(g, cx(x), cy(y), r * PX, t); g.stroke();
-    g.beginPath(); g.arc(cx(x), cy(y), r * PX * 0.35, 0, Math.PI * 2); g.stroke();
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; g.beginPath(); g.moveTo(cx(x) + Math.cos(a) * r * PX * 0.35, cy(y) + Math.sin(a) * r * PX * 0.35); g.lineTo(cx(x) + Math.cos(a) * r * PX * 0.8, cy(y) + Math.sin(a) * r * PX * 0.8); g.stroke(); }
-  }
+    // --- title cartouche with engraved lettering
+    const cw = 152, ch = cw * cart.height / cart.width, tcy = 196;
+    g.drawImage(cart, cx(244 - cw / 2), cy(tcy + ch / 2), mm(cw), mm(ch));
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const fit = (text, size, maxW) => { g.font = `bold ${mm(size)}px Georgia, 'Times New Roman', serif`; const k = Math.min(1, mm(maxW) / g.measureText(text).width); g.font = `bold ${mm(size * k)}px Georgia, 'Times New Roman', serif`; };
+    const engrave = (text, y, size, maxW) => {
+      fit(text, size, maxW);
+      g.fillStyle = 'rgba(255,226,150,0.55)'; g.fillText(text, cx(244), cy(y) + mm(0.5));
+      g.fillStyle = '#2b1606'; g.fillText(text, cx(244), cy(y));
+    };
+    engrave('THE CLOCKWORK', tcy + 11, 9, 92);
+    engrave('CONJURER', tcy - 7, 17, 100);
+    g.restore();
 
-  // central magic circle between the slings (glowing ink)
-  ink(0.6, 3); runeCircle(g, cx(244), cy(330), 92 * PX, 104 * PX, 16, 3);
-  glow('rgba(70,220,255,0.9)', 3); runeCircle(ge, cx(244), cy(330), 92 * PX, 104 * PX, 16, 3);
-  // reactor containment circles
-  ink(0.5, 2); for (const r of [62, 74, 90]) { g.beginPath(); g.arc(cx(L.REACTOR.x), cy(L.REACTOR.y), r * PX, 0, Math.PI * 2); g.stroke(); }
-  glow('rgba(120,200,255,0.8)', 2); ge.beginPath(); ge.arc(cx(L.REACTOR.x), cy(L.REACTOR.y), 62 * PX, 0, Math.PI * 2); ge.stroke();
-  // bumper nest rune ring
-  ink(0.45, 2); runeCircle(g, cx(360), cy(765), 74 * PX, 0, 12, 9);
-  glow('rgba(150,120,255,0.75)', 2); runeCircle(ge, cx(360), cy(765), 74 * PX, 0, 12, 9);
+    // --- rail shadow lines in ink
+    g.save(); g.strokeStyle = 'rgba(35,40,55,0.45)'; g.lineWidth = mm(1.4); g.lineJoin = 'round';
+    for (const wl of L.WALLS) { poly(g, wl.pts); g.stroke(); }
+    g.restore();
 
-  // compass rose near the plunger lane top
-  ink(0.5, 2);
-  const rose = (x, y, r) => { for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, rr = k % 2 ? r * 0.5 : r; g.beginPath(); g.moveTo(cx(x), cy(y)); g.lineTo(cx(x) + Math.cos(a) * rr * PX, cy(y) + Math.sin(a) * rr * PX); g.stroke(); } g.beginPath(); g.arc(cx(x), cy(y), r * 0.3 * PX, 0, Math.PI * 2); g.stroke(); };
-  rose(244, 150, 30);
+    // --- shot names, blueprint lettering
+    g.save(); g.fillStyle = 'rgba(28,45,70,0.85)'; g.textAlign = 'center'; g.font = `italic bold ${Math.round(mm(9))}px Georgia, serif`;
+    const label = (t, x, y, rot = 0) => { g.save(); g.translate(cx(x), cy(y)); g.rotate(rot); g.fillText(t, 0, 0); g.restore(); };
+    label('AETHER LOOP', 24, 470, -Math.PI / 2);
+    label('GRIMOIRE', 96, 545, -0.2);
+    label('CONTAINMENT', 228, 585, 0);
+    label('ALEMBIC', 330, 535, 0.1);
+    label('LODESTONE LIFT', 410, 505, -0.75);
+    label('CHIMNEY FLUE', 464, 660, -Math.PI / 2);
+    g.restore();
 
-  // shot guide-lines: glowing ink flows from the flippers to every shot
-  const shots = [[24, 520], [95, 575], [228, 615], [330, 585], [425, 520]];
-  for (const [x, y] of shots) {
-    ink(0.35, 2); g.setLineDash([10, 8]); g.beginPath(); g.moveTo(cx(244), cy(170)); g.quadraticCurveTo(cx((x + 244) / 2), cy(300), cx(x), cy(y)); g.stroke(); g.setLineDash([]);
-  }
-
-  // wall outlines (ink shadow lines under the brass)
-  ink(0.4, 3);
-  for (const wl of L.WALLS) { poly(g, wl.pts); g.stroke(); }
-
-  // labels
-  g.save(); g.fillStyle = 'rgba(30,50,70,0.75)'; g.textAlign = 'center'; g.font = `italic bold ${11 * PX}px Georgia, serif`;
-  const label = (t, x, y, rot = 0) => { g.save(); g.translate(cx(x), cy(y)); g.rotate(rot); g.fillText(t, 0, 0); g.restore(); };
-  label('AETHER LOOP', 24, 470, -Math.PI / 2);
-  label('GRIMOIRE', 96, 545, -0.2);
-  label('CONTAINMENT', 228, 585, 0);
-  label('ALEMBIC', 330, 535, 0.1);
-  label('LODESTONE LIFT', 410, 505, -0.75);
-  label('CHIMNEY FLUE', 464, 660, -Math.PI / 2);
-  g.font = `bold ${15 * PX}px Georgia, serif`; g.fillStyle = 'rgba(70,40,20,0.7)';
-  label('THE CLOCKWORK CONJURER', 244, 236, 0);
-  g.font = `italic ${8 * PX}px Georgia, serif`;
-  label('— a workshop of arcane mechanics —', 244, 222, 0);
-  g.restore();
-
-  // scattered rune glyphs + scribbled formulas
-  g.save(); g.font = `${9 * PX}px serif`; g.fillStyle = 'rgba(30,55,80,0.35)';
-  for (let i = 0; i < 140; i++) { g.fillText(RUNES[Math.floor(rand() * RUNES.length)], rand() * w, rand() * h); }
-  g.font = `italic ${6 * PX}px Georgia, serif`;
-  const formulas = ['Ω = ∮ aether · dθ', 'mass ∝ ink²', 'cog 24:18', '§ VII', 'tilt 6.5°', 'φ = 1.618', 'Fig. 3', 'Σ runes = 3'];
-  for (let i = 0; i < 26; i++) g.fillText(formulas[i % formulas.length], rand() * w * 0.9, rand() * h);
-  g.restore();
-
-  // outside the cabinet outline: dark wood (keeps the corners clean)
-  g.save(); g.globalCompositeOperation = 'destination-over'; g.restore();
-
-  // glow layer base must be black
-  const e2 = canvas(w, h), g2 = e2.getContext('2d');
-  g2.fillStyle = '#000'; g2.fillRect(0, 0, w, h); g2.drawImage(e, 0, 0);
-
-  const map = tex(c), emissive = tex(e2);
+    map.needsUpdate = true; emissive.needsUpdate = true;
+  });
   // texture spans table x W0..W1, y 0..H1 -> UVs computed by the caller with uvOf()
   return { map, emissive, uvOf: (x, y) => [(x - W0) / (W1 - W0), y / H1] };
+}
+
+// Annex desk surface (Gemini) + its turquoise-ink glow.
+export function annexTextures() {
+  const mk = (url) => {
+    const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    loadImg(url).then((i) => { t.image = i; t.needsUpdate = true; });
+    return t;
+  };
+  return { map: mk(annexUrl), emissive: mk(annexGlowUrl) };
 }
 
 export function woodTexture(base = '#5a3418', dark = '#2e190b', w = 512, h = 512, seed = 3) {
