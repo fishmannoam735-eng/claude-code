@@ -1,5 +1,58 @@
 # Stage 3 — Art: Gemini prompts
 
+## Round 2 (current): an art kit, assembled in code
+
+Round 1 (Prompts 1 and 2 below) gave the right style, but Gemini redrew the layout
+instead of following the map. overlay-check-v1.jpg shows it: the magic circle lands on
+the flippers, there are about 12 painted holes where the table has 2, and the slings,
+rails and reactor rings are all in the wrong places. Gemini is strong at art and
+weak at exact placement, so round 2 asks for art only:
+- A: a plain background sheet with no structure.
+- B: the emblems as separate pieces on black.
+- C: the annex desk surface.
+
+The code then places every emblem at its exact layout position, draws the rail
+outlines, holes and rune paths, and adds the lettering. Prompt 3 (back panel) and the
+optional Prompt 4 stay as they are.
+
+Tip: use Gemini's download button (full size) or a share link, not a screenshot.
+The round 1 playfield arrived at only 756×1344.
+
+### Prompt A — Playfield background sheet (attach concept-v2-annex.webp for style)
+
+```
+Using image 1 for style and colour mood only, create one continuous sheet of aged blueprint parchment, seen perfectly flat and straight from above like a high-resolution flatbed scan. Warm cream and honey tones with soft darker edges.
+
+Spread evenly across the whole sheet, edge to edge: fine dark-blue ink technical drawings of gears, cogs, clock movements, orreries and astrolabe parts, a faint drafting grid, construction lines and measurements marks, ink splatters, old coffee stains, tiny scribbles that are not real letters. Keep the density even everywhere with no focal point, because game pieces will be placed all over it.
+
+No border, no frame, no table outline, no rails, no lanes, no holes, no glowing circles, no emblems, no big central drawing. No text, letters, numbers, logos or watermark. 9:16 portrait, maximum resolution, crisp fine linework.
+```
+
+### Prompt B — Emblem sheet (attach concept-v2-annex.webp for style)
+
+```
+Using image 1 for style only, create a sheet of four separate emblems on a pure black background, arranged in a 2 by 2 grid. Each emblem is centred in its quarter with clear black space all around it, nothing touches the edges or the other emblems. Perfectly flat top-down view, every circle perfectly round (not an ellipse), no perspective, no shadows.
+
+Top left: a large glowing turquoise arcane magic circle drawn in luminous ink, outer ring of rune glyphs, inner clockwork gear pattern, small gears and star lines inside.
+Top right: cold electric-blue glowing containment circles: three thin concentric rings with rune glyphs between them, the centre completely empty and black.
+Bottom left: a glowing violet rune ring: one band of rune glyphs between two thin rings, the centre completely empty and black.
+Bottom right: an ornate engraved antique brass cartouche frame, wide rectangle, scrollwork corners, completely empty and black inside.
+
+The glow comes only from the ink lines themselves. No text, letters, numbers, logos or watermark. Square 1:1, maximum resolution.
+```
+
+### Prompt C — Annex desk surface (attach concept-v2-annex.webp for style)
+
+```
+Using image 1 for style only, create the top surface of a wizard's writing desk, seen perfectly flat and straight from above like a scan. Dark polished walnut wood, with an open ancient spellbook lying flat in the lower half of the picture, a parchment star chart and loose notes partly under it, ink blots, quill scratches, a faint quill-drawn enchantment circle. Warm candlelit tones with a few small glowing turquoise ink accents. Handwriting is only scribbles, not real letters.
+
+One continuous surface edge to edge: no border, no frame, no rails, no flippers, no holes, no table shape. No text, letters, numbers, logos or watermark. Square 1:1, maximum resolution, ultra-detailed.
+```
+
+---
+
+## Round 1 (superseded for the playfield and annex)
+
 Run these in Gemini image generation, using the best image model on offer at the
 highest resolution. For each prompt, attach the pictures named in it, in the order
 given. Then send the results back as Gemini share links, or upload them in the chat.
