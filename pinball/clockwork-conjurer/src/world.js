@@ -1076,6 +1076,32 @@ export class World {
   }
 
   // render the ball's cube reflection: one face per frame
+  // A lighter scene for slow graphics chips: one shadow map instead of two, small parts cast no
+  // shadow (the ball, flippers, models and toys still do), no clearcoat gloss.
+  // The shaders rebuild once (a short pause), so main.js switches it only between balls.
+  setLite() {
+    if (this.lite) return;
+    this.lite = true;
+    this.lampLow.castShadow = false;
+    // (without bloom the glass tube loses its glow: a little more glass shows the ramp)
+    Object.assign(this.M.glassTube, { opacity: 0.3, envMapIntensity: 0.9 });
+    this.tg.traverse((o) => {
+      const m = o.material;
+      if (o.isMesh && m?.isMeshPhysicalMaterial && m.clearcoat && !m.transparent) {   // (glass keeps its gloss: it is most of its look)
+        m.clearcoat = 0; m.needsUpdate = true; }
+    });
+    this.liteShadows();
+  }
+  liteShadows() {
+    const sphere = new THREE.Sphere();
+    this.tg.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || this.ballMeshes.includes(o)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+      if (!o.userData.glb && sphere.radius < 30) o.castShadow = false;
+    });
+  }
+
   updateReflection(renderer) {
     const live = this.ballMeshes.find((m) => m.visible);
     if (!live) return;

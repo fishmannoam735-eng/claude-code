@@ -191,6 +191,14 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
        statue plinth clipped away. Wide screens keep its head in frame (the table shrinks a
        little). On phones it shows in the Annex close-up. Pictures: stage4/camera-before-after-*.jpg,
        dragon-annex-closeup.jpg.
+   - 2026-12-07 speed (Noam: "the ball hardly moves", 18 fps on a Windows laptop, Chrome; phone
+     fine but softer): full sharpness again at start, and a slow machine steps down only, never
+     back above a level that was too slow (no back-and-forth). Steps: resolution to 1x, bloom
+     off, then a lite scene (one shadow map instead of two, small parts cast no shadow, no
+     clearcoat gloss, ramp glass a little stronger), switched only when no ball is moving
+     (shaders rebuild) and remembered on the device (?lite forces it, ?full forgets it).
+     Lite cuts a frame from ~760 to ~450 draw calls. The I readout also names the graphics
+     chip and warns when the browser draws in software.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

@@ -19,7 +19,7 @@ const HQ = Q.has('hq');
 // ------------------------------------------------------------------ setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const maxRatio = HQ ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 1.5);
-let pixelRatio = HQ ? maxRatio : 1;   // starts at 1x; rises only when frames have time to spare
+let pixelRatio = maxRatio, ratioCap = maxRatio;   // full sharpness first; a slow machine steps down (and never back above a level that was too slow)
 renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -55,6 +55,18 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 world.onDragon = resize;   // re-frame once the dragon has arrived
+
+// Lite scene for slow graphics chips (see World.setLite). Remembered on this device;
+// ?lite forces it, ?full forgets it.
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+if (Q.has('full')) store.set('cc-lite', null);
+let wantLite = !Q.has('full') && (Q.has('lite') || store.get('cc-lite') === '1');
+// which graphics chip draws the game (shown with the frame rate: I)
+const gpu = (() => {
+  const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+})();
+const softwareGL = /swiftshader|basic render|llvmpipe|software/i.test(gpu);
 
 // ------------------------------------------------------------------ game state
 let mode = 'attract';             // attract | play | over
@@ -257,9 +269,10 @@ document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPro
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0, mirrorEvery = 2;
 const fpsEl = document.createElement('div');
-fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;font:12px monospace;color:#fc6;background:#0009;padding:3px 6px;border-radius:4px;display:none;pointer-events:none';
+fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;font:12px monospace;color:#fc6;background:#0009;padding:3px 6px;border-radius:4px;display:none;pointer-events:none;white-space:pre-line';
 document.body.append(fpsEl);
 let fpsN = 0, fpsT = 0, tier = 0;
+const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'shooter' && b.mode !== 'gone');
 function frame(now) {
   requestAnimationFrame(frame);
   // up to 66 ms per frame is simulated in full (real time down to 15 fps; slower than that, the game slows rather than jumps)
@@ -301,6 +314,8 @@ function frame(now) {
 
   // render: one cube face for the ball reflection, shadows once, then the composer
   // (the mirror refreshes a face every other frame: a whole turn in 12 frames)
+  // the lite switch rebuilds the shaders (a short pause): only while no ball is moving
+  if (wantLite && !world.lite && between()) { world.setLite(); bloomOn = false; store.set('cc-lite', '1'); }
   if (HQ || (frameNo++ % mirrorEvery) === 0) world.updateReflection(renderer);
   renderer.shadowMap.needsUpdate = true;
   if (bloomOn) composer.render(); else renderer.render(world.scene, camera);
@@ -308,18 +323,21 @@ function frame(now) {
   // adaptive quality
   msAvg = msAvg * 0.95 + Math.min(0.2, rawDt) * 1000 * 0.05;
   fpsN++; fpsT += rawDt;
-  if (fpsT > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} fps · quality ${pixelRatio.toFixed(2)}x${bloomOn ? '' : ' · no bloom'}${tier > 2 ? ' · lean' : ''}`; fpsN = 0; fpsT = 0; }
-  if (!HQ) {
-    if (msAvg > 18) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
-    // a slow machine steps down: resolution to 1x, bloom off, then lower resolution and a slower mirror
+  if (fpsT > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} fps · quality ${pixelRatio.toFixed(2)}x${bloomOn ? '' : ' · no bloom'}${world.lite ? ' · lite' : ''}${tier > 2 ? ' · lean' : ''}\n${gpu.slice(0, 70)}${softwareGL ? '\nSOFTWARE DRAWING: turn on graphics acceleration in the browser settings' : ''}`; fpsN = 0; fpsT = 0; }
+  if (!HQ && now > 5000) {   // (not while the page is still loading and building shaders)
+    // (a 60 Hz screen holds a fast machine at ~16.7 ms: that counts as having time to spare)
+    if (msAvg > 19) { slow += dt; fast = 0; } else if (msAvg < 17.5) { fast += dt; slow = 0; } else { slow = fast = 0; }
+    const setRatio = (r) => { pixelRatio = r; renderer.setPixelRatio(r); resize(); };
+    // a slow machine steps down: resolution to 1x, bloom off, the lite scene, then lower resolution and a slower mirror
     if (slow > 1.5) {
       slow = 0;
-      if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); }
+      if (pixelRatio > 1) { ratioCap = pixelRatio - 0.25; setRatio(Math.max(1, ratioCap)); }
       else if (bloomOn) bloomOn = false;
-      else if (pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); resize(); }
-      else if (tier < 3) { tier = 3; mirrorEvery = 4; }   // (no shadow toggles: they recompile every shader)
-    } else if (fast > 6 && pixelRatio < maxRatio) {
-      fast = 0; pixelRatio = Math.min(maxRatio, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
+      else if (!wantLite) wantLite = true;
+      else if (pixelRatio > 0.75 && world.lite) { ratioCap = Math.max(0.75, pixelRatio - 0.125); setRatio(ratioCap); }
+      else if (world.lite && tier < 3) { tier = 3; mirrorEvery = 4; }
+    } else if (fast > 8 && pixelRatio < ratioCap) {
+      fast = 0; setRatio(Math.min(ratioCap, pixelRatio + 0.25));
     }
   }
 }

@@ -31,7 +31,7 @@ export function loadModel(name, envIntensity = 1) {
     const src = g.scene;
     src.traverse((o) => {
       if (!o.isMesh) return;
-      o.castShadow = true; o.receiveShadow = true;
+      o.castShadow = true; o.receiveShadow = true; o.userData.glb = true;
       const m = o.material; m.envMapIntensity = envIntensity; m.side = THREE.FrontSide;
       if (m.map) m.map.anisotropy = 8;
     });
