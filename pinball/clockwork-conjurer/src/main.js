@@ -183,6 +183,7 @@ function pullEnd() { if (!held.pull) return; held.pull = false; table.release();
 
 const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRight', 'Slash', 'KeyM', 'ControlRight']);
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyI' && !e.repeat) fpsEl.style.display = fpsEl.style.display === 'none' ? 'block' : 'none';   // frame-rate readout
   // Flipper keys first and even when flagged as repeats: Windows reports the second Shift
   // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
   // dropping repeats left the left flipper dead while the right one was held.
@@ -254,10 +255,15 @@ document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopProp
 document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
 
 // ------------------------------------------------------------------ loop
-let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0;
+let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0, mirrorEvery = 2;
+const fpsEl = document.createElement('div');
+fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;font:12px monospace;color:#fc6;background:#0009;padding:3px 6px;border-radius:4px;display:none;pointer-events:none';
+document.body.append(fpsEl);
+let fpsN = 0, fpsT = 0, tier = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  // up to 0.1 s per frame is simulated in full, so a slow machine (down to ~10 fps) still plays in real time
+  const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, rawDt);
   last = now;
   spinCool -= dt;
 
@@ -269,7 +275,7 @@ function frame(now) {
   }
   // physics at 1200 Hz
   acc += dt;
-  let n = Math.min(80, Math.floor(acc / DT));
+  let n = Math.min(130, Math.floor(acc / DT));
   acc -= n * DT; if (acc > DT * 4) acc = 0;
   while (n-- > 0) { if (bot) bot.tick(DT); table.step(); }
   table.events.length = 0;
@@ -295,18 +301,24 @@ function frame(now) {
 
   // render: one cube face for the ball reflection, shadows once, then the composer
   // (the mirror refreshes a face every other frame: a whole turn in 12 frames)
-  if (HQ || (frameNo++ & 1)) world.updateReflection(renderer);
+  if (HQ || (frameNo++ % mirrorEvery) === 0) world.updateReflection(renderer);
   renderer.shadowMap.needsUpdate = true;
   if (bloomOn) composer.render(); else renderer.render(world.scene, camera);
 
   // adaptive quality
-  msAvg = msAvg * 0.95 + dt * 1000 * 0.05;
+  msAvg = msAvg * 0.95 + Math.min(0.2, rawDt) * 1000 * 0.05;
+  fpsN++; fpsT += rawDt;
+  if (fpsT > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} fps · quality ${pixelRatio.toFixed(2)}x${bloomOn ? '' : ' · no bloom'}${tier > 2 ? ' · lean' : ''}`; fpsN = 0; fpsT = 0; }
   if (!HQ) {
     if (msAvg > 18) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
+    // a slow machine steps down: resolution to 1x, bloom off, then lower resolution, the lamp
+    // shadow and a slower mirror
     if (slow > 1.5) {
       slow = 0;
       if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); }
       else if (bloomOn) bloomOn = false;
+      else if (pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); resize(); }
+      else if (tier < 3) { tier = 3; world.lampLow.castShadow = false; mirrorEvery = 4; }
     } else if (fast > 6 && pixelRatio < maxRatio) {
       fast = 0; pixelRatio = Math.min(maxRatio, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
     }
