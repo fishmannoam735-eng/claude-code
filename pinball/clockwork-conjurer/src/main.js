@@ -61,6 +61,8 @@ let overT = 0;
 function startGame() {
   audio.start();
   mode = 'play'; bot = null;
+  table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
+  applyFlips();
   table.deckTime = 0;
   game.start();
   hud.card('startCard', false); hud.card('overCard', false);
@@ -69,6 +71,7 @@ function startGame() {
 }
 function attract() {
   mode = 'attract';
+  table.setFlip('left', false); table.setFlip('right', false);
   bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
   game.start();
   hud.setBall(0);
@@ -153,7 +156,20 @@ function nudge(kind) {
   rig.jolt(kind === 'left' ? 1 : kind === 'right' ? -1 : 0);
   world.tg.position.x = kind === 'left' ? 3 : kind === 'right' ? -3 : 0; world.tg.position.z = -3;
 }
-function flip(side, down) { if (mode === 'play') table.setFlip(side, down); }
+// Flipper state is derived from everything currently held (keys + touches), so a lost
+// keyup / touchend can never leave a flipper latched: any later input event, a focus
+// loss or a game start re-syncs it.
+const keyHeld = { left: new Set(), right: new Set() };
+function applyFlips() {
+  if (mode !== 'play') return;
+  for (const side of ['left', 'right']) {
+    table.setFlip(side, keyHeld[side].size > 0 || [...touches.values()].some((o) => o.side === side));
+  }
+}
+function releaseAll() { keyHeld.left.clear(); keyHeld.right.clear(); touches.clear(); applyFlips(); pullEnd(); }
+// Windows drops the keyup of the first Shift released while both are held: once no
+// Shift is down any more, forget both.
+function shiftCheck(e) { if (!e.shiftKey) for (const s of Object.values(keyHeld)) { s.delete('ShiftLeft'); s.delete('ShiftRight'); } }
 function pullStart() { if (mode !== 'play') return; held.pull = true; held.pullT = 0; }
 function pullEnd() { if (!held.pull) return; held.pull = false; table.release(); }
 
@@ -161,8 +177,9 @@ const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRi
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space') e.preventDefault(); return; }
   if (mode !== 'play' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); startGame(); return; }
-  if (KL.has(e.code)) { flip('left', true); e.preventDefault(); }
-  else if (KR.has(e.code)) { flip('right', true); e.preventDefault(); }
+  shiftCheck(e);
+  if (KL.has(e.code)) { keyHeld.left.add(e.code); applyFlips(); e.preventDefault(); }
+  else if (KR.has(e.code)) { keyHeld.right.add(e.code); applyFlips(); e.preventDefault(); }
   else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') { pullStart(); e.preventDefault(); }
   else if (e.code === 'KeyN' || e.code === 'ArrowUp') nudge('up');
   else if (e.code === 'KeyQ') nudge('left');
@@ -170,8 +187,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyF') toggleView();
 });
 window.addEventListener('keyup', (e) => {
-  if (KL.has(e.code)) flip('left', false);
-  else if (KR.has(e.code)) flip('right', false);
+  keyHeld.left.delete(e.code); keyHeld.right.delete(e.code); shiftCheck(e);
+  if (KL.has(e.code) || KR.has(e.code) || e.key === 'Shift') applyFlips();
   else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') pullEnd();
 });
 
@@ -181,11 +198,14 @@ const cv = renderer.domElement;
 cv.addEventListener('touchstart', (e) => {
   e.preventDefault();
   if (mode !== 'play') { startGame(); return; }
+  // drop touches whose touchend never arrived
+  const live = new Set([...e.touches].map((t) => t.identifier));
+  for (const id of [...touches.keys()]) if (!live.has(id)) touches.delete(id);
   for (const t of e.changedTouches) {
     const side = t.clientX < window.innerWidth / 2 ? 'left' : 'right';
     touches.set(t.identifier, { side, x: t.clientX, y: t.clientY, t: performance.now(), done: false });
-    flip(side, true);
   }
+  applyFlips();
 }, { passive: false });
 cv.addEventListener('touchmove', (e) => {
   e.preventDefault();
@@ -203,10 +223,15 @@ const touchEnd = (e) => {
   for (const t of e.changedTouches) {
     const s = touches.get(t.identifier); if (!s) continue;
     touches.delete(t.identifier);
-    if (![...touches.values()].some((o) => o.side === s.side)) flip(s.side, false);
   }
+  const live = new Set([...e.touches].map((t) => t.identifier));
+  for (const id of [...touches.keys()]) if (!live.has(id)) touches.delete(id);
+  applyFlips();
 };
 cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+window.addEventListener('pagehide', releaseAll);
 cv.addEventListener('mousedown', () => { if (mode !== 'play') startGame(); });
 for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', startGame);
 const pb = document.getElementById('plungerBtn');
