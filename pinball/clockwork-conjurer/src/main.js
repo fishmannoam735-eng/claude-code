@@ -19,21 +19,21 @@ const HQ = Q.has('hq');
 // ------------------------------------------------------------------ setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const maxRatio = HQ ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 1.5);
-let pixelRatio = maxRatio;
+let pixelRatio = HQ ? maxRatio : 1;   // starts at 1x; rises only when frames have time to spare
 renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;   // (soft PCF cost a lot more per pixel)
 renderer.shadowMap.autoUpdate = false;
-renderer.localClippingEnabled = true;   // the dragon's plinth is clipped away
 document.body.prepend(renderer.domElement);
 
 const table = new Table();
 const game = new Game(table);
 const world = new World(renderer, table);
 const camera = new THREE.PerspectiveCamera(44, 1, 5, 12000);
+camera.layers.enable(2);   // the dragon (kept out of the ball's mirror)
 const rig = new CameraRig(camera, world);
 const audio = new Audio();
 const hud = new Hud();
@@ -262,8 +262,8 @@ document.body.append(fpsEl);
 let fpsN = 0, fpsT = 0, tier = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  // up to 0.1 s per frame is simulated in full, so a slow machine (down to ~10 fps) still plays in real time
-  const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, rawDt);
+  // up to 66 ms per frame is simulated in full (real time down to 15 fps; slower than that, the game slows rather than jumps)
+  const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.066, rawDt);
   last = now;
   spinCool -= dt;
 
@@ -311,14 +311,13 @@ function frame(now) {
   if (fpsT > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} fps · quality ${pixelRatio.toFixed(2)}x${bloomOn ? '' : ' · no bloom'}${tier > 2 ? ' · lean' : ''}`; fpsN = 0; fpsT = 0; }
   if (!HQ) {
     if (msAvg > 18) { slow += dt; fast = 0; } else if (msAvg < 13) { fast += dt; slow = 0; } else { slow = fast = 0; }
-    // a slow machine steps down: resolution to 1x, bloom off, then lower resolution, the lamp
-    // shadow and a slower mirror
+    // a slow machine steps down: resolution to 1x, bloom off, then lower resolution and a slower mirror
     if (slow > 1.5) {
       slow = 0;
       if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); }
       else if (bloomOn) bloomOn = false;
       else if (pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); resize(); }
-      else if (tier < 3) { tier = 3; world.lampLow.castShadow = false; mirrorEvery = 4; }
+      else if (tier < 3) { tier = 3; mirrorEvery = 4; }   // (no shadow toggles: they recompile every shader)
     } else if (fast > 6 && pixelRatio < maxRatio) {
       fast = 0; pixelRatio = Math.min(maxRatio, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); resize();
     }

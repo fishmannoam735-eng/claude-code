@@ -817,7 +817,20 @@ export class World {
       m.updateMatrixWorld(true);
       const up = new THREE.Vector3(0, 1, 0).transformDirection(this.tg.matrixWorld);
       const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(up, m.localToWorld(new THREE.Vector3(0, m.userData.size.y * 0.2 / m.scale.y, 0)));
-      m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = [cut]; o.material.clipShadows = true; } });
+      // the plinth's triangles are dropped once here (no per-pixel clipping); the dragon casts no
+      // shadow and stays out of the ball's mirror (layer 2: main camera only), it is drawn once a frame
+      const w = new THREE.Vector3();
+      m.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false; o.receiveShadow = false; o.layers.set(2);
+        const g = o.geometry, pos = g.attributes.position, n = g.index ? g.index.count : pos.count;
+        const at = (k) => (g.index ? g.index.getX(k) : k);
+        const below = new Uint8Array(pos.count);
+        for (let i = 0; i < pos.count; i++) below[i] = cut.distanceToPoint(w.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld)) < 0 ? 1 : 0;
+        const keep = [];
+        for (let k = 0; k < n; k += 3) { const a = at(k), b = at(k + 1), c = at(k + 2); if (!(below[a] && below[b] && below[c])) keep.push(a, b, c); }
+        g.setIndex(keep);
+      });
       // wide screens keep its head and shoulders in frame
       this.dragonFit = [[-120, 800, 220], [-420, 900, 300]];
       this.onDragon?.();
