@@ -146,9 +146,14 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      copper, walnut, iron and leather surfaces (triplanar + photo bump, src/surfaces.js),
      workshop panorama reflections, real glass orb and vat, slingshots rebuilt (iron
      body, smoked-glass art plate with glowing lightning, black rubber loop, kicker blade).
-   - WAITING: image-to-3D for C1–C6 on Higgsfield. Quote: dragon Meshy 7 textured+PBR
-     38 cr; others Tripo H3.1 18 cr detailed / 9 standard → 128 or 83 total. Higgsfield
-     balance was 0 (free plan), so Noam must top up and say yes first.
+   - DONE 2026-12-07: image-to-3D for C1–C6 on Higgsfield with Hunyuan3D v3 (Normal, 40k faces,
+     PBR, 19 credits each = 114). Higgsfield's own guide reports Tripo failing, so it was not used.
+     Raw GLBs were 37–56 MB each (4096² PNG textures); gltf-transform cut them to 2.2 MB in all
+     (simplified meshes, WebP 512–1024 textures, meshopt). src/models.js loads them, and each
+     replaces its procedural stand-in: coil bumpers (plasma core kept, flashes on hits),
+     reactor cradle (glass orb in its claws), orrery floating and turning above the orb,
+     hovering grimoire, steam boiler, and the dragon on top of the backbox.
+     Pictures: stage4/models-*.png.
    - 2026-12-07 lighting (Noam: "too dark to play", then "lamp-like lights"): the table
      is lit by two warm overhead lamp pools (spotlights high over the player's end, so
      their mirror spot on the glossy playfield stays off screen in both camera views),
