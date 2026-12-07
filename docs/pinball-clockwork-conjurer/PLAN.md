@@ -208,6 +208,12 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    - 2026-12-07 result: with the graphics driver fixed, Noam's laptop (AMD Radeon 840M) draws a
      full-quality frame in 8-9 ms at 1.5x (GPU 7.6 ms; biggest parts: models 2 ms, bloom
      1.7, dragon 1.5, shadows 1.5). In play: 60 fps at quality 1.50x. Nothing cut.
+4b. Story and minigames (Stage B, plan for Noam's yes, 2026-12-07): doc at
+   https://claude.ai/artifact/SjwFkwytgjoxd2MjGp64Yj. The apprentice restarts Orla
+   Brasswick's frozen workshop with Cinder, the clockwork dragon guardian: 8 chapters in
+   3 acts (spinner, ramp, orbits, coils, Annex runes, potion recipe, dark table, reactor
+   multiball), then the Stillstorm finale. ~33 English voice lines, 12 new sound effects
+   (Stage D, quote first). Open decisions: saved story, names, length, text cards.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
