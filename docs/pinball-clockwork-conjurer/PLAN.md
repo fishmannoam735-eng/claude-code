@@ -118,9 +118,15 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
 2. Engine — layout.js, 1200 Hz physics (Volcano feel numbers + outlane fix),
    standing-POV camera, nudge/tilt, annex deck + gauntlet side flipper (sim-tuned),
    synthesized sounds; bot-sim drains/outlanes/annex traps before showing.
-3. Art — Gemini orthographic playfield painting (prompt already delivered to Noam:
-   flat top-down, no flippers/bumpers/ball/text, zones bottom to top), overlay check,
-   inpainting, glow masks.
+2. Engine — DONE (preview: https://claude.ai/artifact/MNRL589nxJ6RoZb4gzhGkV).
+3. Art — IN PROGRESS. Prompts and layout guides in stage3/ (PROMPTS.md,
+   guide-playfield.png, guide-annex.png, drawn from layout.js by sim/guides.mjs).
+   Noam runs: P1 playfield 9:16, P2 annex deck 1:1, P3 back panel 3:2, optional P4
+   animated window loop. Then: fit each picture to the layout (overlay check, warp
+   with OpenCV if Gemini drifted), inpaint stray objects and fake text, crisp blueprint
+   lettering (shot names, title in the cartouche) drawn in code, glow map from the
+   cyan/blue/violet ink for the rune-guidance flow, wire into world.js, screenshots in
+   portrait and landscape, republish the preview.
 4. 3D dressing + creature — Gemini side-view dragon picture → image-to-3D or
    procedural sculpt; shader-animated head/jaw/wings/breathing; head follows ball.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
