@@ -455,13 +455,16 @@ export class World {
         piv.add(new THREE.Mesh(extrude(capsuleShape(f.len, f.r0, f.r1), 20, 1, 1.2), obsidianM));
         // glowing rune strips along both edges (they flare as the flipper swings)
         const glowM = runeM.clone();
-        for (const sd of [1, -1]) {
-          const strip = [[6, sd * (f.r0 - 0.5)], [f.len - 4, sd * (f.r1 - 0.3)], [f.len - 4, sd * (f.r1 + 2)], [6, sd * (f.r0 + 2.1)]];
-          piv.add(new THREE.Mesh(extrude(sd > 0 ? strip : strip.slice().reverse(), 5, 8), glowM));
-        }
-        // rune inlay line along the top, tapering to the tip
-        const inlay = [[12, -1.5], [f.len - 10, -0.8], [f.len - 10, 0.8], [12, 1.5]];
+        // one continuous glowing band all round the outline, so the tip reads as clearly as the edges
+        const band = new THREE.Shape(capsuleShape(f.len, f.r0 + 2.1, f.r1 + 2, 24).map(([x, y]) => new THREE.Vector2(x, y)));
+        band.holes.push(new THREE.Path(capsuleShape(f.len, f.r0 - 0.5, f.r1 - 0.4, 24).reverse().map(([x, y]) => new THREE.Vector2(x, y))));
+        const bandG = new THREE.ExtrudeGeometry(band, { depth: 5, bevelEnabled: false, curveSegments: 24 }); bandG.rotateX(-Math.PI / 2); bandG.translate(0, 8, 0);
+        piv.add(new THREE.Mesh(bandG, glowM));
+        // rune inlay line along the top, ending in a glowing jewel at the tip
+        const inlay = [[12, -1.5], [f.len - 6, -0.8], [f.len - 6, 0.8], [12, 1.5]];
         piv.add(new THREE.Mesh(extrude(inlay, 0.5, 22.1), glowM));
+        const jewel = new THREE.CylinderGeometry(f.r1 * 0.55, f.r1 * 0.55, 0.8, 20); jewel.translate(f.len, 22.3, 0);
+        piv.add(new THREE.Mesh(jewel, glowM));
         const hub = new THREE.CylinderGeometry(8, 9, 26, 20); hub.translate(0, 13, 0); piv.add(new THREE.Mesh(hub, M.brass));
         const gear = new THREE.Mesh(gearGeo(15, 12.5, 12, 3, 3), M.brass); gear.position.y = 26; piv.add(gear); entry.gears.push(gear);
         entry.rune = glowM;
