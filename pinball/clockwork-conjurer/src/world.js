@@ -599,12 +599,23 @@ export class World {
     const M = this.M, tg = this.tg;
     const bb = new THREE.Group(); tg.add(bb);
     const back = new THREE.BoxGeometry(600, 420, 30); back.translate(262, 210, -1012); bb.add(new THREE.Mesh(back, M.cabinetDark));
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(560, 380), new THREE.MeshStandardMaterial({ map: T.parchmentTexture(512, 512, 21), roughness: 0.7 }));
+    // Gemini back wall, self-lit like a backglass; the storm video plays in its window
+    this.panelM = new THREE.MeshBasicMaterial({ map: T.backpanelTexture(), color: 0xdddddd });
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(560, 380), this.panelM);
     panel.position.set(262, 210, -996); bb.add(panel);
+    this.storm = T.stormVideo();
+    // window = picture px x 660..1340, y 130..1201 of 2000 x 1333 (0.28 x 0.285 mm/px)
+    this.stormM = new THREE.MeshBasicMaterial({ map: this.storm.tex, alphaMap: T.featherMask(0.05), transparent: true, color: 0xdddddd, depthWrite: false });
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(680 * 0.28, 1071 * 0.285), this.stormM);
+    win.position.set(262, 210 + 0.3, -995.6); bb.add(win);
+    const tryPlay = () => { const p = this.storm.video.play(); if (p) p.catch(() => {}); };
+    tryPlay();
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => { if (this.storm.video.paused) tryPlay(); }, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tryPlay(); });
     // shelf
     const shelf = new THREE.BoxGeometry(580, 8, 46); shelf.translate(262, 120, -975); bb.add(new THREE.Mesh(shelf, M.cabinet));
     // clock
-    const clock = new THREE.Group(); clock.position.set(120, 270, -990);
+    const clock = new THREE.Group(); clock.position.set(79, 241, -990); clock.scale.setScalar(0.9); // on the painted plaque
     clock.add(new THREE.Mesh(new THREE.CircleGeometry(62, 48), new THREE.MeshStandardMaterial({ map: T.clockFaceTexture(), roughness: 0.5 })));
     clock.add(new THREE.Mesh(new THREE.TorusGeometry(64, 5, 10, 48), M.brass));
     const handG = (len, w) => { const g = new THREE.BoxGeometry(w, len, 2); g.translate(0, len / 2, 2); return new THREE.Mesh(g, M.cabinetDark); };
@@ -612,7 +623,7 @@ export class World {
     bb.add(clock);
     // gear wall
     this.wallGears = [];
-    for (const [x, y, r, t, sp] of [[300, 300, 54, 18, 0.3], [380, 240, 34, 12, -0.48], [430, 320, 28, 10, 0.58], [250, 200, 30, 10, -0.54], [460, 200, 40, 14, 0.4]]) {
+    for (const [x, y, r, t, sp] of [[478, 336, 44, 14, 0.3], [522, 286, 24, 8, -0.6], [418, 300, 26, 10, 0.5], [532, 372, 16, 6, 0.75]]) {
       const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gearShape(r, r - 6, t, r * 0.25), { depth: 6, bevelEnabled: false }), t % 4 ? M.brass : M.copper);
       gm.position.set(x, y, -994); bb.add(gm); this.wallGears.push({ gm, sp });
     }
@@ -814,7 +825,15 @@ export class World {
     this.blackout = Math.max(0, this.blackout - dt);
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 30);
     this.pfMat.emissiveIntensity = (0.45 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;
-    this.hemi.intensity = 0.55 * this.giTarget();
+    // lightning in the storm window lights the room (brightness curve of the video)
+    let storm = 0;
+    const sv = this.storm?.video;
+    if (sv && !sv.paused && sv.readyState >= 2) storm = this.storm.light[Math.min(this.storm.light.length - 1, Math.floor(sv.currentTime * this.storm.fps))] ?? 0;
+    const gi = this.giTarget();
+    this.hemi.intensity = 0.55 * gi + 0.7 * storm * gi;
+    this.hemi.color.setRGB(1 - 0.3 * storm, 0.886 - 0.08 * storm, 0.69 + 0.31 * storm);
+    const pc = 0.87 * Math.max(0.35, gi);
+    this.panelM.color.setScalar(pc); this.stormM.color.setScalar(pc);
     this.fx.update(dt);
   }
 

@@ -119,7 +119,8 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    standing-POV camera, nudge/tilt, annex deck + gauntlet side flipper (sim-tuned),
    synthesized sounds; bot-sim drains/outlanes/annex traps before showing.
 2. Engine — DONE (preview: https://claude.ai/artifact/MNRL589nxJ6RoZb4gzhGkV).
-3. Art — IN PROGRESS. Prompts and layout guides in stage3/ (PROMPTS.md,
+3. Art — DONE 2026-12-07 (round 2 art kit + back panel + storm video in the game).
+   Prompts and layout guides in stage3/ (PROMPTS.md,
    guide-playfield.png, guide-annex.png, drawn from layout.js by sim/guides.mjs).
    Noam runs: P1 playfield 9:16, P2 annex deck 1:1, P3 back panel 3:2, optional P4
    animated window loop. Then: fit each picture to the layout (overlay check, warp

@@ -10,6 +10,9 @@ import nestUrl from './assets/emblem-nest.webp';
 import cartUrl from './assets/emblem-cartouche.webp';
 import annexUrl from './assets/annex.webp';
 import annexGlowUrl from './assets/annex-glow.webp';
+import backpanelUrl from './assets/backpanel.webp';
+import stormUrl from './assets/window-storm.mp4';
+import stormLight from './assets/window-storm-light.json';
 
 const loadImg = (url) => { const i = new Image(); i.src = url; return i.decode().then(() => i); };
 
@@ -173,14 +176,40 @@ export function playfieldTextures() {
   return { map, emissive, uvOf: (x, y) => [(x - W0) / (W1 - W0), y / H1] };
 }
 
+function imageTex(url) {
+  const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  loadImg(url).then((i) => { t.image = i; t.needsUpdate = true; });
+  return t;
+}
+export const backpanelTexture = () => imageTex(backpanelUrl);
+
+// Storm window: the Gemini/Veo loop as a muted inline video (blob URL: Safari will not
+// play a data: URL), plus its per-frame lightning brightness (24 fps, 0..1).
+export function stormVideo() {
+  const b64 = stormUrl.slice(stormUrl.indexOf(',') + 1), bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const v = document.createElement('video');
+  Object.assign(v, { muted: true, loop: true, playsInline: true, autoplay: true, crossOrigin: 'anonymous' });
+  v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+  v.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+  const tex = new THREE.VideoTexture(v); tex.colorSpace = THREE.SRGBColorSpace;
+  return { video: v, tex, light: stormLight, fps: 24 };
+}
+// Soft-edged alpha mask so the video window blends into the still panel.
+export function featherMask(edge = 0.06) {
+  const c = canvas(64, 64), g = c.getContext('2d'), img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const u = (x + 0.5) / 64, v = (y + 0.5) / 64, d = Math.min(u, 1 - u, v, 1 - v);
+    const a = Math.max(0, Math.min(1, d / edge)) * 255, i = (y * 64 + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = a; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+}
+
 // Annex desk surface (Gemini) + its turquoise-ink glow.
 export function annexTextures() {
-  const mk = (url) => {
-    const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    loadImg(url).then((i) => { t.image = i; t.needsUpdate = true; });
-    return t;
-  };
-  return { map: mk(annexUrl), emissive: mk(annexGlowUrl) };
+  return { map: imageTex(annexUrl), emissive: imageTex(annexGlowUrl) };
 }
 
 export function woodTexture(base = '#5a3418', dark = '#2e190b', w = 512, h = 512, seed = 3) {

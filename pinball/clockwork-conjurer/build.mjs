@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const r = await build({
   entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020',
-  loader: { '.webp': 'dataurl', '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl' },
+  loader: { '.webp': 'dataurl', '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl', '.mp4': 'dataurl' },
   legalComments: 'none',
 });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
