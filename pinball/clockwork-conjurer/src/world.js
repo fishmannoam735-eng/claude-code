@@ -621,7 +621,7 @@ export class World {
     // planar UVs over the deck bounds
     const pos = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 220) / 280, (-pos.getZ(i) - 470) / 290);
-    this.deckBoard = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: deckTex.map, emissiveMap: deckTex.emissive, emissive: 0xffffff, emissiveIntensity: 1.2, color: 0x8a8080, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.15 }));
+    this.deckBoard = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: deckTex.map, emissiveMap: deckTex.emissive, emissive: 0xffffff, emissiveIntensity: 1.2, color: 0x8a8080, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 }));
     ag.add(this.deckBoard);
     const edge = wallGeo([...board, board[0]], 2.2, 3, H - 9); ag.add(new THREE.Mesh(edge, M.brass));
     // glass shelf over the main playfield
@@ -666,8 +666,8 @@ export class World {
     ag.add(iw);
     this.inkwellPos = V(ink.x, ink.y, H + 6);
     // quill flippers
-    const quillM = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.9, roughness: 0.2 });
-    const nibM = new THREE.MeshStandardMaterial({ color: 0x0a1a33, emissive: 0x3aa0ff, emissiveIntensity: 1 });
+    const quillM = new THREE.MeshStandardMaterial({ color: 0xa8acb4, metalness: 0.85, roughness: 0.34 });
+    const nibM = new THREE.MeshStandardMaterial({ color: 0x0a1a33, emissive: 0x3aa0ff, emissiveIntensity: 0.7 });
     for (const f of this.t.deck.flippers) {
       const piv = new THREE.Group(); piv.position.copy(V(f.x, f.y, H));
       const side = f.side === 'left' ? 1 : -1;
@@ -831,7 +831,7 @@ export class World {
     this.cubeFace = 0;
     // Phong + raw cube map: a true mirror (no PMREM re-filter each frame) with light highlights.
     // A silver steel ball: a bright metal body under the lamps, mixed with the live mirror image.
-    this.ballMat = new THREE.MeshPhongMaterial({ color: 0xe2e6ec, specular: 0xffffff, shininess: 400, envMap: this.cubeRT.texture, combine: THREE.MixOperation, reflectivity: 0.93 });
+    this.ballMat = new THREE.MeshPhongMaterial({ color: 0xc4c8d0, specular: 0xb8b8b8, shininess: 400, envMap: this.cubeRT.texture, combine: THREE.MixOperation, reflectivity: 0.93 });
     // What a real ball mirrors: the cabinet's lamps overhead. Bright HDR discs at the two lamp
     // positions, on layer 1, which only the ball's cube camera sees.
     this.cubeCam.children.forEach((c) => c.layers.enable(1));
@@ -875,8 +875,8 @@ export class World {
       for (const gr of e.gears) gr.rotation.y = -f.ang * 3;
       for (const fg of e.fingers) fg.rotation.y = -k * 0.9 * (f.dir > 0 ? 1 : -1);
       if (e.piston) e.piston.position.x = -k * 6;
-      if (e.rune) e.rune.emissiveIntensity = 1.6 + k * 3;
-      if (e.nibM) e.nibM.emissiveIntensity = 1 + k * 3;
+      if (e.rune) e.rune.emissiveIntensity = 1.0 + k * 2.4;
+      if (e.nibM) e.nibM.emissiveIntensity = 0.7 + k * 2.2;
     }
     // balls
     const live = t.balls.filter((b) => b.mode !== 'gone');
@@ -894,7 +894,7 @@ export class World {
     this.ballMat.emissive.setRGB(0.3 * dark, 0.42 * dark, 0.68 * dark);   // a moonlit ball you can always follow
     this.ballMat.reflectivity = 0.93 - 0.45 * dark;                          // (the chrome mirror would hide the glow)
     // the mirrored lamp discs: warm white, out with the lamps in the dark scenes
-    for (const d of this.lampDiscs) d.material.color.setRGB(8, 7.8, 7.3).multiplyScalar(this.gi);
+    for (const d of this.lampDiscs) d.material.color.setRGB(3.5, 3.4, 3.2).multiplyScalar(this.gi);
     // enchanted runes orbit the first enchanted ball
     const eb = live.find((b) => b.enchantT > 0);
     this.runeSprites.forEach((s, i) => {
@@ -1077,7 +1077,7 @@ export class World {
     renderer.toneMapping = THREE.NoToneMapping;
     // the ball sees a lit workshop (cabinet lamps, backglass) above, not the black void
     const bg = this.scene.background, fog = this.scene.fog;
-    this.scene.background = this.scene.environment; this.scene.backgroundIntensity = 2.8 * Math.max(0.15, this.gi); this.scene.fog = null;
+    this.scene.background = this.scene.environment; this.scene.backgroundIntensity = 1.8 * Math.max(0.15, this.gi); this.scene.fog = null;
     const cam = cc.children[this.cubeFace];
     renderer.setRenderTarget(this.cubeRT, this.cubeFace);
     renderer.render(this.scene, cam);
