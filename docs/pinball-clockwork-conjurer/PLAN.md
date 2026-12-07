@@ -224,10 +224,13 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    reactor multiball), then the Stillstorm finale (coil charging moved there). Eight diary
    pages carry the story. ~33 English voice lines, 12 new sound effects (Stage D, quote
    first). Noam decided: Story mode (saved) + Arcade mode (chapters 1-8 in order until the
-   game ends), 8 chapters, two-line cards, Midway Derby as chapter 4 (pinball shots move
-   the horses: Walk 1 / Trot 2 / Gallop 3 / gold +1, 15 steps; Derby horse art and sounds
-   from the derby-standalone-app branch). Open: the inventor's name (Isadora Gearhart
-   proposed), Derby as shot race (recommended) or a real Derby video mode.
+   game ends), 8 chapters, two-line cards, Midway Derby as chapter 4 played as the REAL
+   Derby in a video mode inside the table (Noam's choice): ball held in the Vault, camera
+   cuts to a derby screen on the back panel, left flipper stops the aim arrow, right
+   flipper rolls; 1st place wins the page. The Derby's code (derby-standalone-app branch,
+   derby-app/src/main.js, three 0.170 like the table) becomes a start/stop module; the
+   pinball scene stands still meanwhile (no shadow or mirror redraw). Open: the inventor's
+   name (Isadora Gearhart proposed).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
