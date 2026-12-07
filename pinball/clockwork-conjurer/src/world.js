@@ -85,7 +85,7 @@ export class World {
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.3;   // a dark room: metal catches the local lights, not a bright studio
     // Stage 4: the Gemini workshop panorama replaces the studio room in every reflection
-    S.workshopEnvironment(renderer, (env) => { scene.environment = env; this.M.glass.envMap = env; scene.environmentIntensity = 1.6; });
+    S.workshopEnvironment(renderer, (env) => { scene.environment = env; this.M.glass.envMap = env; this.envBase = 1.6; });
 
     // ----------------------------------------------------- materials
     const M = (this.M = {});
@@ -137,9 +137,9 @@ export class World {
   // -------------------------------------------------------------- lights (≤ 8)
   buildLights() {
     const s = this.scene, tg = this.tg;
-    this.hemi = new THREE.HemisphereLight(0x9aa4d8, 0x120806, 0.28);
+    this.hemi = new THREE.HemisphereLight(0x9aa4d8, 0x2a1c18, 1.05);
     s.add(this.hemi);
-    const key = (this.key = new THREE.DirectionalLight(0xd8d4ff, 1.0));
+    const key = (this.key = new THREE.DirectionalLight(0xcfc4ee, 2.3));
     key.position.set(-120, 1500, 420);   // over the player's shoulder: no clearcoat hotspot in view
     key.target.position.set(262, 0, -480);
     key.castShadow = true;
@@ -152,6 +152,8 @@ export class World {
     this.annexLight = new THREE.PointLight(0xffb060, 0.9, 520, 1.5); this.annexLight.position.copy(V(-90, 640, 200)); tg.add(this.annexLight);
     this.flashLight = new THREE.PointLight(0xffffff, 0, 900, 1.2); this.flashLight.position.copy(V(244, 400, 260)); tg.add(this.flashLight);
     this.candle = new THREE.PointLight(0xff9a40, 1.0, 620, 1.5); this.candle.position.copy(V(250, 120, 200)); tg.add(this.candle);
+    // the ball's own light: off in twilight, it carries the ball through the dark scenes (8th light)
+    this.ballLight = new THREE.PointLight(0xcfe2ff, 0, 240, 1.6); tg.add(this.ballLight);
   }
 
   // -------------------------------------------------------------- cabinet
@@ -769,7 +771,14 @@ export class World {
       const m = this.ballMesh(i);
       this.ballPos(b, m.position);
       m.visible = !(b.mode === 'pipe' && b.animT < 0.82);
+      if (i === 0) this.ballLight.position.copy(m.position).add(new THREE.Vector3(0, 45, 0));
     });
+    // dark scenes: everything sinks into shadow except the ball (own light + a faint glow) and
+    // the flippers (their rune light is never dimmed)
+    const dark = THREE.MathUtils.clamp((0.7 - this.gi) / 0.5, 0, 1);
+    this.ballLight.intensity = live.length ? dark * 4.5 : 0;
+    this.ballMat.emissive.setRGB(0.3 * dark, 0.42 * dark, 0.68 * dark);   // a moonlit ball you can always follow
+    this.ballMat.reflectivity = 0.95 - 0.5 * dark;                          // (the chrome mirror would hide the glow)
     // enchanted runes orbit the first enchanted ball
     const eb = live.find((b) => b.enchantT > 0);
     this.runeSprites.forEach((s, i) => {
@@ -858,7 +867,7 @@ export class World {
     if (Math.random() < dt * 6) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: 0x60ff80, speed: 20, up: 1, life: 1.4, gravity: 30, size: 4, drag: 0.5, alpha: 0.7 });
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
     for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
-    this.candle.intensity = (0.95 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
+    this.candle.intensity = (0.8 + Math.sin(time * 13) * 0.05 + Math.sin(time * 7.1) * 0.05) * this.gi;
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
     this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
@@ -878,10 +887,13 @@ export class World {
     const sv = this.storm?.video;
     if (sv && !sv.paused && sv.readyState >= 2) storm = this.storm.light[Math.min(this.storm.light.length - 1, Math.floor(sv.currentTime * this.storm.fps))] ?? 0;
     const gi = this.giTarget();
-    this.hemi.intensity = 0.28 * gi + 0.9 * storm * gi;
+    this.hemi.intensity = 1.05 * gi + 0.9 * storm * gi;
+    this.key.intensity = 2.3 * gi;
+    // the room's reflection light follows the scene too, so dark scenes really go dark
+    if (this.envBase) this.scene.environmentIntensity = this.envBase * Math.max(0.06, gi);
     this.hemi.color.setRGB(0.6 + 0.2 * storm, 0.64 + 0.2 * storm, 0.85 + 0.15 * storm);
     // the back wall sits in near darkness until the lightning catches it
-    const pc = (0.5 + 0.5 * storm) * Math.max(0.35, gi);
+    const pc = (0.68 + 0.4 * storm) * Math.max(0.25, gi);
     this.panelM.color.setScalar(pc); this.stormM.color.setScalar(pc);
     this.fx.update(dt);
   }

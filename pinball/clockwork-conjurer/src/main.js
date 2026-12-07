@@ -22,7 +22,7 @@ let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -275,7 +275,7 @@ function frame(now) {
   if (mode === 'over') { overT += dt; if (overT > 8) { hud.card('overCard', false); attract(); } }
 
   // lighting states
-  world.dim = table.tilted ? 0.25 : game.mission ? 0.62 : 1;
+  world.dim = table.tilted ? 0.12 : game.mission ? 0.16 : 1;   // missions are dark scenes: ball + flippers lit
   world.tg.position.multiplyScalar(Math.exp(-dt * 14));
 
   world.update(dt, game);

@@ -149,6 +149,11 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    - WAITING: image-to-3D for C1–C6 on Higgsfield. Quote: dragon Meshy 7 textured+PBR
      38 cr; others Tripo H3.1 18 cr detailed / 9 standard → 128 or 83 total. Higgsfield
      balance was 0 (free plan), so Noam must top up and say yes first.
+   - 2026-12-07 lighting (Noam: "too dark to play"): normal play is now an ominous
+     twilight (cool moonlit fill, reflections and exposure up, stage4/twilight-*.png).
+     Dark scenes during spell missions (and tilt): the room, the reflections and the
+     playfield ink sink to ~16%; only the ball (its own moonlight + a pale pearl glow)
+     and the glowing flippers stay bright (stage4/dark-scene-portrait.png).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
