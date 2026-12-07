@@ -24,7 +24,7 @@ let pixelRatio = maxRatio, ratioCap = maxRatio;   // full sharpness first; a slo
 renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.0;   // (Noam 2026-12-07 on full quality: "somewhat too bright"; was 1.2)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;   // (soft PCF cost a lot more per pixel)
 renderer.shadowMap.autoUpdate = false;
@@ -41,7 +41,7 @@ const hud = new Hud();
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(world.scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.5, 0.85);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 

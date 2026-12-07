@@ -108,7 +108,7 @@ export class World {
     M.cabinet = walnut(0.95, 0.42); M.cabinetEx = walnut(0.95, 0.42); M.cabinetDark = walnut(0.45, 0.5); void wood; void woodBox;
     // cover glass: black + additive, so only faint reflections (ghosting) show
     M.glass = new THREE.MeshBasicMaterial({ color: 0x000000, envMap: scene.environment, combine: THREE.MixOperation, reflectivity: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    M.glassTube = new THREE.MeshStandardMaterial({ color: 0x9fc4e0, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.35 });
+    M.glassTube = new THREE.MeshStandardMaterial({ color: 0x86a8c4, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.25 });
     M.hole = new THREE.MeshBasicMaterial({ color: 0x050302 });
 
     // ----------------------------------------------------- table group
@@ -1017,7 +1017,7 @@ export class World {
     this.updateInserts(g, time);
     // global light state
     this.blackout = Math.max(0, this.blackout - dt);
-        this.pfMat.emissiveIntensity = (0.85 + Math.sin(time * 1.7) * 0.15 + charge * 0.5) * this.gi;
+        this.pfMat.emissiveIntensity = (0.7 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;
     // lightning in the storm window lights the room (brightness curve of the video)
     let storm = 0;
     const sv = this.storm?.video;

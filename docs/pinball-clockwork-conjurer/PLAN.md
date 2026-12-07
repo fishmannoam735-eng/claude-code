@@ -208,6 +208,9 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    - 2026-12-07 result: with the graphics driver fixed, Noam's laptop (AMD Radeon 840M) draws a
      full-quality frame in 8-9 ms at 1.5x (GPU 7.6 ms; biggest parts: models 2 ms, bloom
      1.7, dragon 1.5, shadows 1.5). In play: 60 fps at quality 1.50x. Nothing cut.
+   - 2026-12-07 brightness at full quality (Noam: "somewhat too bright"): exposure 1.2 → 1.0,
+     bloom strength 0.7 → 0.5 (threshold 0.85 → 0.88), ramp glass dimmer (env 0.35 → 0.25),
+     playfield ink glow 0.85 → 0.7. Picture about 18% darker on average, half the glare.
 4b. Story and minigames (Stage B, plan for Noam's yes, 2026-12-07): doc at
    https://claude.ai/artifact/SjwFkwytgjoxd2MjGp64Yj. The apprentice restarts Orla
    Brasswick's frozen workshop with Cinder, the clockwork dragon guardian: 8 chapters in
