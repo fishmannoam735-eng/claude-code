@@ -1,8 +1,8 @@
 // Stage 4 hero models: image-to-3D (Hunyuan3D v3 on Higgsfield) from the Gemini pictures
-// in art/stage4, shrunk with gltf-transform (simplified mesh, WebP textures, meshopt).
+// in art/stage4, shrunk with gltf-transform (simplified mesh, WebP textures, quantized vertices: no
+// WebAssembly decoder needed).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import dragonUrl from './assets/models/c1-dragon.glb';
 import grimoireUrl from './assets/models/c2-grimoire.glb';
 import reactorUrl from './assets/models/c3-reactor.glb';
@@ -11,7 +11,7 @@ import boilerUrl from './assets/models/c5-boiler.glb';
 import orreryUrl from './assets/models/c6-orrery.glb';
 
 const URLS = { dragon: dragonUrl, grimoire: grimoireUrl, reactor: reactorUrl, coil: coilUrl, boiler: boilerUrl, orrery: orreryUrl };
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader();
 
 // Loads a model and returns a factory: fit({ width | height | length }) → a new group whose
 // footprint is centred on the origin with its base at y = 0, scaled to the asked size (mm).

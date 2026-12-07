@@ -769,7 +769,14 @@ export class World {
   loadModels() {
     const M = this.M;
     const hide = (list) => list.forEach((o) => (o.visible = false));
-    loadModel('coil', 1.2).then((fit) => {
+    // the start card shows how many models arrived, so a failure is visible without a console
+    const tally = { ok: 0, bad: 0 }, note = () => {
+      const el = typeof document !== 'undefined' && document.getElementById('models');
+      if (el) el.textContent = ` · models ${tally.ok}/6` + (tally.bad ? ` (${tally.bad} failed)` : '');
+    };
+    const use = (name, env, place) => loadModel(name, env).then((fit) => { place(fit); tally.ok++; note(); })
+      .catch((e) => { tally.bad++; note(); console.warn('model', name, 'not loaded:', e); });
+    use('coil', 1.2, (fit) => {
       for (const b of this.bumpers) {
         const m = fit({ width: 2 * (b.r + 11) });
         const H = m.userData.size.y;
@@ -778,7 +785,7 @@ export class World {
         b.g.add(m);
       }
     });
-    loadModel('reactor', 1.2).then((fit) => {
+    use('reactor', 1.2, (fit) => {
       const r = L.REACTOR, m = fit({ width: 2 * (r.r + 8) });
       hide([...this.reactorProc, this.cage]);
       this.reactor.add(m);
@@ -787,22 +794,22 @@ export class World {
       this.orreryBase = y + (r.r - 3) + 12;   // floats just above the orb
       if (this.orreryModel) this.orreryModel.position.y = this.orreryBase;
     });
-    loadModel('orrery', 1.2).then((fit) => {
+    use('orrery', 1.2, (fit) => {
       const m = fit({ width: 84 });
       hide(this.orrery.children);
       this.orrery.position.y = 0; m.position.y = this.orreryBase ?? 98;   // set again once the cradle is placed
       this.orrery.add(m); this.orreryModel = m;
     });
-    loadModel('grimoire', 1).then((fit) => {
+    use('grimoire', 1, (fit) => {
       const m = fit({ width: 74 }); m.position.y = -2;
       hide([this.bookL, this.bookR]); this.book.add(m); this.bookModel = m;
     });
-    loadModel('boiler', 1.2).then((fit) => {
+    use('boiler', 1.2, (fit) => {
       const m = fit({ height: 104 });
       hide(this.boiler.children); this.boiler.add(m);
       this.boilerTop.copy(V(396, 92, 110));
     });
-    loadModel('dragon', 1.1).then((fit) => {
+    use('dragon', 1.1, (fit) => {
       const m = fit({ length: 170 });
       m.position.set(440, 404, -955); m.rotation.y = 0.4;
       this.backbox.add(m); this.dragon = m;
