@@ -12,6 +12,7 @@ import { CameraRig } from './camera.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
+import { runBench } from './bench.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -56,17 +57,27 @@ window.addEventListener('resize', resize);
 resize();
 world.onDragon = resize;   // re-frame once the dragon has arrived
 
-// Lite scene for slow graphics chips (see World.setLite). Remembered on this device;
-// ?lite forces it, ?full forgets it.
-const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
-if (Q.has('full')) store.set('cc-lite', null);
-let wantLite = !Q.has('full') && (Q.has('lite') || store.get('cc-lite') === '1');
 // which graphics chip draws the game (shown with the frame rate: I)
 const gpu = (() => {
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
   return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
 })();
 const softwareGL = /swiftshader|basic render|llvmpipe|software/i.test(gpu);
+// Without its graphics chip the browser draws with the processor, many times slower: say so
+// on the start card, since no setting in the game can make up for it.
+if (softwareGL) {
+  const n = document.createElement('p');
+  n.className = 'gpuwarn';
+  n.textContent = 'This browser is drawing without your graphics chip, so the game will be slow. In Chrome: Settings → System → turn on "Use graphics acceleration when available" and restart Chrome. If it is already on, update the computer\'s graphics driver.';
+  n.style.cssText = 'color:#ffb070;font-size:13px;max-width:34em;margin:8px auto 0';
+  document.querySelector('#startCard .box')?.append(n);
+}
+// Lite scene for slow graphics chips (see World.setLite). Remembered on this device;
+// ?lite forces it, ?full forgets it.
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+if (Q.has('full')) store.set('cc-lite', null);
+let BENCH = Q.has('bench');   // speed test (bench.js): measures the full picture, so never lite
+let wantLite = !BENCH && !Q.has('full') && (Q.has('lite') || store.get('cc-lite') === gpu);   // (remembered per graphics chip: a fixed driver starts full again)
 
 // ------------------------------------------------------------------ game state
 let mode = 'attract';             // attract | play | over
@@ -195,6 +206,7 @@ function pullEnd() { if (!held.pull) return; held.pull = false; table.release();
 
 const KL = new Set(['ShiftLeft', 'KeyZ', 'ControlLeft']), KR = new Set(['ShiftRight', 'Slash', 'KeyM', 'ControlRight']);
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyB' && !e.repeat && mode !== 'play' && !BENCH) { BENCH = true; location.hash = ''; if (world.lite) { alert('Lite mode is on: reload the page with lite off first (it switches back on its own if needed).'); } }   // speed test
   if (e.code === 'KeyI' && !e.repeat) fpsEl.style.display = fpsEl.style.display === 'none' ? 'block' : 'none';   // frame-rate readout
   // Flipper keys first and even when flagged as repeats: Windows reports the second Shift
   // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
@@ -271,10 +283,22 @@ let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg
 const fpsEl = document.createElement('div');
 fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:50;font:12px monospace;color:#fc6;background:#0009;padding:3px 6px;border-radius:4px;display:none;pointer-events:none;white-space:pre-line';
 document.body.append(fpsEl);
-let fpsN = 0, fpsT = 0, tier = 0;
+let fpsN = 0, fpsT = 0, tier = 0, benchOn = false;
+function startBench() {
+  benchOn = true;
+  const setRatio = (r) => { pixelRatio = r; renderer.setPixelRatio(r); resize(); };
+  // one whole frame, as the loop draws it at full quality
+  const renderFrame = () => {
+    if (!world.benchNoMirror) world.updateReflection(renderer);
+    renderer.shadowMap.needsUpdate = true;
+    if (world.benchNoBloom) renderer.render(world.scene, camera); else composer.render();
+  };
+  runBench({ renderer, world, renderFrame, setRatio, maxRatio, gpu });
+}
 const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'shooter' && b.mode !== 'gone');
 function frame(now) {
   requestAnimationFrame(frame);
+  if (benchOn) { last = now; return; }   // the speed test draws on its own
   // up to 66 ms per frame is simulated in full (real time down to 15 fps; slower than that, the game slows rather than jumps)
   const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.066, rawDt);
   last = now;
@@ -315,16 +339,17 @@ function frame(now) {
   // render: one cube face for the ball reflection, shadows once, then the composer
   // (the mirror refreshes a face every other frame: a whole turn in 12 frames)
   // the lite switch rebuilds the shaders (a short pause): only while no ball is moving
-  if (wantLite && !world.lite && between()) { world.setLite(); bloomOn = false; store.set('cc-lite', '1'); }
+  if (wantLite && !world.lite && between()) { world.setLite(); bloomOn = false; store.set('cc-lite', gpu); }
   if (HQ || (frameNo++ % mirrorEvery) === 0) world.updateReflection(renderer);
   renderer.shadowMap.needsUpdate = true;
   if (bloomOn) composer.render(); else renderer.render(world.scene, camera);
+  if (BENCH && !benchOn && now > 6000 && world.modelTally.ok + world.modelTally.bad >= 6) startBench();
 
   // adaptive quality
   msAvg = msAvg * 0.95 + Math.min(0.2, rawDt) * 1000 * 0.05;
   fpsN++; fpsT += rawDt;
   if (fpsT > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} fps · quality ${pixelRatio.toFixed(2)}x${bloomOn ? '' : ' · no bloom'}${world.lite ? ' · lite' : ''}${tier > 2 ? ' · lean' : ''}\n${gpu.slice(0, 70)}${softwareGL ? '\nSOFTWARE DRAWING: turn on graphics acceleration in the browser settings' : ''}`; fpsN = 0; fpsT = 0; }
-  if (!HQ && now > 5000) {   // (not while the page is still loading and building shaders)
+  if (!HQ && !BENCH && now > 5000) {   // (not while the page is still loading and building shaders)
     // (a 60 Hz screen holds a fast machine at ~16.7 ms: that counts as having time to spare)
     if (msAvg > 19) { slow += dt; fast = 0; } else if (msAvg < 17.5) { fast += dt; slow = 0; } else { slow = fast = 0; }
     const setRatio = (r) => { pixelRatio = r; renderer.setPixelRatio(r); resize(); };

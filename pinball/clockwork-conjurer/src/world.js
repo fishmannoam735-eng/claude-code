@@ -769,7 +769,7 @@ export class World {
     const M = this.M;
     const hide = (list) => list.forEach((o) => (o.visible = false));
     // the start card shows how many models arrived, so a failure is visible without a console
-    const tally = { ok: 0, bad: 0, why: '' }, note = () => {
+    const tally = (this.modelTally = { ok: 0, bad: 0, why: '' }), note = () => {
       const el = typeof document !== 'undefined' && document.getElementById('models');
       if (el) el.textContent = ` · models ${tally.ok}/6` + (tally.bad ? ` (${tally.bad} failed: ${tally.why})` : '');
     };

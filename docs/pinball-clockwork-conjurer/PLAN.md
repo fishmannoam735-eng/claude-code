@@ -199,6 +199,12 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
      (shaders rebuild) and remembered on the device (?lite forces it, ?full forgets it).
      Lite cuts a frame from ~760 to ~450 draw calls. The I readout also names the graphics
      chip and warns when the browser draws in software.
+   - 2026-12-07 cause found: Noam's laptop reads "Microsoft Basic Render Driver", Windows'
+     software drawing (no graphics chip in use), 10 fps. The start card now says so when it
+     happens, with the fix (Chrome graphics acceleration, or the graphics driver). Lite is
+     remembered per graphics chip, so a fixed machine starts full again. Speed test (key B on
+     the start screen, or ?bench): times each feature on the player's own machine, uncapped,
+     with a 1-pixel read to wait for the chip, and shows a table to send back.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
