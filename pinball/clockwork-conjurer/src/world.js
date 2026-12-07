@@ -9,6 +9,7 @@ import { Path } from './physics.js';
 import { FX } from './fx.js';
 import * as T from './textures.js';
 import * as S from './surfaces.js';
+import { loadModel } from './models.js';
 
 const R = L.BALL_R;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -128,6 +129,7 @@ export class World {
     this.buildBackbox();
     this.buildInserts();
     this.buildBall();
+    this.loadModels();
 
     // shadows: cast from toys + ball, received by the playfield/deck
     tg.traverse((o) => { if (o.isMesh && !o.userData.noShadow && !o.material.transparent) { o.castShadow = true; } });
@@ -321,13 +323,14 @@ export class World {
       const emb = new THREE.Mesh(new THREE.CircleGeometry(b.r - 8, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffffff, emissiveMap: T.glyphTexture(this.bumpers.length, '#bcf'), emissiveIntensity: 1 }));
       emb.position.y = 36 + b.r + 0.7; g.add(emb);
       tg.add(g);
-      this.bumpers.push({ id: b.id, g, ring, domeM, coreM, emb: emb.material, flash: 0, jolt: new THREE.Vector2(), pos: V(b.x, b.y, 40) });
+      this.bumpers.push({ id: b.id, g, ring, domeM, coreM, core, emb: emb.material, flash: 0, jolt: new THREE.Vector2(), pos: V(b.x, b.y, 40), r: b.r });
     }
 
     // Arcane Reactor: brass base, glass orb, plasma core, cage rings; orrery above.
     const r = L.REACTOR, rg = (this.reactor = new THREE.Group()); rg.position.copy(V(r.x, r.y));
-    rg.add(new THREE.Mesh(gearGeo(r.r + 6, r.r + 1, 30, 10), M.brass));
-    const pedestal = new THREE.CylinderGeometry(r.r - 6, r.r, 14, 40); pedestal.translate(0, 7, 0); rg.add(new THREE.Mesh(pedestal, M.copper));
+    const rBase = new THREE.Mesh(gearGeo(r.r + 6, r.r + 1, 30, 10), M.brass); rg.add(rBase);
+    const pedestal = new THREE.CylinderGeometry(r.r - 6, r.r, 14, 40); pedestal.translate(0, 7, 0); const rPed = new THREE.Mesh(pedestal, M.copper); rg.add(rPed);
+    this.reactorProc = [rBase, rPed];
     this.plasmaU = { t: { value: 0 }, charge: { value: 0 }, flash: { value: 0 } };
     const plasma = new THREE.ShaderMaterial({
       uniforms: this.plasmaU,
@@ -345,7 +348,7 @@ export class World {
     });
     const core = new THREE.Mesh(new THREE.SphereGeometry(24, 32, 24), plasma); core.position.y = 50; rg.add(core); this.reactorCore = core;
     const orb = new THREE.Mesh(new THREE.SphereGeometry(r.r - 3, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xeef6ff, roughness: 0.02, metalness: 0, transmission: 1, thickness: 8, ior: 1.47, envMapIntensity: 1.6, specularIntensity: 1 }));
-    orb.position.y = 50; orb.userData.noShadow = true; rg.add(orb);
+    orb.position.y = 50; orb.userData.noShadow = true; rg.add(orb); this.reactorOrb = orb;
     this.cage = new THREE.Group(); this.cage.position.y = 50;
     for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r.r - 1, 1.6, 8, 48), M.brass); t.rotation.set(Math.PI / 2, (k * Math.PI) / 3, 0); t.rotation.order = 'YXZ'; this.cage.add(t); }
     rg.add(this.cage);
@@ -504,7 +507,7 @@ export class World {
     for (const y of [10, 30, 50]) boiler.add(new THREE.Mesh(new THREE.TorusGeometry(24.5, 1.4, 6, 32).rotateX(Math.PI / 2).translate(0, y, 0), M.brass));
     const gauge = new THREE.Mesh(new THREE.CircleGeometry(9, 24), new THREE.MeshStandardMaterial({ map: T.clockFaceTexture(), roughness: 0.4 })); gauge.position.set(0, 36, 24.6); boiler.add(gauge);
     const chimney = new THREE.CylinderGeometry(4, 5, 30, 12); chimney.translate(10, 80, 0); boiler.add(new THREE.Mesh(chimney, M.brassDark));
-    this.tg.add(boiler);
+    this.tg.add(boiler); this.boiler = boiler;
     this.boilerTop = V(406, 92, 112);
     // candles + gears in dead corners
     const candleM = new THREE.MeshStandardMaterial({ color: 0xf0e6cc, roughness: 0.8 });
@@ -727,7 +730,7 @@ export class World {
       bb.add(b);
     }
     // the dragon's empty perch (Stage 4 places the clockwork dragon here)
-    const perch = new THREE.CylinderGeometry(4, 4, 140, 10); perch.rotateZ(Math.PI / 2); perch.translate(440, 400, -985); bb.add(new THREE.Mesh(perch, M.brass));
+    const perch = new THREE.CylinderGeometry(4, 4, 140, 10); perch.rotateZ(Math.PI / 2); perch.translate(440, 400, -985); bb.add(new THREE.Mesh(perch, M.brass)); this.backbox = bb;
   }
 
   // -------------------------------------------------------------- inserts (lamps)
@@ -762,6 +765,50 @@ export class World {
   }
 
   // -------------------------------------------------------------- ball
+  // Swap the procedural stand-ins for the photo-real hero models once they are decoded.
+  loadModels() {
+    const M = this.M;
+    const hide = (list) => list.forEach((o) => (o.visible = false));
+    loadModel('coil', 1.2).then((fit) => {
+      for (const b of this.bumpers) {
+        const m = fit({ width: 2 * (b.r + 11) });
+        const H = m.userData.size.y;
+        hide(b.g.children.filter((o) => o !== b.core));
+        b.core.position.y = H - 10; b.core.scale.setScalar(0.8); b.model = true;   // the plasma spark inside the crown
+        b.g.add(m);
+      }
+    });
+    loadModel('reactor', 1.2).then((fit) => {
+      const r = L.REACTOR, m = fit({ width: 2 * (r.r + 8) });
+      hide([...this.reactorProc, this.cage]);
+      this.reactor.add(m);
+      const H = m.userData.size.y, y = H * 0.34 + (r.r - 3) * 0.72;   // the orb rests in the claws
+      this.reactorOrb.position.y = y; this.reactorCore.position.y = y;
+      this.orreryBase = y + (r.r - 3) + 12;   // floats just above the orb
+      if (this.orreryModel) this.orreryModel.position.y = this.orreryBase;
+    });
+    loadModel('orrery', 1.2).then((fit) => {
+      const m = fit({ width: 84 });
+      hide(this.orrery.children);
+      this.orrery.position.y = 0; m.position.y = this.orreryBase ?? 98;   // set again once the cradle is placed
+      this.orrery.add(m); this.orreryModel = m;
+    });
+    loadModel('grimoire', 1).then((fit) => {
+      const m = fit({ width: 74 }); m.position.y = -2;
+      hide([this.bookL, this.bookR]); this.book.add(m); this.bookModel = m;
+    });
+    loadModel('boiler', 1.2).then((fit) => {
+      const m = fit({ height: 104 });
+      hide(this.boiler.children); this.boiler.add(m);
+      this.boilerTop.copy(V(396, 92, 110));
+    });
+    loadModel('dragon', 1.1).then((fit) => {
+      const m = fit({ length: 170 });
+      m.position.set(440, 404, -955); m.rotation.y = 0.4;
+      this.backbox.add(m); this.dragon = m;
+    });
+  }
+
   buildBall() {
     this.cubeRT = new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: false, minFilter: THREE.LinearFilter, type: THREE.HalfFloatType });
     this.cubeCam = new THREE.CubeCamera(4, 4000, this.cubeRT);
@@ -856,7 +903,7 @@ export class World {
     for (const b of this.bumpers) {
       b.flash = Math.max(0, b.flash - dt * 4);
       b.domeM.emissiveIntensity = 0.5 + b.flash * 4;
-      b.coreM.emissiveIntensity = 1.5 + b.flash * 6;
+      b.coreM.emissiveIntensity = (b.model ? 0.6 : 1.5) + b.flash * 6;
       b.emb.emissiveIntensity = 1 + b.flash * 3;
       const snap = b.flash > 0.6 ? (1 - b.flash) / 0.4 : b.flash / 0.6;
       b.ring.position.y = 14 - (b.flash > 0 ? 12 * Math.sin(Math.min(1, (1 - b.flash) * 2.2) * Math.PI) : 0);
@@ -891,6 +938,8 @@ export class World {
     this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * 108 * this.gi;
     const bx = g ? g.bonusX : 1;
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
+    if (this.orreryModel) this.orreryModel.rotation.y += dt * 0.35 * (0.5 + bx * 0.5);
+    if (this.dragon) this.dragon.position.y = 404 + Math.sin(time * 1.1) * 0.8;   // slow clockwork breathing
     // grimoire: hovers and flaps; slams shut on mission start
     this.bookSlam = Math.max(0, this.bookSlam - dt);
     const open = this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;
