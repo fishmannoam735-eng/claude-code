@@ -128,6 +128,7 @@ export class World {
     this.buildAnnex();
     this.buildBackbox();
     this.buildInserts();
+    this.buildBeacons();
     this.buildBall();
     this.loadModels();
 
@@ -749,6 +750,94 @@ export class World {
     this.backbox = bb;
   }
 
+  // -------------------------------------------------------------- target beacons
+  // "Follow the light": every shot the player should make next carries a beam of light, a
+  // ring on the playfield and an arrow. They flare up when a chapter (or a step) begins, then
+  // keep pulsing until the shot is made. Self-lit and additive, so they read in the dark scenes.
+  buildBeacons() {
+    const avg = (pts) => pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    this.beaconSpots = {
+      orbitL: [28, 560, 0], orbitR: [462, 600, 0], ramp: [330, 600, 0], vault: [90, 650, 0], reactor: [228, 662, 0],
+      crystals: [...avg(L.STANDUPS.map((t) => [t.x, t.y])), 0], drops: [...avg(L.DROPS.flatMap((d) => [d.a, d.b])), 0],
+      lanes: [246, 886, 0], coils: [366, 765, 0], lift: [425, 555, 0],
+      rune0: [-128, 744, L.DECK_H], rune1: [-76, 744, L.DECK_H], rune2: [-24, 744, L.DECK_H],
+    };
+    const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
+    x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
+    const fade = new THREE.CanvasTexture(c);
+    const add = (o) => ({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, ...o });
+    const shaftG = new THREE.CylinderGeometry(20, 13, 170, 24, 1, true).translate(0, 85, 0);
+    const ringG = new THREE.RingGeometry(15, 20, 40).rotateX(-Math.PI / 2);
+    const waveG = new THREE.RingGeometry(18, 21, 40).rotateX(-Math.PI / 2);
+    const arrowG = new THREE.ConeGeometry(9, 20, 4).rotateX(Math.PI);
+    this.beacons = [];
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group(); g.visible = false;
+      const shaft = new THREE.Mesh(shaftG, new THREE.MeshBasicMaterial(add({ alphaMap: fade, side: THREE.DoubleSide, opacity: 0.3 })));
+      const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial(add({ opacity: 0.9 }))); ring.position.y = 1.5;
+      const wave = new THREE.Mesh(waveG, new THREE.MeshBasicMaterial(add({ opacity: 0.6 }))); wave.position.y = 1.6;
+      const arrow = new THREE.Mesh(arrowG, new THREE.MeshBasicMaterial({ toneMapped: false }));
+      for (const m of [shaft, ring, wave, arrow]) { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 5; g.add(m); }
+      this.tg.add(g);
+      this.beacons.push({ g, shaft, ring, wave, arrow, phase: i * 0.37 });
+    }
+    this.beaconKey = ''; this.beaconIntro = 0;
+  }
+
+  // which spots to light, from the game state: [spots, colour, strong]
+  beaconTargets(g) {
+    if (!g || this.t.tilted || g.over) return [[], 0, false];
+    const m = g.mission;
+    if (m) {
+      const col = m.dark ? 0xff8a30 : m.finale ? 0xc8a0ff : 0x6fe3ff;
+      const onDeck = this.t.balls.some((b) => b.mode === 'deck');
+      const spots = {
+        spin: ['orbitL'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR'], lane: ['lanes'], crystal: ['crystals'],
+        major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'], lock: ['reactor'], jackpot: ['reactor'], bumper: ['coils'], vault: ['vault'],
+        rune: onDeck ? [0, 1, 2].filter((i) => !g.runes[i]).map((i) => 'rune' + i) : ['lift'],
+      }[m.need] ?? [];
+      return [spots, col, true];
+    }
+    if (g.spellLit) return [['vault'], 0xffc050, true];
+    // not lit yet: soft gold over the two ways to light the Vault
+    return [['crystals', 'drops'], 0xffc050, false];
+  }
+
+  updateBeacons(dt, g, time) {
+    const [spots, col, strong] = this.beaconTargets(g);
+    const key = spots.join() + col + strong + (g?.mission ? g.mission.n + ':' + g.mission.stepI : '');
+    if (key !== this.beaconKey) {
+      // a new chapter, a new step or the Vault lighting up: the beacons flare
+      if (strong && spots.length) this.beaconIntro = 1;
+      this.beaconKey = key;
+      this.beacons.forEach((b, i) => {
+        const sp = this.beaconSpots[spots[i]];
+        b.g.visible = !!sp;
+        if (!sp) return;
+        b.g.position.set(sp[0], sp[2], -sp[1]);
+        for (const m of [b.shaft, b.ring, b.wave, b.arrow]) m.material.color.setHex(col);
+      });
+    }
+    this.beaconIntro = Math.max(0, this.beaconIntro - dt / 2.6);
+    const k = this.beaconIntro, base = strong ? 1 : 0.8;
+    for (const b of this.beacons) {
+      if (!b.g.visible) continue;
+      const pulse = 0.5 + 0.5 * Math.sin((time + b.phase) * 5);
+      b.shaft.material.opacity = (0.22 + 0.14 * pulse + k * 0.5) * base;
+      b.shaft.scale.set(1 + k * 0.4, 1 + k * 1.4, 1 + k * 0.4);
+      b.ring.material.opacity = (0.55 + 0.4 * pulse) * base + k * 0.4;
+      const w = ((time + b.phase) * (k > 0 ? 1.6 : 0.8)) % 1;   // a wave rolling outward
+      b.wave.scale.setScalar(1 + w * (1.6 + k * 2));
+      b.wave.material.opacity = (1 - w) * 0.7 * base;
+      b.arrow.visible = true;
+      b.arrow.position.y = 58 + Math.sin((time + b.phase) * 4) * 7 + k * 50;
+      b.arrow.scale.setScalar((strong ? 1 : 0.75) + k * 1.2);
+      b.arrow.rotation.y = time * 1.5;
+    }
+  }
+
   // -------------------------------------------------------------- inserts (lamps)
   buildInserts() {
     const tg = this.tg;
@@ -1039,6 +1128,7 @@ export class World {
     this.kickback.position.x = 0 + (this.kickT ?? 0) * 14; this.kickT = Math.max(0, (this.kickT ?? 0) - dt * 4);
     // inserts
     this.updateInserts(g, time);
+    this.updateBeacons(dt, g, time);
     // global light state
     this.blackout = Math.max(0, this.blackout - dt);
         this.pfMat.emissiveIntensity = (0.7 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;

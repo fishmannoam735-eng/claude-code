@@ -249,6 +249,13 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    during a chapter, the step's shot and its place, progress pips, a timer bar and seconds,
    and "step 1 of 2" for chapters with two steps. The start card explains how a chapter
    works, and the Ink Trial lights the lift when it starts.
+   2026-12-08 (Noam: the target should also be visual, at the start and during each chapter):
+   light beacons, no camera move. Every shot to make next carries a beam of light, a ring
+   rolling out on the playfield and a bobbing arrow: soft gold over the crystals and gear
+   targets before a chapter, bright gold over the Vault when it is lit, then the chapter's
+   own shots (cyan; orange in Lights Out; violet in the finale), with the Annex runes once
+   the ball is up there. The beams flare up tall for ~2.6 s when a chapter or a step
+   begins (while the Vault holds the ball), then keep pulsing until the shot is made.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
