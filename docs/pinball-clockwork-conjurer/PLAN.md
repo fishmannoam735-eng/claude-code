@@ -299,6 +299,11 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    it and dropped back into the gutter (3 of 3 in a test). It is now a one-way gate: it still
    turns away balls falling in from above, and the kicked ball passes up through it to the top
    of the table. Bot, 40 games: left outlane drains 36 -> 12, average ball 248 s -> 272 s.
+   2026-12-08 test tools (Noam: "a bypass just to be able to test the levels"): a TEST TOOLS
+   switch on the start card (remembered on the device, or ?test). On: a START STORY AT row
+   picks the chapter (I-VIII, F; the pages before it count as found), and during play a small
+   TEST box (bottom left) has START (begin the current chapter at once, no Vault) and WIN (win
+   it; on the Derby, win the race). Keys J and K.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

@@ -118,6 +118,7 @@ function startGame(m = playMode) {
   hud.card('startCard', false); hud.card('overCard', false);
   document.getElementById('attract').classList.remove('on');
   hud.setScore(0); hud.setBall(1);
+  if (testReady) paintTest();
 }
 function attract() {
   mode = 'attract';
@@ -128,6 +129,7 @@ function attract() {
   hud.setPages(story.pages, -1); world.pages = story.pages; world.pageCur = -1;
   showProgress();
   document.getElementById('attract').classList.add('on');
+  if (testReady) paintTest();
 }
 attract();
 hud.card('startCard', true);
@@ -234,7 +236,7 @@ game.onUi((u) => {
       mode = 'over'; overT = 0;
       document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US');
       showProgress();
-      hud.card('overCard', true);
+      hud.card('overCard', true); paintTest();
       break;
   }
 });
@@ -359,6 +361,53 @@ pb.addEventListener('touchend', (e) => { e.preventDefault(); pullEnd(); });
 pb.addEventListener('mousedown', pullStart); pb.addEventListener('mouseup', pullEnd);
 function toggleView() { rig.follow = !rig.follow; document.getElementById('viewBtn').textContent = 'VIEW: ' + (rig.follow ? 'FOLLOW' : 'FIXED'); }
 document.getElementById('benchBtn').addEventListener('click', (e) => { e.stopPropagation(); askBench(); });
+
+// ------------------------------------------------------------------ test tools (Noam: a bypass to test the chapters)
+// Switched on the start card (remembered on this device, or ?test). The start card then picks the
+// story chapter to begin at (the pages before it count as found); during play START begins the
+// current chapter at once (no Vault needed) and WIN wins it (the Derby: wins the race). Keys: J, K.
+var testReady = true;   // (attract() runs before this point on load)
+let testOn = Q.has('test') || store.get('cc-test') === '1';
+const testBtn = document.getElementById('testBtn'), testPick = document.getElementById('testPick'), testBar = document.getElementById('testBar');
+function paintTest() {
+  testBtn.textContent = 'TEST TOOLS: ' + (testOn ? 'ON' : 'OFF');
+  testPick.classList.toggle('on', testOn);
+  testBar.classList.toggle('on', testOn && mode === 'play');
+  testPick.querySelectorAll('button').forEach((b, i) => b.classList.toggle('cur', i === Math.min(8, story.chapter)));
+}
+[...ROMAN, 'F'].forEach((r, n) => {
+  const b = document.createElement('button'); b.textContent = r; b.title = n < 8 ? CHAPTERS[n].title : 'THE STILLSTORM';
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    story = { chapter: n, pages: Array.from({ length: 8 }, (_, i) => i < n), done: story.done }; saveStory();
+    hud.setPages(story.pages, -1); world.pages = story.pages; showProgress(); paintTest();
+  });
+  testPick.append(b);
+});
+testBtn.addEventListener('click', (e) => { e.stopPropagation(); testOn = !testOn; store.set('cc-test', testOn ? '1' : null); paintTest(); });
+function testStart() {
+  if (mode !== 'play' || game.mission || derbyOn || derbyT > 0) return;
+  if (game.chapter === 8 && game.finaleTries >= 2) game.finaleTries = 1;
+  game.spellLit = true; game.startChapter(null);
+}
+function testWin() {
+  if (mode !== 'play') return;
+  if (derbyOn) { derby.win(); return; }
+  if (!game.mission) testStart();
+  const m = game.mission; if (!m) return;
+  if (m.derby) { derbyT = -1; cut.style.opacity = '0'; game.derbyResult(1); return; }
+  game.chapterWon({ x: 244, y: 420 });
+}
+for (const [id, fn] of [['testStart', testStart], ['testWin', testWin]]) {
+  const el = document.getElementById(id);
+  el.addEventListener('click', (e) => { e.stopPropagation(); fn(); el.blur(); });
+  el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+}
+window.addEventListener('keydown', (e) => {
+  if (!testOn || e.repeat) return;
+  if (e.code === 'KeyJ') testStart(); else if (e.code === 'KeyK') testWin();
+});
+paintTest();
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
 document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
 

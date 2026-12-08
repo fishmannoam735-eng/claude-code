@@ -87,6 +87,15 @@
   #attract.on{display:block}
 /* the Midway Derby video mode covers the table: its own screen and pills only */
 body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
+/* test tools (start card switch): chapter picker, and START / WIN buttons during play */
+#testPick{display:none;margin-top:8px;font:600 11px Georgia,serif;letter-spacing:.1em;color:#d8b880}
+#testPick.on{display:block}
+#testPick span{display:block;margin-bottom:4px}
+#testPick button,#testBar button{font:700 12px Georgia,serif;color:#2a1004;background:linear-gradient(#ffd977,#e9a02a);border:0;border-radius:8px;padding:5px 9px;margin:2px;cursor:pointer;min-width:34px}
+#testPick button.cur{outline:2px solid #fff}
+#testBar{position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:40;display:none;flex-direction:column;gap:4px;background:rgba(20,8,4,.75);border:1px solid #a87a3c;border-radius:10px;padding:5px}
+#testBar.on{display:flex}
+#testBar small{font:600 9px Georgia,serif;letter-spacing:.14em;color:#d8b880;text-align:center}
 </style>
 </head>
 <body>
@@ -95,6 +104,7 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
 <div id="banner"></div><div id="story"></div><div id="pops"></div><div id="alert"></div>
 <div id="btns"><button id="viewBtn">VIEW: FIXED</button><button id="soundBtn">SOUND: ON</button></div>
 <button id="plungerBtn">PULL</button>
+<div id="testBar"><small>TEST</small><button id="testStart">START</button><button id="testWin">WIN</button></div>
 <div id="attract">TAP OR PRESS SPACE TO PLAY</div>
 <div class="card" id="startCard"><div class="box">
   <h1>THE CLOCKWORK CONJURER</h1>
@@ -102,9 +112,11 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
   <p class="keys">Flippers: Z / Left Shift · / or Right Shift (the right button also works the Gauntlet)<br>Plunger: hold Space · Nudge: N, Q, P · Frame rate: I · Touch: tap left/right half, swipe to nudge</p>
   <div class="modes"><div class="go" id="storyBtn">STORY</div><div class="go alt" id="arcadeBtn">ARCADE</div></div>
   <p class="prog" id="storyProg"></p>
-  <p class="keys"><b>How a chapter works:</b> light the Vault (3 crystals or 3 gear targets), shoot the Vault, then do what the GOAL box says before its timer runs out.<br>Story keeps your place on this device. Arcade plays every chapter from the start, for score.</p>
+  <p class="keys"><b>How a chapter works:</b> light the Vault (3 crystals or 3 gear targets), shoot the Vault, then make the shots the glowing circles mark before the timer in the score panel runs out.<br>Story keeps your place on this device. Arcade plays every chapter from the start, for score.</p>
   <button class="small" id="newStory">NEW STORY</button><br>
   <button id="benchBtn" style="margin-top:10px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">SPEED TEST</button>
+  <button id="testBtn" style="margin:10px 0 0 6px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">TEST TOOLS: OFF</button>
+  <div id="testPick"><span>START STORY AT</span></div>
   <p class="keys" id="build">Stage C2 Derby · build __BUILD__<span id="models"> · models loading…</span></p></div></div>
 <div class="card" id="overCard"><div class="box"><h1>GAME OVER</h1><p id="final"></p><p class="prog" id="overProg"></p><div class="go">PLAY AGAIN</div></div></div>
 <script>/*APP*/</script>
