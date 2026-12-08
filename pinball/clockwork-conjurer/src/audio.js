@@ -103,6 +103,8 @@ export class Audio {
   danger() { this.tone('square', 1200, 1200, 0.12, 0.2); this.tone('square', 1200, 1200, 0.12, 0.2, 0, 0.2); }
   tilt() { this.tone('sawtooth', 110, 100, 1.2, 0.4); this.tone('square', 116, 105, 1.2, 0.25); }
   ballSaved() { this.chime(); }
+  wrong() { this.tone('square', 220, 110, 0.28, 0.22); this.tone('square', 165, 82, 0.32, 0.18, 0, 0.16); }
+  flame() { this.noise(500, 0.8, 0.9, 0.4, -0.3, 'bandpass', 0, 2600); this.tone('sawtooth', 70, 140, 0.6, 0.12, -0.3); }
 
   // ---- continuous: call every frame
   update(dt, s) {

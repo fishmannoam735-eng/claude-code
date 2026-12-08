@@ -13,7 +13,7 @@ import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
-import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE } from './story.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS } from './story.js';
 import { getDerby } from './derby/derby.js';
 
 const Q = new URLSearchParams(location.search);
@@ -220,6 +220,7 @@ game.onUi((u) => {
     case 'sound': audio[u.name]?.(); break;
     case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
     case 'derbyStart': derbyT = 1.6; break;
+    case 'flame': audio.flame(); break;
     case 'story': hud.story(u.head, u.who, u.text, u.long); break;
     case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
     case 'chapterWon':
@@ -438,6 +439,7 @@ function progressNow() {
   if (mode !== 'play') return [''];
   const m = game.mission;
   if (m?.derby) return ['THE MIDWAY DERBY'];
+  if (m?.need === 'crystal' && game.nextCrystal() >= 0) return [`${POTION_COLOURS[game.nextCrystal()].name} NEXT · ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
   if (m) return [`${m.label} ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
   if (game.spellLit) return ['VAULT LIT', null, true];

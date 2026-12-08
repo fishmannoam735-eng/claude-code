@@ -11,6 +11,7 @@ import * as T from './textures.js';
 import * as S from './surfaces.js';
 import { loadModel } from './models.js';
 import rosetteUrl from './derby/art/rosette.webp';
+import { POTION_COLOURS } from './story.js';
 
 const R = L.BALL_R;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -183,8 +184,9 @@ export class World {
     const glassM = new THREE.MeshStandardMaterial({ color: 0x2a1606, emissive: 0xffa848, emissiveIntensity: 2.2, roughness: 0.3 });
     const flameM = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
     this.lanternMats.push(glassM); this.lanternFlame = flameM;
+    this.lanternPos = [];
     for (const [x, y, h] of [[-19, 250, 34], [544, 250, 44], [544, 700, 44]]) {
-      const g = new THREE.Group(); g.position.copy(V(x, y, h)); tg.add(g);
+      const g = new THREE.Group(); g.position.copy(V(x, y, h)); tg.add(g); this.lanternPos.push(V(x, y, h + 55));
       const add = (geo, m, py) => { const o = new THREE.Mesh(geo, m); o.position.y = py; g.add(o); return o; };
       add(new THREE.CylinderGeometry(7, 8, 3, 16), M.brassDark, 1.5);           // foot
       add(new THREE.CylinderGeometry(2.2, 2.8, 40, 10), M.brassDark, 22);       // post
@@ -492,15 +494,15 @@ export class World {
     const tub = new THREE.CylinderGeometry(34, 30, 40, 32, 1, true); tub.translate(0, 20, 0); vat.add(new THREE.Mesh(tub, new THREE.MeshPhysicalMaterial({ color: 0xe8fff0, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 2 })));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(34, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 40, 0), M.brass));
     vat.add(new THREE.Mesh(new THREE.TorusGeometry(31, 2.2, 8, 40).rotateX(Math.PI / 2).translate(0, 2, 0), M.brass));
-    this.liquidU = { t: { value: 0 }, splash: { value: 0 } };
+    this.liquidU = { t: { value: 0 }, splash: { value: 0 }, col: { value: new THREE.Color(0.27, 0.92, 0.33) } };
     const liquid = new THREE.Mesh(new THREE.CircleGeometry(33, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: this.liquidU, transparent: true,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform float t; uniform float splash; varying vec2 vUv;
+      fragmentShader: `uniform float t; uniform float splash; uniform vec3 col; varying vec2 vUv;
         void main(){ vec2 p = vUv - 0.5; float r = length(p);
           float w = sin(r*60.0 - t*6.0)*0.5+0.5; float w2 = sin((p.x+p.y)*40.0 + t*2.3)*0.5+0.5;
           float s = sin(r*90.0 - t*20.0)*splash*smoothstep(0.5,0.0,r);
-          vec3 c = mix(vec3(0.01,0.07,0.03), vec3(0.16,0.55,0.2), w*0.3 + w2*0.2 + s);
+          vec3 c = mix(col*0.06, col*0.6, w*0.3 + w2*0.2 + s);
           gl_FragColor = vec4(c*(0.75 + s*0.8), 0.9); }`,
     }));
     liquid.position.y = 30; liquid.userData.noShadow = true; vat.add(liquid);
@@ -763,13 +765,17 @@ export class World {
   //   II  the furnace glows behind the alembic ramp and the glass tube runs orange
   //   III the orrery turns again (frozen still until then)
   //   IV  the winner's rosette hangs on the back panel
+  //   V   the Annex runes stay softly lit and the quills trail ink
+  //   VI  the vat bubbles in the potion's colour; hidden writing glows round the magic circle
+  //   VII the side lanterns burn steady again (they sputter until then)
+  //   VIII the reactor plasma runs at full
   buildWake() {
     const dot = T.softDot(), tg = this.tg;
     const glow = (color, size, at) => {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       sp.scale.setScalar(size); sp.position.copy(at); sp.userData.noShadow = true; tg.add(sp); return sp;
     };
-    this.wake = { k: [0, 0, 0, 0], pop: [0, 0, 0, 0], snortT: 4, orr: 0 };
+    this.wake = { k: new Array(8).fill(0), pop: new Array(8).fill(0), snortT: 4, orr: 0 };
     // I: a gold halo round the astrolabe plate
     this.astroGlow = glow(0xffc860, 72, V(32, 560, 24));
     // II: the furnace behind the ramp: an ember glow under the tube's top bend and a warm light
@@ -781,6 +787,22 @@ export class World {
     const ros = new THREE.Mesh(new THREE.PlaneGeometry(46, 80), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: 0xe8e0d0 }));
     const piv = new THREE.Group(); piv.position.set(505, 262, -993); ros.position.y = -38; piv.add(ros); piv.visible = false;
     this.backbox.add(piv); this.rosette = piv;
+    // VI: hidden writing round the magic circle, only seen once the Potion of Seeing is brewed
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d'); x.translate(256, 256);
+    x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 6; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'italic 30px Georgia, serif';
+    const words = 'the key sleeps in the storm \u2022 wake them all and the vault will open \u2022 I. \u2022 ';
+    let a = 0; const r = 218;
+    for (let n = 0; a < Math.PI * 2 - 0.05; n++) {
+      const ch = words[n % words.length], w = x.measureText(ch).width;
+      a += w / 2 / r; x.save(); x.rotate(a); x.fillText(ch, 0, -r); x.restore(); a += w / 2 / r;
+    }
+    const ink = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xb89cff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    ink.scale.setScalar(T.MAGIC.d * 1.3); ink.position.set(T.MAGIC.x, 1.25, -T.MAGIC.y); ink.renderOrder = 4; ink.userData.noShadow = true; ink.visible = false;
+    tg.add(ink); this.hiddenInk = ink;
+    this.vatCol = new THREE.Color(0.27, 0.92, 0.33); this.vatTarget = new THREE.Color();
+    this.flameLit = null; this.jet = null;
   }
   // where Cinder's snout is (found once the dragon model is in), for the steam snort
   dragonSnout() {
@@ -802,8 +824,8 @@ export class World {
   }
   updateWake(dt, time) {
     const W = this.wake;
-    for (let i = 0; i < 4; i++) { W.k[i] += ((this.pages[i] ? 1 : 0) - W.k[i]) * Math.min(1, dt * 2); W.pop[i] = Math.max(0, W.pop[i] - dt * 0.6); }
-    const [k1, k2, k3, k4] = W.k;
+    for (let i = 0; i < 8; i++) { W.k[i] += ((this.pages[i] ? 1 : 0) - W.k[i]) * Math.min(1, dt * 2); W.pop[i] = Math.max(0, W.pop[i] - dt * 0.6); }
+    const [k1, k2, k3, k4, , k6, k7] = W.k;
     // I
     if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(time * 1.1) * 0.8 * k1;   // slow clockwork breathing (still while asleep)
     if (this.pages[0]) { W.snortT -= dt; if (W.snortT <= 0) { W.snortT = 9 + Math.random() * 7; this.snort(); } }
@@ -820,6 +842,13 @@ export class World {
     this.rosette.visible = k4 > 0.02;
     this.rosette.scale.setScalar(Math.min(1, k4 * 1.15) * (1 + W.pop[3] * 0.5));
     this.rosette.rotation.z = Math.sin(time * 1.3) * 0.05 + Math.sin(time * 9) * 0.12 * W.pop[3];
+    // VI: the hidden writing breathes in and out, turning slowly
+    this.hiddenInk.visible = k6 > 0.02;
+    this.hiddenInk.material.opacity = k6 * (0.32 + 0.14 * Math.sin(time * 1.4)) + W.pop[5] * 0.8;
+    this.hiddenInk.rotation.y = time * 0.05;
+    // VII: until the lanterns relight they sputter and dim
+    const sput = Math.sin(time * 1.9 + Math.sin(time * 5.3) * 2) > 0.9 ? 0.1 : 0.45 + 0.2 * Math.sin(time * 11.3) * Math.sin(time * 3.7);
+    this.lanternK = k7 + (1 - k7) * sput + W.pop[6];
   }
   // the moment a machine wakes (the page has just returned)
   wakeFx(i) {
@@ -827,6 +856,35 @@ export class World {
     if (i === 0) { this.snort(true); this.wake.snortT = 6; this.flash(V(32, 560, 30), 0xffc860, 120, 0.6); }
     if (i === 1) { const p = this.furnaceGlow.position; this.fx.emit(p, { n: 40, color: 0xff7a20, speed: 120, up: 1, life: 1.2, gravity: -20, size: 6, drag: 0.6, alpha: 0.9 }); }
     if (i === 2) { const p = this.orrery.getWorldPosition(new THREE.Vector3()); this.fx.emit(this.tg.worldToLocal(p), { n: 40, color: 0xbfe6ff, speed: 90, up: 0.4, life: 1.4, gravity: 30, size: 4, drag: 0.6, alpha: 0.9 }); }
+    if (i === 4) { for (const r of this.runeTabs) r.flash = 1; this.fx.emit(this.inkwellPos, { n: 30, color: 0x3a70ff, speed: 140, up: 1, life: 1.2, gravity: 60, size: 6, alpha: 0.9 }); }
+    if (i === 5) { this.liquidU.splash.value = 1; this.fx.emit(V(92, 92, 40), { n: 40, color: 0xb070ff, speed: 110, up: 1, life: 1.4, gravity: 40, size: 6, drag: 0.5, alpha: 0.9 }); }
+    if (i === 6) for (const p of this.lanternPos) this.fx.emit(p, { n: 20, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 });
+    if (i === 7) { this.plasmaU.flash.value = 1; this.flash(V(L.REACTOR.x, L.REACTOR.y, 40), 0x66ccff, 160, 0.8); }
+  }
+  // Lights Out: when Cinder's flame moves, a jet of fire arcs from the snout to the shot it lights,
+  // and small flames keep dancing there until the shot is made
+  updateFlame(dt, g, time) {
+    const m = g?.mission, lit = m?.need === 'flame' ? m.lit : null;
+    if (lit !== this.flameLit) {
+      this.flameLit = lit;
+      const sp = lit && this.beaconSpots[lit];
+      this.jet = sp ? { a: this.dragonSnout() ?? V(-123, 660, 237), b: V(sp[0], sp[1], sp[2] + 6), t: 0 } : null;
+    }
+    const j = this.jet; if (!j) return;
+    if (j.t < 1) {
+      j.t = Math.min(1, j.t + dt / 0.9);
+      const P = new THREE.Vector3();
+      for (let k = 0; k < 6; k++) {
+        const s = Math.max(0, j.t - k * 0.035);
+        P.lerpVectors(j.a, j.b, s); P.y += Math.sin(s * Math.PI) * 120;
+        this.fx.emit(P, { n: 2, color: k < 2 ? 0xffe080 : k % 2 ? 0xffa030 : 0xff5a10, speed: 40, life: 0.7, gravity: -40, size: 20 - k * 2, grow: 14, drag: 1, alpha: 1 });
+      }
+      if (j.t >= 1) this.flash(j.b, 0xff8a30, 90, 0.5);
+    } else if (Math.random() < dt * 22) {
+      const P = j.b.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
+      this.fx.emit(P, { n: 1, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: 20, up: 1, life: 0.7, gravity: -70, size: 7, grow: -6, drag: 0.8, alpha: 0.85 });
+    }
+    void time;
   }
 
   // -------------------------------------------------------------- bumper zap
@@ -944,6 +1002,7 @@ export class World {
       crystals: [...avg(L.STANDUPS.map((t) => [t.x, t.y])), 0], drops: [...avg(L.DROPS.flatMap((d) => [d.a, d.b])), 0],
       lanes: [246, 886, 0], coils: [366, 765, 0], lift: [425, 555, 0],
       rune0: [-128, 744, L.DECK_H], rune1: [-76, 744, L.DECK_H], rune2: [-24, 744, L.DECK_H],
+      ...Object.fromEntries(L.STANDUPS.map((t, i) => ['crystal' + i, [t.x, t.y, 0]])),
     };
     // the glow inside the ring: brightest at the rim, fading toward the middle
     const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -975,6 +1034,10 @@ export class World {
     if (m) {
       const col = m.dark ? 0xff8a30 : m.finale ? 0xc8a0ff : 0x6fe3ff;
       const onDeck = this.t.balls.some((b) => b.mode === 'deck');
+      // the trials that ask for one shot at a time light only that one
+      if (m.need === 'flame') return [m.lit ? [m.lit] : [], col, true];
+      if (m.need === 'crystal' && g.nextCrystal() >= 0) { const n = g.nextCrystal(); return [['crystal' + n], POTION_COLOURS[n].hex, true]; }
+      if (m.need === 'rune' && onDeck && g.nextRune() >= 0) return [['rune' + g.nextRune()], col, true];
       const spots = {
         spin: ['orbitL'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR'], lane: ['lanes'], crystal: ['crystals'],
         major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'], lock: ['reactor'], jackpot: ['reactor'], bumper: ['coils'], vault: ['vault'],
@@ -1179,6 +1242,11 @@ export class World {
       if (e.piston) e.piston.position.x = -k * 6;
       if (e.rune) e.rune.emissiveIntensity = 1.0 + k * 2.4;
       if (e.nibM) e.nibM.emissiveIntensity = 0.7 + k * 2.2;
+      if (e.nibM && this.wake.k[4] > 0.5 && k > (e.k0 ?? 0) + 0.05) {   // V: the quills write as they swing
+        const tip = e.piv.localToWorld(new THREE.Vector3(f.len + 4, 13, 0));
+        this.fx.emit(this.tg.worldToLocal(tip), { n: 2, color: 0x2a5cff, speed: 25, life: 0.9, gravity: 40, size: 4, drag: 1.5, alpha: 0.85 });
+      }
+      e.k0 = k;
     }
     // balls
     const live = t.balls.filter((b) => b.mode !== 'gone');
@@ -1239,18 +1307,33 @@ export class World {
       s.plateM.emissiveIntensity = 0.9 + s.flash * 5;
     }
     // crystals, runes
+    const mi = g?.mission, recipe = mi?.recipe, order = mi?.order && mi.need === 'rune' ? mi.order : null;
+    const blink = Math.sin(time * 10) > 0 ? 1 : 0;
     this.crystals.forEach((c, i) => {
       c.flash = Math.max(0, c.flash - dt * 3);
+      if (recipe) {   // Potion of Seeing: each crystal is one of the three colours; the next one blinks
+        const hex = POTION_COLOURS[i].hex, done = mi.need !== 'crystal' || recipe.indexOf(i) < mi.got, next = g.nextCrystal() === i;
+        c.m.color.setHex(hex); c.m.emissive.setHex(hex);
+        c.m.emissiveIntensity = (done ? 2.2 : next ? 0.6 + 2.6 * blink : 0.5) + c.flash * 4;
+        return;
+      }
+      if (c.m.emissive.getHex() !== 0x8a40ff) { c.m.color.setHex(0xc69bff); c.m.emissive.setHex(0x8a40ff); }
       c.m.emissiveIntensity = (g?.crystals[i] ? 2.2 : 0.35) + c.flash * 4 + (g?.crystals[i] ? Math.sin(time * 4) * 0.4 : 0);
     });
+    const runeBase = 0.15 + this.wake.k[4] * 1.0;
     this.runeTabs.forEach((r, i) => {
       r.flash = Math.max(0, r.flash - dt * 3);
-      r.m.emissiveIntensity = (g?.runes[i] ? 2.5 : 0.15) + r.flash * 4;
+      if (order) {   // the Ink Trial: runes made stay lit, the one to hit next blinks
+        const done = order.indexOf(i) < mi.got, next = g.nextRune() === i;
+        r.m.emissiveIntensity = (done ? 2.5 : next ? 0.3 + 3 * blink : runeBase) + r.flash * 4;
+        return;
+      }
+      r.m.emissiveIntensity = (g?.runes[i] ? 2.5 : runeBase) + r.flash * 4;
     });
     this.deckBumper.flash = Math.max(0, this.deckBumper.flash - dt * 4);
     this.deckCrystalM.emissiveIntensity = 0.8 + this.deckBumper.flash * 5 + Math.sin(time * 9) * 0.15;
     // reactor
-    const charge = g ? g.charge : 0.2;
+    const charge = Math.max(g ? g.charge : 0.2, this.wake.k[7] * 0.9);
     this.plasmaU.t.value = time; this.plasmaU.charge.value = charge;
     this.plasmaU.flash.value = Math.max(0, this.plasmaU.flash.value - dt * 2.5);
     this.cage.rotation.y += dt * (0.3 + charge * 2);
@@ -1287,7 +1370,14 @@ export class World {
     this.saucers.vault.glowM.opacity = (g?.spellLit ? 0.5 + Math.sin(time * 8) * 0.4 : 0.15) * this.gi;
     // potion vat
     this.liquidU.t.value = time; this.liquidU.splash.value = Math.max(0, this.liquidU.splash.value - dt * 1.5);
-    if (Math.random() < dt * 6) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: 0x60ff80, speed: 20, up: 1, life: 1.4, gravity: 30, size: 4, drag: 0.5, alpha: 0.7 });
+    // the vat shows the colour the Potion needs next (gold when it is ready to pour); brewed, it stays violet
+    const vt = this.vatTarget;
+    if (recipe) vt.setHex(mi.need === 'crystal' && g.nextCrystal() >= 0 ? POTION_COLOURS[g.nextCrystal()].hex : 0xffc040);
+    else if (this.pages[5]) vt.setHex(0x9a5cff); else vt.setRGB(0.27, 0.92, 0.33);
+    this.vatCol.lerp(vt, Math.min(1, dt * 3)); this.liquidU.col.value.copy(this.vatCol);
+    const boil = recipe ? 1 : this.wake.k[5];
+    if (Math.random() < dt * (6 + 12 * boil)) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: this.vatCol.getHex(), speed: 20 + 20 * boil, up: 1, life: 1.4, gravity: 30, size: 4 + 2 * boil, drag: 0.5, alpha: 0.7 });
+    this.updateFlame(dt, g, time);
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
     for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
     // gas lamps: steady with a faint breath; they go out in the dark scenes
@@ -1295,8 +1385,9 @@ export class World {
     this.lampLow.intensity = 2600 * lampK; this.lampHigh.intensity = 2900 * lampK;
     this.coilFlash = Math.max(0, (this.coilFlash ?? 0) - dt * 6);
     this.nestLight.intensity = (120 + this.coilFlash * 520) * Math.max(this.gi, this.coilFlash * 0.5); this.annexLight.intensity = 170 * this.gi;
-    for (const m of this.lanternMats) m.emissiveIntensity = 2.2 * Math.max(0.04, lampK);
-    this.lanternFlame.color.setRGB(1, 0.94, 0.75).multiplyScalar(Math.max(0.08, this.gi));
+    const lk = this.lanternK ?? 1;
+    for (const m of this.lanternMats) m.emissiveIntensity = 2.2 * Math.max(0.04, lampK) * lk;
+    this.lanternFlame.color.setRGB(1, 0.94, 0.75).multiplyScalar(Math.max(0.08, this.gi) * Math.min(1, lk));
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
     this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
@@ -1487,7 +1578,7 @@ export class World {
       case 'launch': fx.emit(V(506, 70, 10), { n: 6, color: 0x8a847a, speed: 60, up: 0.4, life: 0.7, gravity: 0, size: 8, grow: 12, alpha: 0.18 }); break;
     }
   }
-  pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; if (i < 4) this.wakeFx(i); }
+  pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; if (i < 8) this.wakeFx(i); }
   missionStart() { this.bookSlam = 2.2; this.plasmaU.flash.value = 1; }
   overload() { this.blackout = 1.0; }
 }

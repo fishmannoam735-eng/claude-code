@@ -4,11 +4,10 @@
 // `count` times (`need` names the shot, as rules.js counts it). Times and counts are first
 // guesses for the bot balance pass (Stage C step 5).
 //
-// Stand-ins until their own step of Stage C (marked `standIn`):
-//   5 Ink Trial: the runes in the order shown (step 3; until then: any order).
-//   6 Potion: the crystals in the vat's colour order (step 3; until then: any order).
-//   7 Lights Out: Cinder's flame lighting one shot at a time (step 3; until then: any 4 shots).
+// Stand-in until its own step of Stage C (marked `standIn`):
 //   F Stillstorm: the heart hopping between shots every 4 s (step 4; until then: any 6 shots).
+// Orders drawn at each chapter start (rules.startChapter): the Ink Trial's rune order, the
+// Potion's colour recipe, and the shot Cinder's flame lights in Lights Out (one at a time).
 
 export const CHAPTERS = [
   {
@@ -46,24 +45,24 @@ export const CHAPTERS = [
     page: 'I took the wind-up horses to the fair today. The crowd cheered so loudly that the Stopclock jumped in its jar. It wants to run. That should have warned me.',
   },
   {
-    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'UP THE LIFT · 3 ANNEX RUNES', reward: 300000, time: 45, standIn: 'rune order comes in step 3',
-    steps: [{ need: 'rune', count: 3, label: 'RUNES', how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the RUNE targets up there' }],
+    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'UP THE LIFT · 3 RUNES IN ORDER', reward: 300000, time: 45, order: true,
+    steps: [{ need: 'rune', count: 3, label: 'RUNES', how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' }],
     beat: "The grimoire's runes are smudged.",
     start: ['Cinder', 'Up the lift to the Annex. Rewrite her runes, in order!'],
     win: ['Isadora', 'If you are reading this, apprentice, the Stopclock was my mistake.'],
     page: "I wrote the spell's runes in my own ink, in the wrong order. Whoever finds this: the order matters more than the words.",
   },
   {
-    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: '3 CRYSTALS, THEN THE RAMP TO POUR', reward: 350000, time: 45, standIn: 'the colour recipe comes in step 3',
-    steps: [{ need: 'crystal', count: 3, label: 'CRYSTALS', how: 'Hit the CRYSTAL targets in the top-left pocket' }, { need: 'ramp', count: 1, label: 'POUR', hint: 'THE RECIPE IS READY · SHOOT THE RAMP', how: 'Now pour it: shoot the ALEMBIC RAMP, just right of centre' }],
+    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'THE VAT\'S 3 COLOURS, THEN THE RAMP TO POUR', reward: 350000, time: 45, recipe: true,
+    steps: [{ need: 'crystal', count: 3, label: 'COLOURS', how: 'Hit the CRYSTAL in the colour the vat shows (top-left pocket); a wrong colour starts the recipe again' }, { need: 'ramp', count: 1, label: 'POUR', hint: 'THE RECIPE IS READY · SHOOT THE RAMP', how: 'Now pour it: shoot the ALEMBIC RAMP, just right of centre' }],
     beat: "Isadora's diary is in invisible ink.",
     start: ['Cinder', 'The vat will tell you the recipe. Follow it exactly.'],
     win: ['Isadora', 'The ink shows what I hid. Look to the reactor.'],
     page: 'The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread.',
   },
   {
-    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: 'HIT 4 SHOTS IN THE DARK', reward: 400000, time: 45, dark: true, standIn: "Cinder's flame comes in step 3",
-    steps: [{ need: 'major', count: 4, label: 'SHOTS', how: 'In the dark, make any big shot: the RAMP, an ORBIT, the REACTOR or the VAULT' }],
+    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "HIT 4 SHOTS CINDER'S FLAME LIGHTS", reward: 400000, time: 45, dark: true, flame: true,
+    steps: [{ need: 'flame', count: 4, label: 'LIT SHOTS', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one" }],
     beat: 'The Still steals the light.',
     start: ['The Still', 'Let it all… stop.'],
     win: ['Cinder', 'The lanterns are ours again.'],
@@ -88,6 +87,9 @@ export const FINALE = {
   win: ['Isadora', 'You found every page. Thank you, Conjurer.'],
 };
 
+// Lights Out: the six shots Cinder's flame can light; Potion of Seeing: the three crystal colours
+export const FLAME_SHOTS = ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault', 'crystals'];
+export const POTION_COLOURS = [{ name: 'RUBY', hex: 0xff3048 }, { name: 'EMERALD', hex: 0x2cff78 }, { name: 'SAPPHIRE', hex: 0x3c9cff }];
 export const DERBY_PAY = { 2: 100000, 3: 50000 };
 export const DERBY_LOSE_LINE = ['Cinder', 'So close! The horses will race again.'];
 export const LOSE_LINE = ['Cinder', 'The page fades. We will try again.'];

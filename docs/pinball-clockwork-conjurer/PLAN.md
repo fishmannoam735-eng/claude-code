@@ -304,6 +304,24 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    picks the chapter (I-VIII, F; the pages before it count as found), and during play a small
    TEST box (bottom left) has START (begin the current chapter at once, no Vault) and WIN (win
    it; on the Derby, win the race). Keys J and K.
+4e. Stage C step 3, chapters V to VIII (2026-12-08):
+   V Ink Trial: the lift lights; on the Annex one rune blinks and only that one counts, in a
+   random order per try (runes made stay lit; a wrong rune: banner WRONG RUNE and a buzz). The
+   beacon marks only the blinking rune. VI Potion of Seeing: the three crystals turn ruby,
+   emerald and sapphire; the vat liquid takes the colour needed next and that crystal blinks
+   (beacon in its colour, progress "RUBY NEXT · 1 / 3"); a wrong colour starts the recipe again
+   (banner, buzz); then the vat turns gold and the ramp pours. VII Lights Out: the darkest
+   scene; Cinder breathes a jet of fire from his snout to one of six shots (ramp, either orbit,
+   reactor, Vault, crystals), small flames dance there, and only that shot counts; each one
+   made moves the flame. 4 to win. During it the Vault saucer does not start a chapter.
+   VIII Reactor Restart: unchanged (3 locks, OVERLOAD multiball, 3 jackpots).
+   Machines waking for V to VIII: V the Annex runes stay softly lit and the quills trail ink as
+   they swing; VI the vat bubbles violet, more and faster, and hidden writing glows round the
+   magic circle ("the key sleeps in the storm · wake them all and the vault will open · I.");
+   VII the side lanterns stop sputtering and burn steady; VIII the reactor plasma runs at full.
+   New sounds: a wrong-choice buzz and the flame whoosh (synthesized).
+   Bot sim (20 games from each chapter, the bot does not aim): V 5 of 32 tries, VI 1 of 47,
+   VII 0 of 39 (19 lit shots counted in 10 games), VIII 0 of 24. Balance is step 5.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

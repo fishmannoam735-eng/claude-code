@@ -1,7 +1,7 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE } from './story.js';
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, POTION_COLOURS } from './story.js';
 const BALLS_PER_GAME = 3;
 const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
@@ -101,6 +101,10 @@ export class Game {
     this.spellLit = false;
     this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time };
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
+    const shuffle = () => { const a = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order
+    if (ch.recipe) this.mission.recipe = shuffle();    // Potion: the colour order
+    if (ch.flame) this.lightFlame();                   // Lights Out: the first shot Cinder lights
     if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
     if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
     this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
@@ -113,6 +117,25 @@ export class Game {
     } else if (b) this.t.hold(b, 2.6);
     this.stat('missionStart'); this.stat('chStart' + ch.n);
   }
+
+  // Lights Out: Cinder's flame moves to another of the six shots
+  lightFlame() {
+    const m = this.mission; if (!m) return;
+    const free = FLAME_SHOTS.filter((s) => s !== m.lit);
+    m.lit = free[Math.floor(this.rng() * free.length)];
+    this.out('flame', { lit: m.lit });
+  }
+  // one of the six shots was made: it counts in Lights Out only while the flame lights it
+  flameShot(name, at) {
+    const m = this.mission;
+    if (!m || m.need !== 'flame' || m.lit !== name) return;
+    this.progress('flame', 1, at);
+    if (this.mission === m) this.lightFlame();
+  }
+  // the next rune of the Ink Trial (index into the Annex runes), or -1
+  nextRune() { const m = this.mission; return m?.order && m.need === 'rune' ? m.order[m.got] ?? -1 : -1; }
+  // the next crystal of the Potion's recipe, or -1
+  nextCrystal() { const m = this.mission; return m?.recipe && m.need === 'crystal' ? m.recipe[m.got] ?? -1 : -1; }
 
   // one more of the shot the chapter's current step asks for
   progress(need, n, at) {
@@ -268,7 +291,12 @@ export class Game {
         const i = Number(e.id.slice(7));
         this.add(5000, '', at);
         this.stat('crystal');
-        this.progress('crystal', 1, at);
+        this.flameShot('crystals', at);
+        if (this.nextCrystal() >= 0 && i !== this.nextCrystal()) {   // Potion: a wrong colour spoils the recipe
+          this.mission.got = 0;
+          this.out('banner', { title: 'WRONG COLOUR', sub: 'THE RECIPE STARTS AGAIN · ' + POTION_COLOURS[this.nextCrystal()].name + ' FIRST' });
+          this.out('sound', { name: 'wrong' }); this.stat('potionWrong');
+        } else this.progress('crystal', 1, at);
         if (!this.crystals[i]) { this.crystals[i] = true; this.out('light', { id: e.id, on: true }); }
         if (this.crystals.every(Boolean)) {
           this.crystals = [false, false, false];
@@ -289,6 +317,7 @@ export class Game {
         this.add(25000, 'ALEMBIC RAMP', at); this.bonus.ramps++; this.stat('ramp');
         this.chargeUp(0.12);
         this.shot('ramp', at);
+        this.flameShot('ramp', at);
         break;
       case 'saucer': this.saucer(e, at); break;
       case 'eject':
@@ -344,6 +373,7 @@ export class Game {
       const combo = id === 'orbitUpR' && this.t.time - (this.orbitLT ?? -9) < 4;   // left orbit, then right: counts double
       if (id === 'orbitUpL') this.orbitLT = this.t.time; else this.orbitLT = -9;
       this.shot('orbit', at, combo ? 2 : 1);
+      this.flameShot(id === 'orbitUpL' ? 'orbitL' : 'orbitR', at);
       this.loopFrom = { side: id === 'orbitUpL' ? 'L' : 'R', t: this.t.time };
       return;
     }
@@ -364,7 +394,9 @@ export class Game {
   rune(i, at) {
     this.add(15000, '', at);
     this.stat('rune');
-    this.progress('rune', 1, at);
+    const want = this.nextRune();
+    if (want < 0 || i === want) this.progress('rune', 1, at);
+    else { this.out('banner', { title: 'WRONG RUNE', sub: 'HIT THE BLINKING RUNE' }); this.out('sound', { name: 'wrong' }); this.stat('runeWrong'); }
     if (!this.runes[i]) { this.runes[i] = true; this.out('rune', { i, on: true }); }
     this.checkRunes(at);
   }
@@ -391,6 +423,9 @@ export class Game {
     if (e.id === 'vault') {
       this.stat('vault');
       this.shot('vault', at);
+      const flameHere = this.mission?.need === 'flame';
+      this.flameShot('vault', at);
+      if (flameHere) { this.add(15000, 'GRIMOIRE', at); return; }
       if (this.spellLit && !this.mission && !(this.chapter === 8 && this.finaleTries >= 2)) {
         this.startChapter(b);
       } else {
@@ -401,6 +436,7 @@ export class Game {
     if (e.id === 'lock') {
       this.stat('lock');
       this.shot('reactor', at);   // (a major shot; containment and jackpots count for chapter 8 below)
+      this.flameShot('reactor', at);
       if (this.multiball) {
         this.add(this.jackpot, 'JACKPOT', at);
         this.out('banner', { title: 'JACKPOT', sub: (this.jackpot / 1000) + 'K' });
