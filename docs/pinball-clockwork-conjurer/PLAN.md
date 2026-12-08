@@ -395,6 +395,17 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    wins, so a strong run can finish the story in one game. Tried for comparison, at most one
    extra ball a game: 2, 2, 3, 3, 3, 4, 4, 5, 6, 6, 6, 8, median 4 (7 of 12 within 3-5).
    Noam chose the cap: the first page won in a game gives the extra ball, later ones do not.
+4h. Stage D, voices and sound effects (approved by Noam 2026-12-08, about 55-60 credits, at
+   most 65): Higgsfield (its CDN is reachable from the container; Cadabra's is not), Eleven v4
+   for 41 lines (20 chapter lines, 5 story lines, 8 callouts, 8 diary pages), Mirelo for about
+   14 sound effects in two takes each; the in-game treatment (Cinder's rasp and steam,
+   Isadora's distant echo, the Still's cold reverb) is Web Audio. Steps: auditions, recording,
+   in the game.
+   Step 1, auditions (4.83 credits): one line per role in 3 preset voices each (Narrator:
+   Arthur, Helena, Alistair; Cinder: Barrett, Bram, Orion; Isadora: Imogen, Elodie, Celine;
+   the Still: Vesper, Onyx, Caspian, with a [whispers] tag). Raw clips in
+   art/voice/auditions; a listening page (plain and with the in-game effect, picks) published
+   as the "Clockwork Conjurer voice auditions" artifact. Higgsfield runs 2 jobs at a time.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
