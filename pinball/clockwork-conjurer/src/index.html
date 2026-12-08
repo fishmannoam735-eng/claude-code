@@ -59,6 +59,11 @@
   #plungerBtn{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:8;width:74px;height:74px;border-radius:50%;
     font:900 12px Georgia;color:#2a1405;background:radial-gradient(circle at 35% 30%,#ffe9a8,#c88a2a);border:3px solid #6e400c;box-shadow:0 5px 0 #4a2a06,0 0 18px rgba(255,190,80,.5);display:none}
   #plungerBtn.on{display:block}
+  #prog{display:none;margin-top:4px;font:900 15px/1.2 Georgia;letter-spacing:.12em;color:#bff0ff;text-shadow:0 0 8px rgba(80,200,255,.6),0 1px 0 #3a1a08;white-space:nowrap}
+  #prog.on{display:block}
+  #prog .ps{color:#f8dca6;font-size:12px;letter-spacing:.06em;margin-left:8px}
+  #prog .ps.low{color:#ff7a5a}
+  #prog.lit{animation:pagecur 1s ease-in-out infinite;color:#ffe08a}
   #pages{display:flex;justify-content:center;gap:5px;margin-top:5px;height:12px}
   #pages:empty{display:none}
   #pages i{width:9px;height:12px;border-radius:1px 2px 1px 2px;background:#3a2414;box-shadow:inset 0 0 0 1px #8a5a2a;transition:background .4s,box-shadow .4s}
@@ -78,38 +83,14 @@
   .card .go.alt{background:linear-gradient(#e9d6b0,#a88a5a);box-shadow:0 4px 0 #5a4020,0 0 14px rgba(255,220,150,.3);animation:none}
   .card .prog{font-size:13px!important;color:#ffe0a0!important;margin-top:10px!important}
   .card .small{margin-top:4px;font:600 11px Georgia,serif;letter-spacing:.12em;color:#d9bf8c;background:none;border:1px solid #7a5a30;border-radius:12px;padding:4px 12px;cursor:pointer}
-  #goal{position:fixed;z-index:5;pointer-events:none;display:none;right:max(10px,env(safe-area-inset-right));top:86px;width:min(27vw,270px);box-sizing:border-box;
-    padding:8px 12px 9px;border-radius:10px;background:linear-gradient(rgba(44,20,7,.9),rgba(18,8,2,.88));border:2px solid #d9a24f;box-shadow:0 0 18px rgba(255,170,60,.25),inset 0 0 12px rgba(255,190,90,.12)}
-  #goal.on{display:block}
-  #goal .gt{font:700 10px/1.3 Georgia;letter-spacing:.14em;color:#f6d79b;opacity:.85}
-  #goal .gl{font:900 10px/1 Georgia;letter-spacing:.3em;color:#9fe6ff;margin-top:6px}
-  #goal .gh{font:700 15px/1.3 Georgia;color:#fff0c8;margin-top:3px}
-  #goal.blink .gh{animation:goalb 1s ease-in-out infinite}
-  @keyframes goalb{50%{color:#ffd36b;text-shadow:0 0 10px #ffa020}}
-  #goal .gp{display:flex;align-items:center;gap:8px;margin-top:7px}
-  #goal .gpips{display:flex;gap:4px;flex:1}
-  #goal .gpips b{flex:1;max-width:26px;height:10px;border-radius:3px;background:#2a160a;box-shadow:inset 0 0 0 1px #9a6a32}
-  #goal .gpips b.on{background:linear-gradient(#fff0b0,#e9a43a);box-shadow:0 0 8px #ffb030}
-  #goal .gbar{flex:1;height:10px;border-radius:5px;background:#2a160a;box-shadow:inset 0 0 0 1px #9a6a32;overflow:hidden}
-  #goal .gbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#e9a43a,#fff0b0);transition:width .2s}
-  #goal .gn{font:900 16px Georgia;color:#ffd77e;white-space:nowrap}
-  #goal .gtime{position:relative;height:5px;margin-top:6px;border-radius:3px;background:#2a160a}
-  #goal .gtime i{display:block;height:100%;border-radius:3px;background:#7fd4ff;transition:width .25s linear}
-  #goal .gtime i.low{background:#ff5a3a}
-  #goal .gs{font:700 12px Georgia;color:#c9e9ff;white-space:nowrap;min-width:28px;text-align:right}
-  #goal .gs.low{color:#ff7a5a}
-  /* landscape: the banner and story cards centre in the room left of the GOAL box */
-  @media (min-aspect-ratio:1/1){#banner,#story{left:calc((100vw - min(27vw,270px) - 20px) / 2)}}
-  #goal .gx{font:700 11px/1.3 Georgia;letter-spacing:.08em;color:#9fe6ff;margin-top:6px}
-  @media (max-aspect-ratio:1/1){#goal{right:auto;left:50%;transform:translateX(-50%);width:min(94vw,400px);padding:5px 10px 6px}#goal .gh{font-size:13px}#goal .gl{display:none}#goal .gp{margin-top:4px}}
   #attract{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;color:#ffe08a;font:900 15px Georgia;letter-spacing:.2em;text-shadow:0 2px 0 #5a3008,0 0 12px #ff9a20;animation:pulse 1.4s infinite;pointer-events:none;display:none;white-space:nowrap}
   #attract.on{display:block}
 </style>
 </head>
 <body>
 <div id="panel"><div class="lab">SCORE</div><div id="score">0</div>
-  <div class="row"><span id="ballno">FREE PLAY</span><span id="mission"></span><span id="tiltbar"><i></i></span></div><div id="pages"></div></div>
-<div id="banner"></div><div id="goal"></div><div id="story"></div><div id="pops"></div><div id="alert"></div>
+  <div class="row"><span id="ballno">FREE PLAY</span><span id="mission"></span><span id="tiltbar"><i></i></span></div><div id="prog"></div><div id="pages"></div></div>
+<div id="banner"></div><div id="story"></div><div id="pops"></div><div id="alert"></div>
 <div id="btns"><button id="viewBtn">VIEW: FIXED</button><button id="soundBtn">SOUND: ON</button></div>
 <button id="plungerBtn">PULL</button>
 <div id="attract">TAP OR PRESS SPACE TO PLAY</div>

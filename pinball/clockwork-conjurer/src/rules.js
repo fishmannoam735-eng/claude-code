@@ -103,7 +103,7 @@ export class Game {
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
     if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
-    this.out('banner', { title: ch.title, sub: (ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1]) + ' · ' + ch.goal });
+    this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
     this.out('story', { head: ch.beat, who: ch.start[0], text: ch.start[1] });
     this.out('missionStart', { m: this.mission });
     if (b) this.t.hold(b, 2.6);

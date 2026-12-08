@@ -103,6 +103,21 @@ export class CameraRig {
     this.cam.position.copy(s.pos); this.cam.lookAt(s.target);
   }
 
+  // A short glance at the chapter's targets while the Vault holds the ball (Noam asked for it
+  // at the chapter start only): it eases in, holds on the shot, then eases back to the view.
+  aimAt(points, dur = 2.6) {
+    if (!points.length || !this.main) return;
+    const c = new THREE.Vector3();
+    for (const p of points) c.add(p);
+    c.divideScalar(points.length);
+    const spread = Math.max(...points.map((p) => p.distanceTo(c)));
+    const dir = this.main.pos.clone().sub(this.main.target).normalize();
+    const D = this.main.D * Math.min(0.85, 0.6 + spread / 600);   // closer for one shot, wider for several
+    // look a little past the shot, so it sits in the lower part of the screen, clear of the title banner
+    const look = c.clone().addScaledVector(this.main.axis, D * 0.27);
+    this.aim = { t: 0, dur, target: look, pos: look.clone().addScaledVector(dir, D) };
+  }
+
   jolt(dx, amp = 6) { this.shake = 0.35; this.shakeV.set(dx * amp, amp * 0.5, -amp); }
 
   update(dt, balls) {
@@ -110,7 +125,7 @@ export class CameraRig {
     const deckOnly = free.some((b) => b.mode === 'deck' || (b.mode === 'held' && b.heldWorld === 'deck')) && !free.some((b) => b.mode === 'play');
     const want = deckOnly ? 'deck' : 'main';
     if (want !== this.mode) this.mode = want;  // hard cut, never a swoop
-    let base = this.mode === 'deck' ? this.deck : this.main;
+    let base = this.mode === 'deck' ? this.deck : this.main, look;
     if (this.follow && this.mode === 'main') {
       // Gentle follow: no zoom, no sideways drift. The goal steps through a dead zone, and a
       // slow critically damped spring (speed-capped) slides the camera up and down the table.
@@ -149,9 +164,18 @@ export class CameraRig {
       const T = base.C.clone().addScaledVector(base.axis, f.u);
       this.cam.position.copy(T).addScaledVector(this.fDir, base.D * FOLLOW_ZOOM);
       this.cam.lookAt(T);
+      look = T;
     } else {
       this.fTarget = null;
       this.apply(base);
+      look = base.target.clone();
+    }
+    if (this.aim) {
+      const a = this.aim, ease = (x) => x * x * (3 - 2 * x);
+      a.t += dt;
+      const w = a.t < 0.7 ? ease(a.t / 0.7) : ease(Math.max(0, Math.min(1, (a.dur - a.t) / 0.7)));
+      if (a.t >= a.dur || this.mode !== 'main') this.aim = null;
+      else { this.cam.position.lerp(a.pos, w); this.cam.lookAt(look.lerp(a.target, w)); }
     }
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);

@@ -13,7 +13,7 @@ import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
-import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, LIGHT_HOW, VAULT_HOW } from './story.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE } from './story.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -111,7 +111,7 @@ function startGame(m = playMode) {
   game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages } : { mode: 'arcade' });
   hud.setPages(game.pages, game.chapter);
   const ch = game.current();
-  hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE · SHOOT THE VAULT' : ch.title + ' · LIGHT THE VAULT');
+  hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE' : ch.title);
   if (m === 'story' && !story.chapter && !story.pages.some(Boolean)) hud.story('', FIRST_LINE[0], FIRST_LINE[1]);
   if (game.chapter === 8) game.spellLit = true;   // the finale waits at the Vault
   hud.card('startCard', false); hud.card('overCard', false);
@@ -184,7 +184,7 @@ game.onUi((u) => {
       break;
     case 'banner': hud.banner(u.title, u.sub); break;
     case 'sound': audio[u.name]?.(); break;
-    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); break;
+    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
     case 'story': hud.story(u.head, u.who, u.text, u.long); break;
     case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
     case 'chapterWon':
@@ -345,21 +345,15 @@ function startBench() {
   }));
 }
 const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'shooter' && b.mode !== 'gone');
-// what the GOAL box says right now
-function goalNow() {
-  if (mode !== 'play') return null;
+// the progress line in the score panel: the chapter's count, or how close the Vault is to lighting
+function progressNow() {
+  if (mode !== 'play') return [''];
   const m = game.mission;
-  if (m) {
-    m.maxLeft = Math.max(m.maxLeft ?? m.time, m.left);
-    return { head: (m.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[m.n - 1]) + ' · ' + m.title, how: m.steps[m.stepI].how, got: m.got, count: m.count, left: m.left, time: m.maxLeft,
-      step: m.steps.length > 1 ? `STEP ${m.stepI + 1} OF ${m.steps.length}` : '' };
-  }
-  const ch = game.current();
-  const head = 'NEXT · ' + (ch.finale ? 'THE FINALE · THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1] + ' · ' + ch.title);
-  if (ch.finale && game.finaleTries >= 2) return { head, how: 'The storm waits for the next game. Keep scoring!' };
-  if (game.spellLit) return { head, how: VAULT_HOW, blink: true };
+  if (m) return [`${m.label} ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
+  if (game.chapter === 8 && game.finaleTries >= 2) return [''];
+  if (game.spellLit) return ['VAULT LIT', null, true];
   const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
-  return { head, how: LIGHT_HOW, sub: `CRYSTALS ${c} / 3  ·  GEAR TARGETS ${d} / 3` };
+  return [c >= d ? `CRYSTALS ${c} / 3` : `GEARS ${d} / 3`];
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -393,7 +387,7 @@ function frame(now) {
   world.update(dt, game);
   rig.update(dt, table.balls);
   hud.setTilt(game.tiltMeter);
-  hud.setGoal(goalNow());
+  hud.setProgress(...progressNow());
   hud.setMission(table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
   hud.update(dt);
   pb.classList.toggle('on', mode === 'play' && table.balls.some((b) => b.mode === 'shooter') && matchMedia('(pointer: coarse)').matches);

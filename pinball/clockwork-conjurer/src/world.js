@@ -751,9 +751,9 @@ export class World {
   }
 
   // -------------------------------------------------------------- target beacons
-  // "Follow the light": every shot the player should make next carries a beam of light, a
-  // ring on the playfield and an arrow. They flare up when a chapter (or a step) begins, then
-  // keep pulsing until the shot is made. Self-lit and additive, so they read in the dark scenes.
+  // Glowing circles around every shot the player should make next: a ring with a soft glow
+  // inside and a wave rolling outward. They flare when a chapter (or a step) begins, then keep
+  // pulsing until the shot is made. Self-lit and additive, so they read in the dark scenes.
   buildBeacons() {
     const avg = (pts) => pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
     this.beaconSpots = {
@@ -762,26 +762,25 @@ export class World {
       lanes: [246, 886, 0], coils: [366, 765, 0], lift: [425, 555, 0],
       rune0: [-128, 744, L.DECK_H], rune1: [-76, 744, L.DECK_H], rune2: [-24, 744, L.DECK_H],
     };
-    const c = document.createElement('canvas'); c.width = 4; c.height = 64;
-    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
-    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
-    x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
-    const fade = new THREE.CanvasTexture(c);
+    // the glow inside the ring: brightest at the rim, fading toward the middle
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.05)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    const glowT = new THREE.CanvasTexture(c);
     const add = (o) => ({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, ...o });
-    const shaftG = new THREE.CylinderGeometry(20, 13, 170, 24, 1, true).translate(0, 85, 0);
-    const ringG = new THREE.RingGeometry(15, 20, 40).rotateX(-Math.PI / 2);
-    const waveG = new THREE.RingGeometry(18, 21, 40).rotateX(-Math.PI / 2);
-    const arrowG = new THREE.ConeGeometry(9, 20, 4).rotateX(Math.PI);
+    const ringG = new THREE.RingGeometry(17, 22, 48).rotateX(-Math.PI / 2);
+    const waveG = new THREE.RingGeometry(20, 23, 48).rotateX(-Math.PI / 2);
+    const glowG = new THREE.PlaneGeometry(52, 52).rotateX(-Math.PI / 2);
     this.beacons = [];
     for (let i = 0; i < 6; i++) {
       const g = new THREE.Group(); g.visible = false;
-      const shaft = new THREE.Mesh(shaftG, new THREE.MeshBasicMaterial(add({ alphaMap: fade, side: THREE.DoubleSide, opacity: 0.3 })));
+      const glow = new THREE.Mesh(glowG, new THREE.MeshBasicMaterial(add({ map: glowT, opacity: 0.8 }))); glow.position.y = 1.4;
       const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial(add({ opacity: 0.9 }))); ring.position.y = 1.5;
       const wave = new THREE.Mesh(waveG, new THREE.MeshBasicMaterial(add({ opacity: 0.6 }))); wave.position.y = 1.6;
-      const arrow = new THREE.Mesh(arrowG, new THREE.MeshBasicMaterial({ toneMapped: false }));
-      for (const m of [shaft, ring, wave, arrow]) { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 5; g.add(m); }
+      for (const m of [glow, ring, wave]) { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 5; g.add(m); }
       this.tg.add(g);
-      this.beacons.push({ g, shaft, ring, wave, arrow, phase: i * 0.37 });
+      this.beacons.push({ g, glow, ring, wave, phase: i * 0.37 });
     }
     this.beaconKey = ''; this.beaconIntro = 0;
   }
@@ -805,6 +804,10 @@ export class World {
     return [['crystals', 'drops'], 0xffc050, false];
   }
 
+  targetPoints(g) {
+    return this.beaconTargets(g)[0].map((id) => this.beaconSpots[id]).filter(Boolean).map(([x, y, h]) => this.toWorld(x, y, h));
+  }
+
   updateBeacons(dt, g, time) {
     const [spots, col, strong] = this.beaconTargets(g);
     const key = spots.join() + col + strong + (g?.mission ? g.mission.n + ':' + g.mission.stepI : '');
@@ -817,7 +820,7 @@ export class World {
         b.g.visible = !!sp;
         if (!sp) return;
         b.g.position.set(sp[0], sp[2], -sp[1]);
-        for (const m of [b.shaft, b.ring, b.wave, b.arrow]) m.material.color.setHex(col);
+        for (const m of [b.glow, b.ring, b.wave]) m.material.color.setHex(col);
       });
     }
     this.beaconIntro = Math.max(0, this.beaconIntro - dt / 2.6);
@@ -825,16 +828,13 @@ export class World {
     for (const b of this.beacons) {
       if (!b.g.visible) continue;
       const pulse = 0.5 + 0.5 * Math.sin((time + b.phase) * 5);
-      b.shaft.material.opacity = (0.22 + 0.14 * pulse + k * 0.5) * base;
-      b.shaft.scale.set(1 + k * 0.4, 1 + k * 1.4, 1 + k * 0.4);
-      b.ring.material.opacity = (0.55 + 0.4 * pulse) * base + k * 0.4;
+      b.ring.material.opacity = (0.6 + 0.4 * pulse) * base + k * 0.4;
+      b.ring.scale.setScalar(1 + k * 0.5);
+      b.glow.material.opacity = (0.5 + 0.4 * pulse) * base + k * 0.5;
+      b.glow.scale.setScalar(1 + k * 0.5);
       const w = ((time + b.phase) * (k > 0 ? 1.6 : 0.8)) % 1;   // a wave rolling outward
       b.wave.scale.setScalar(1 + w * (1.6 + k * 2));
       b.wave.material.opacity = (1 - w) * 0.7 * base;
-      b.arrow.visible = true;
-      b.arrow.position.y = 58 + Math.sin((time + b.phase) * 4) * 7 + k * 50;
-      b.arrow.scale.setScalar((strong ? 1 : 0.75) + k * 1.2);
-      b.arrow.rotation.y = time * 1.5;
     }
   }
 

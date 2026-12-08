@@ -90,7 +90,4 @@ export const FINALE = {
 export const LOSE_LINE = ['Cinder', 'The page fades. We will try again.'];
 export const FIRST_LINE = ['Narrator', 'The workshop is silent. Somewhere in the dark, a key waits to be turned.'];
 export const DONE_LINE = ['Narrator', 'The clocks run again. A new Conjurer has come.'];
-// What the GOAL box says before a chapter starts
-export const LIGHT_HOW = 'Light the Vault: hit the 3 CRYSTALS (top-left pocket) or knock down the 3 GEAR targets (left side)';
-export const VAULT_HOW = 'The Vault is lit: shoot the GRIMOIRE VAULT, the scoop on the left behind the gear targets';
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
