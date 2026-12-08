@@ -13,7 +13,7 @@ import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
-import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE } from './story.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, LIGHT_HOW, VAULT_HOW } from './story.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -345,6 +345,22 @@ function startBench() {
   }));
 }
 const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'shooter' && b.mode !== 'gone');
+// what the GOAL box says right now
+function goalNow() {
+  if (mode !== 'play') return null;
+  const m = game.mission;
+  if (m) {
+    m.maxLeft = Math.max(m.maxLeft ?? m.time, m.left);
+    return { head: (m.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[m.n - 1]) + ' · ' + m.title, how: m.steps[m.stepI].how, got: m.got, count: m.count, left: m.left, time: m.maxLeft,
+      step: m.steps.length > 1 ? `STEP ${m.stepI + 1} OF ${m.steps.length}` : '' };
+  }
+  const ch = game.current();
+  const head = 'NEXT · ' + (ch.finale ? 'THE FINALE · THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1] + ' · ' + ch.title);
+  if (ch.finale && game.finaleTries >= 2) return { head, how: 'The storm waits for the next game. Keep scoring!' };
+  if (game.spellLit) return { head, how: VAULT_HOW, blink: true };
+  const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
+  return { head, how: LIGHT_HOW, sub: `CRYSTALS ${c} / 3  ·  GEAR TARGETS ${d} / 3` };
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (benchOn) { last = now; return; }   // the speed test draws on its own
@@ -377,8 +393,8 @@ function frame(now) {
   world.update(dt, game);
   rig.update(dt, table.balls);
   hud.setTilt(game.tiltMeter);
-  const gm = game.mission;
-  hud.setMission(gm ? `${gm.finale ? 'STORM' : 'CH ' + ROMAN[gm.n - 1]} ${gm.label} ${gm.got}/${gm.count} · ${Math.ceil(gm.left)}s` : table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
+  hud.setGoal(goalNow());
+  hud.setMission(table.deckTime > 0 ? `ANNEX ${Math.ceil(table.deckTime)}s` : '');
   hud.update(dt);
   pb.classList.toggle('on', mode === 'play' && table.balls.some((b) => b.mode === 'shooter') && matchMedia('(pointer: coarse)').matches);
 

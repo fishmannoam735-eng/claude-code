@@ -242,6 +242,13 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    (second tap erases). Stand-ins until their step: Derby = L-A-B lanes ×3, runes and potion
    in any order, Lights Out = any 4 shots, finale heart = any 6 shots. Bot (story started at
    each chapter, 12 games): chapters 2, 6 and 8 never won yet, tuned in step 5.
+   2026-12-08 (Noam: "the target of the chapter is not clear"): a GOAL box stays on screen
+   all game (landscape: in the dark beside the table; portrait: under the score panel). It
+   always says the next thing to do and where on the table: before a chapter, how to light
+   the Vault with live crystal / gear-target counts; then "shoot the Grimoire Vault" (blinking);
+   during a chapter, the step's shot and its place, progress pips, a timer bar and seconds,
+   and "step 1 of 2" for chapters with two steps. The start card explains how a chapter
+   works, and the Ink Trial lights the lift when it starts.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

@@ -100,6 +100,7 @@ export class Game {
     const ch = this.current(), s = ch.steps[0];
     this.spellLit = false;
     this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time };
+    if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
     if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
     this.out('banner', { title: ch.title, sub: (ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1]) + ' · ' + ch.goal });
@@ -249,14 +250,14 @@ export class Game {
           this.crystals = [false, false, false];
           this.spellLit = true;
           this.t.kickbackLit = true;
-          this.out('banner', { title: 'SPELL READY', sub: 'OPEN THE GRIMOIRE VAULT' });
+          this.out('banner', { title: 'VAULT LIT', sub: 'SHOOT THE GRIMOIRE VAULT TO BEGIN' });
           this.out('lights', { crystals: true });
         }
         break;
       }
       case 'drop':
         this.add(3000, '', at); this.stat('drop');
-        if (this.t.dropsDown()) { this.add(10000, 'VAULT OPEN', at); if (!this.mission) this.spellLit = true; this.out('banner', { title: 'VAULT OPEN', sub: this.mission ? 'THE GRIMOIRE AWAITS' : 'SPELL LIT AT THE VAULT' }); }
+        if (this.t.dropsDown()) { this.add(10000, 'VAULT OPEN', at); if (!this.mission) this.spellLit = true; this.out('banner', { title: 'VAULT OPEN', sub: this.mission ? 'THE GRIMOIRE AWAITS' : 'SHOOT THE VAULT TO BEGIN' }); }
         break;
       case 'sensor': this.sensor(e, at); break;
       case 'rampEnter': this.stat('rampTry'); break;

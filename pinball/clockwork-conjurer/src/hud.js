@@ -10,6 +10,41 @@ export class Hud {
     this.bannerQ = []; this.bannerT = 0;
     this.storyEl = $('story'); this.storyQ = []; this.storyT = 0;
     this.pagesEl = $('pages');
+    this.goalEl = $('goal'); this.goalKey = ''; this.goalGot = -1;
+    window.addEventListener('resize', () => this.placeGoal());
+  }
+  // The GOAL box: always says what to do next. Landscape: in the dark beside the table;
+  // portrait: right under the score panel.
+  setGoal(g) {
+    const el = this.goalEl;
+    if (!g) { if (this.goalKey) { el.classList.remove('on'); this.goalKey = ''; } return; }
+    const key = [g.head, g.how, g.count, g.sub, g.blink, g.step].join('|');
+    if (key !== this.goalKey) {
+      this.goalKey = key; this.goalGot = -1;
+      const pips = g.count && g.count <= 6 ? `<span class="gpips">${'<b></b>'.repeat(g.count)}</span>` : g.count ? '<span class="gbar"><i></i></span>' : '';
+      el.innerHTML = `<div class="gt">${g.head}</div><div class="gl">GOAL${g.step ? ' · ' + g.step : ''}</div><div class="gh">${g.how}</div>` +
+        (g.count ? `<div class="gp">${pips}<span class="gn"></span><span class="gs"></span></div><div class="gtime"><i></i></div>` : '') + (g.sub ? `<div class="gx">${g.sub}</div>` : '');
+      el.classList.toggle('blink', !!g.blink);
+      el.classList.add('on');
+      this.placeGoal();
+    }
+    if (g.count) {
+      if (g.got !== this.goalGot) {
+        this.goalGot = g.got;
+        el.querySelector('.gn').textContent = `${g.got} / ${g.count}`;
+        const pips = el.querySelectorAll('.gpips b');
+        pips.forEach((b, i) => b.classList.toggle('on', i < g.got));
+        const bar = el.querySelector('.gbar i'); if (bar) bar.style.width = (100 * g.got / g.count).toFixed(1) + '%';
+      }
+      const t = el.querySelector('.gtime i');
+      t.style.width = (100 * Math.max(0, g.left) / g.time).toFixed(1) + '%';
+      t.classList.toggle('low', g.left < 10);
+      const sEl = el.querySelector('.gs'); sEl.textContent = Math.ceil(Math.max(0, g.left)) + 's'; sEl.classList.toggle('low', g.left < 10);
+    }
+  }
+  placeGoal() {
+    const el = this.goalEl;
+    el.style.top = innerWidth > innerHeight ? '' : Math.round(this.panel.getBoundingClientRect().bottom + 6) + 'px';
   }
   // two-line story card under the banner: a scene line, then who speaks (or a diary page)
   story(head, who, text, long = false) {
