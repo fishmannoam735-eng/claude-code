@@ -3,6 +3,7 @@
 
 import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 3;
+const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
 export const AUTO_START = 8;   // Story: s of play before a lit chapter opens by itself
 const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
@@ -33,7 +34,7 @@ export class Game {
   reset() {
     this.score = 0;
     this.ball = 0;
-    this.ballsTotal = BALLS_PER_GAME;   // Story: each page won adds an extra ball
+    this.ballsTotal = BALLS_PER_GAME;   // Story: the first page won in a game adds an extra ball
     this.over = false;
     this.bonusX = 1;
     this.mission = null;
@@ -193,7 +194,7 @@ export class Game {
     const i = m.n - 1;
     this.pages[i] = true;
     this.chapter = m.n;
-    const extra = this.playMode === 'story';   // Story: each page won is an extra ball (longer games)
+    const extra = this.playMode === 'story' && this.ballsTotal < BALLS_PER_GAME + EXTRA_MAX;   // Story: a page won is an extra ball, one a game
     if (extra) { this.ballsTotal++; this.out('extraBall', { of: this.ballsTotal }); this.stat('extraBall'); }
     this.out('banner', { title: 'PAGE ' + ROMAN[i] + ' RETURNS', sub: K(pts) + (extra ? ' · EXTRA BALL' : '') });
     this.out('page', { i });

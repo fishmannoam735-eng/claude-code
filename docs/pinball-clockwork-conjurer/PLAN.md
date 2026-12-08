@@ -394,6 +394,7 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    then: 1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 6 and 8 games, median 3: wins bring balls that bring
    wins, so a strong run can finish the story in one game. Tried for comparison, at most one
    extra ball a game: 2, 2, 3, 3, 3, 4, 4, 5, 6, 6, 6, 8, median 4 (7 of 12 within 3-5).
+   Noam chose the cap: the first page won in a game gives the extra ball, later ones do not.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
