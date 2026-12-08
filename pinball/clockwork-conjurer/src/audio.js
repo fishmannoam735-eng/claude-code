@@ -63,8 +63,20 @@ export class Audio {
     this.tone('sawtooth', f, 120, 0.22, 0.32, p); this.tone('square', f * 0.5, 80, 0.18, 0.18, p);
     for (let k = 0; k < 4; k++) this.noise(5000 + Math.random() * 3000, 3, 0.03, 0.15, p, 'bandpass', k * 0.03);
     this.tone('sine', 70, 40, 0.15, 0.4, p);
+    // the magic in the zap: an electric crackle, a rising shimmer and two bell sparkles
+    for (let k = 0; k < 6; k++) this.noise(2500 + Math.random() * 4000, 6, 0.018, 0.12, p, 'bandpass', 0.01 + k * (0.015 + Math.random() * 0.02));
+    this.tone('sine', 700, 2800, 0.16, 0.09, p, 0.02);
+    const bells = [2093, 2637, 3136, 3951];
+    for (let k = 0; k < 2; k++) { const f = bells[(i + k * 2 + Math.floor(Math.random() * 2)) % 4]; this.tone('sine', f, f, 0.35, 0.06, p, 0.05 + k * 0.06); }
   }
-  sling(x) { this.tone('square', 220, 70, 0.08, 0.3, this.px(x)); this.noise(1500, 1, 0.08, 0.35, this.px(x)); }
+  sling(x) {
+    const p = this.px(x);
+    this.tone('square', 220, 70, 0.08, 0.3, p); this.noise(1500, 1, 0.08, 0.35, p);
+    // magic: a quick rising swish, a crackle and one soft bell
+    this.noise(1200, 2, 0.14, 0.12, p, 'bandpass', 0.01, 5200);
+    for (let k = 0; k < 3; k++) this.noise(3000 + Math.random() * 3000, 6, 0.015, 0.08, p, 'bandpass', 0.02 + k * 0.025);
+    const f = [1568, 1760, 2093][Math.floor(Math.random() * 3)]; this.tone('sine', f, f, 0.3, 0.05, p, 0.04);
+  }
   rubber(x, imp) { this.tone('sine', 300, 180, 0.05, Math.min(0.3, imp / 3000), this.px(x)); }
   metal(x, imp) { const v = Math.min(0.25, imp / 4000); this.tone('triangle', 2400 + Math.random() * 600, 2200, 0.12, v, this.px(x)); this.tone('sine', 5100, 5000, 0.08, v * 0.5, this.px(x)); }
   wood(x, imp) { this.noise(700, 2, 0.05, Math.min(0.4, imp / 2500), this.px(x)); this.tone('sine', 180, 120, 0.05, Math.min(0.2, imp / 4000), this.px(x)); }

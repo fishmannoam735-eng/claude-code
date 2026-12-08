@@ -129,6 +129,7 @@ export class World {
     this.buildBackbox();
     this.buildInserts();
     this.buildBeacons();
+    this.buildSigils();
     this.buildBall();
     this.loadModels();
 
@@ -750,6 +751,110 @@ export class World {
     this.backbox = bb;
   }
 
+  // -------------------------------------------------------------- bumper zap
+  // A coil kick is a magic zap (Noam): a rune circle flashes open and spins on the playfield
+  // under the coil, a forked bolt strikes the ball, glitter drifts up and the ball glows violet.
+  buildSigils() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d');
+    x.translate(128, 128); x.strokeStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 10; x.lineCap = 'round';
+    // a faint glowing disc behind the lines, so the circle reads even when small
+    const disc = x.createRadialGradient(0, 0, 20, 0, 0, 124); disc.addColorStop(0, 'rgba(255,255,255,0.05)'); disc.addColorStop(0.85, 'rgba(255,255,255,0.22)'); disc.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = disc; x.fillRect(-128, -128, 256, 256);
+    const circle = (r, w) => { x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.stroke(); };
+    circle(116, 9); circle(96, 5); circle(50, 6);
+    x.lineWidth = 5; x.beginPath();   // a six-pointed star between the rings
+    for (let k = 0; k <= 6; k++) { const a = (k * 2 * Math.PI) / 3 - Math.PI / 2; x[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 100, Math.sin(a) * 100); }
+    for (let k = 0; k <= 6; k++) { const a = (k * 2 * Math.PI) / 3 + Math.PI / 2; x[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 100, Math.sin(a) * 100); }
+    x.stroke();
+    // twelve rune marks drawn as strokes in the band between the outer rings
+    for (let k = 0; k < 12; k++) {
+      x.save(); x.rotate((k / 12) * Math.PI * 2); x.translate(0, -106); x.lineWidth = 3.5; x.beginPath();
+      x.moveTo(0, -6); x.lineTo(0, 6);
+      if (k % 3 === 0) { x.moveTo(0, -6); x.lineTo(4, -1); } else if (k % 3 === 1) { x.moveTo(-4, -4); x.lineTo(4, 2); } else { x.moveTo(0, 0); x.lineTo(-4, 5); }
+      x.stroke(); x.restore();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.sigils = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: 0xd4c0ff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      m.visible = false; m.renderOrder = 6; this.tg.add(m);
+      this.sigils.push({ m, t: 1, r: 20, spin: 1 });
+    }
+    // bright flashes (camera-facing glows) at the coil's crown and on the ball
+    const fc = document.createElement('canvas'); fc.width = fc.height = 64;
+    const fx2 = fc.getContext('2d'), fg = fx2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(0.25, 'rgba(255,255,255,0.55)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
+    fx2.fillStyle = fg; fx2.fillRect(0, 0, 64, 64);
+    const flashT = new THREE.CanvasTexture(fc);
+    this.flashes = [];
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      sp.visible = false; sp.renderOrder = 6; this.tg.add(sp);
+      this.flashes.push({ sp, t: 1, dur: 0.25, size: 60 });
+    }
+    // the big magic circle above the flippers answers every slingshot kick
+    this.circlePulse = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: 0x5ff0e0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    this.circlePulse.position.set(T.MAGIC.x, 1.3, -T.MAGIC.y); this.circlePulse.scale.setScalar(T.MAGIC.d * 1.02); this.circlePulse.renderOrder = 5;
+    this.tg.add(this.circlePulse);
+    this.circleT = 1; this.zapT = 0;
+  }
+  flash(pos, color, size, dur = 0.25) {
+    const f = this.flashes.find((q) => q.t >= 1) ?? this.flashes[0];
+    f.t = 0; f.dur = dur; f.size = size; f.sp.position.copy(pos); f.sp.material.color.setHex(color); f.sp.visible = true;
+  }
+  // a slingshot kick: lightning crackles along its rubber, gold sparks fly with the ball and
+  // the magic circle between the slings flares and turns
+  slingZap(s, ballAt) {
+    const sl = L.SLINGS.find((q) => q.id === s.id);
+    const a = V(sl.a[0], sl.a[1], 16), b = V(sl.b[0], sl.b[1], 16);
+    this.fx.arc(a, b, 0x9ffcff, 0.18, 10); this.fx.arc(a, b, 0xffe2a0, 0.12, 16);
+    const dir = s.n.clone().normalize(); dir.y = 0.35;
+    this.fx.emit(ballAt ?? s.mid, { n: 18, color: 0xffd890, speed: 320, dir, spread: 0.9, life: 0.5, gravity: -300, size: 4 });
+    this.flash(s.mid, 0x9ffcff, 70, 0.22);
+    this.fx.shockwave(V(T.MAGIC.x, T.MAGIC.y, 1.5), 0x5ff0e0, T.MAGIC.d * 0.55, 0.45);
+    this.circleT = 0; this.circleSpin = (s.id === 'slingL' ? -1 : 1);
+  }
+  zap(at, ballAt, r, h0 = 0) {
+    const sg = this.sigils.find((q) => q.t >= 1) ?? this.sigils[0];
+    sg.t = 0; sg.r = r; sg.spin = Math.random() < 0.5 ? -1 : 1;
+    sg.m.position.set(at.x, h0 + 1.2, at.z); sg.m.rotation.y = Math.random() * 6.28; sg.m.visible = true;
+    sg.m.position.y = h0 + 74;   // floats over the coil's crown, where the camera can see it
+    const top = at.clone(); top.y = h0 + 62;
+    this.flash(top, 0xc8b0ff, 110, 0.28);
+    if (ballAt) {
+      // a forked bolt from the coil's crown to the ball
+      for (const [c, amp] of [[0xf4ecff, 14], [0xa98bff, 24], [0xffffff, 8]]) this.fx.arc(top, ballAt, c, 0.2, amp);
+      this.fx.emit(ballAt, { n: 10, color: 0xffffff, speed: 260, life: 0.25, size: 4, gravity: 0 });
+      this.flash(ballAt, 0xe8dcff, 60, 0.2);
+    }
+    // magic glitter drifting up from the circle
+    this.fx.emit(at.clone().setY(h0 + 20), { n: 14, color: 0xe6c8ff, speed: 70, up: 0.95, life: 1.0, gravity: 40, drag: 2.5, size: 4, jitter: r * 1.6 });
+    this.zapT = 1;
+  }
+  updateSigils(dt) {
+    for (const sg of this.sigils) {
+      if (sg.t >= 1) { sg.m.visible = false; continue; }
+      sg.t = Math.min(1, sg.t + dt / 0.55);
+      const e = 1 - (1 - sg.t) ** 3;   // opens fast, then settles
+      sg.m.scale.setScalar(sg.r * (2.4 + 3 * e));
+      sg.m.rotation.y += dt * 4 * sg.spin * (1 - sg.t);
+      sg.m.material.opacity = sg.t < 0.12 ? sg.t / 0.12 : (1 - sg.t) ** 1.5;
+    }
+    this.zapT = Math.max(0, this.zapT - dt * 5);
+    for (const f of this.flashes) {
+      if (f.t >= 1) { f.sp.visible = false; continue; }
+      f.t = Math.min(1, f.t + dt / f.dur);
+      f.sp.scale.setScalar(f.size * (0.6 + 0.6 * f.t));
+      f.sp.material.opacity = (1 - f.t) ** 2;
+    }
+    this.circleT = Math.min(1, this.circleT + dt / 0.6);
+    this.circlePulse.visible = this.circleT < 1;
+    this.circlePulse.material.opacity = this.circleT < 0.1 ? this.circleT * 9 : (1 - this.circleT) ** 1.5 * 0.9;
+    this.circlePulse.rotation.y += dt * 2.5 * (this.circleSpin ?? 1) * (1 - this.circleT);
+  }
+
   // -------------------------------------------------------------- target beacons
   // Glowing circles around every shot the player should make next: a ring with a soft glow
   // inside and a wave rolling outward. They flare when a chapter (or a step) begins, then keep
@@ -1009,7 +1114,9 @@ export class World {
     // dark scenes: everything sinks into shadow except the ball (own light + a faint glow) and
     // the flippers (their rune light is never dimmed)
     const dark = THREE.MathUtils.clamp((0.7 - this.gi) / 0.5, 0, 1);
-    this.ballLight.intensity = live.length ? dark * 70 : 0;
+    // (a coil zap makes the ball flare violet for a moment)
+    this.ballLight.intensity = live.length ? dark * 70 + this.zapT * 260 : 0;
+    this.ballLight.color.setRGB(0.81 + 0.1 * this.zapT, 0.89 - 0.35 * this.zapT, 1);
     this.ballMat.emissive.setRGB(0.3 * dark, 0.42 * dark, 0.68 * dark);   // a moonlit ball you can always follow
     this.ballMat.reflectivity = 0.93 - 0.45 * dark;                          // (the chrome mirror would hide the glow)
     // the mirrored lamp discs: warm white, out with the lamps in the dark scenes
@@ -1129,6 +1236,7 @@ export class World {
     // inserts
     this.updateInserts(g, time);
     this.updateBeacons(dt, g, time);
+    this.updateSigils(dt);
     // global light state
     this.blackout = Math.max(0, this.blackout - dt);
         this.pfMat.emissiveIntensity = (0.7 + Math.sin(time * 1.7) * 0.12 + charge * 0.4) * this.gi;
@@ -1255,12 +1363,18 @@ export class World {
     const fx = this.fx;
     switch (e.type) {
       case 'bumper': {
-        if (e.world === 'deck') { this.deckBumper.flash = 1; fx.emit(this.deckBumper.pos, { n: 14, color: 0x80f0ff, speed: 260, life: 0.5, size: 5 }); break; }
+        if (e.world === 'deck') {
+          this.deckBumper.flash = 1; fx.emit(this.deckBumper.pos, { n: 14, color: 0x80f0ff, speed: 260, life: 0.5, size: 5 });
+          const cb = L.DECK.bumpers[0];
+          this.zap(V(cb.x, cb.y, 0), e.ball ? V(e.ball.x, e.ball.y, L.DECK_H + 13.5) : null, cb.r, L.DECK_H);
+          break;
+        }
         const b = this.bumpers.find((q) => q.id === e.id); if (!b) break;
         b.flash = 1;
         if (e.ball) { const dx = b.g.position.x - e.ball.x, dz = b.g.position.z + e.ball.y, l = Math.hypot(dx, dz) || 1; b.jolt.set((dx / l) * 2.5, (dz / l) * 2.5); }
         fx.shockwave(new THREE.Vector3(b.g.userData.x0 ?? b.g.position.x, 0.6, b.g.userData.z0 ?? b.g.position.z), 0x9a8cff, 70, 0.35);
         fx.emit(b.pos, { n: 16, color: 0xb0c8ff, speed: 320, life: 0.45, size: 5 });
+        this.zap(new THREE.Vector3(b.g.userData.x0 ?? b.g.position.x, 0, b.g.userData.z0 ?? b.g.position.z), e.ball ? V(e.ball.x, e.ball.y, 13.5) : null, b.r);
         const others = this.bumpers.filter((q) => q !== b);
         for (const o of others) if (Math.random() < 0.7) fx.arc(b.pos, o.pos, 0xb8a8ff, 0.18, 10);
         this.coilFlash = 1;   // the violet nest light over the coils flares
@@ -1270,6 +1384,7 @@ export class World {
         const s = this.slings.find((q) => q.id === e.id); if (!s) break;
         s.flash = 1;
         fx.emit(s.mid, { n: 6, color: 0x8a847a, speed: 80, up: 0.5, life: 0.7, gravity: 0, size: 8, grow: 14, drag: 2, alpha: 0.18 });
+        this.slingZap(s, e.ball ? V(e.ball.x, e.ball.y, 13.5) : null);
         break;
       }
       case 'standup': {

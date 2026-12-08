@@ -256,6 +256,18 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    own shots (cyan; orange in Lights Out; violet in the finale), with the Annex runes once
    the ball is up there. The beams flare up tall for ~2.6 s when a chapter or a step
    begins (while the Vault holds the ball), then keep pulsing until the shot is made.
+   2026-12-08 (Noam: "too many aid marks"; camera aim at the chapter start, glowing circles,
+   just the progress text): beams, arrows and the GOAL box removed. Glowing circles (ring, soft
+   glow, outward wave) mark the targets. At a chapter start the camera glances at its targets
+   while the Vault holds the ball (0.7 s in, hold, 0.7 s back; the target framed low, clear of
+   the title banner; Cinder's card waits until after). The score panel shows only the progress,
+   e.g. "RAMPS 1 / 3 · 39s", "CRYSTALS 2 / 3", "VAULT LIT".
+   2026-12-08 magic zaps (Noam): a coil-bumper kick opens a spinning rune circle over the coil's
+   crown, flashes the crown, strikes the ball with a forked bolt, glitter rises and the ball
+   flares violet; the sound adds a crackle, a rising shimmer and two bell sparkles. A slingshot
+   kick (the kickers above the flippers) crackles lightning along its rubber, throws gold
+   sparks, and the big magic circle between the slings flares and turns; the sound adds a swish,
+   a crackle and a bell. The Annex crystal bumper zaps too.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
