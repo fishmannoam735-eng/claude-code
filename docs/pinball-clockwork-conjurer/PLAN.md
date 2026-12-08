@@ -294,6 +294,11 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    light behind the alembic ramp, the glass tube runs orange. III: the orrery turns again.
    IV: the winner's rosette hangs on the back panel. (Cinder's eyes and head follow come with
    his growth in step 4.)
+   2026-12-08 fix (Noam: after the kickback fires, the left gutter is still closed): the slanted
+   left-outlane deflector was a solid wall right above the kickback, so every kicked ball hit
+   it and dropped back into the gutter (3 of 3 in a test). It is now a one-way gate: it still
+   turns away balls falling in from above, and the kicked ball passes up through it to the top
+   of the table. Bot, 40 games: left outlane drains 36 -> 12, average ball 248 s -> 272 s.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

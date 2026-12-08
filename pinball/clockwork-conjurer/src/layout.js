@@ -70,8 +70,9 @@ W('sepL', sepL, { r: 3 });
 // Right separator wears a sloped cap: balls rolling off the gauntlet's tip fall onto it
 // and roll to the inlane; the outlane keeps a 31 mm gap to the outer wall.
 W('sepR', [[451, 392], [440, 366], ...sepL.map(mir).slice(1)], { r: 3 });
-// Outlane deflectors (Volcano fix).
-W('deflectL', [[2, 455], [24, 405]], { r: 4, mat: 'metal' });
+// Left outlane deflector (Volcano fix): a one-way gate (see GATES), so it turns away balls
+// falling in from above but lets the kickback's ball back up through it (Noam 2026-12-08:
+// as a solid wall it caught every kicked ball and dropped it straight back into the gutter).
 
 // Slingshots: inner inlane wall + bottom (plain), kicking face (rubber + kick).
 const slingL = { top: [84, 300], bl: [84, 212], br: [140, 174] };
@@ -142,7 +143,10 @@ export const FLIP = { upSpeed: 32, downSpeed: 26, eMoving: 0.4, eStill: 0.3, gri
 
 // One-way gate at the top of the shooter lane (blocks balls coming down; slanted so
 // they roll into the right orbit).
-export const GATES = [{ id: 'shooterGate', a: [524, 792], b: [488, 762], block: [-0.64, 0.77] }];
+export const GATES = [
+  { id: 'shooterGate', a: [524, 792], b: [488, 762], block: [-0.64, 0.77] },
+  { id: 'deflectL', a: [2, 455], b: [24, 405], block: [0.915, 0.403] },   // blocks the side above it
+];
 
 // Sensors: axis-aligned rectangles, optional direction ('up' | 'down').
 export const SENSORS = [
