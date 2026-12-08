@@ -39,7 +39,7 @@ export const CHAPTERS = [
     // a video mode: the Vault holds the ball and the back panel becomes Isadora's Midway Derby
     // (src/derby). 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
     n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIN THE MIDWAY DERBY', reward: 250000, time: 45, derby: true,
-    steps: [{ need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel: a flipper stops the swinging arrow, a flipper rolls the ball. First to 15 steps wins' }],
+    steps: [{ need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel, as in the Midway Derby: press anywhere, pull down for power, aim left or right and let go (or ← → aim, ↑ ↓ power, Enter rolls). First to 15 steps wins' }],
     beat: "Isadora's wind-up funfair horses are frozen mid-race.",
     start: ['Cinder', 'The funfair horses froze mid-race. Ride them home, apprentice!'],
     win: ['Cinder', 'First past the post! The rosette holds a page.'],

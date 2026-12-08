@@ -287,6 +287,11 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    lets the ball go with a 5 s ball save. 1st place returns page IV + 250K; 2nd 100K and 3rd
    50K, and the chapter stays lit (4th to 6th: stays lit). Art and sounds about 1.3 MB.
    Bot sim: the race is not simulated, a place is drawn (1st 50%). The attract show skips it.
+   2026-12-08 (Noam: "play the Midway Derby exactly as originally played"): the race now uses
+   the app's own controls instead of the flipper one-button mode: the slingshot drag (press
+   anywhere, pull down for power, aim left or right, let go; the hand hint shows it at GO) or
+   the keyboard (← → aim, ↑ ↓ power, Enter or Space rolls), with the app's help lines. A
+   flipper, Enter or a tap only leaves the result card.
    Machines wake for chapters I to IV (src/world.js buildWake): asleep they stand frozen in
    the Still; a returned page wakes its machine with a burst and it stays awake for the game,
    and in story mode from the saved pages. I: Cinder breathes again and snorts steam now and

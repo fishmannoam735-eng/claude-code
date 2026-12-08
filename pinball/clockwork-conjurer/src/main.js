@@ -291,8 +291,9 @@ window.addEventListener('keydown', (e) => {
   // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
   // dropping repeats left the left flipper dead while the right one was held.
   shiftCheck(e);
-  if (derbyOn) {   // the race: either flipper (or Space / Enter) is the one button
-    if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) derbyPress(KL.has(e.code) ? 'left' : 'right'); }
+  if (derbyOn) {   // the race is played as in the Derby app: ← → aim, ↑ ↓ power, Enter or Space rolls (or drag); a flipper leaves the result card
+    if (derby?.key(e)) { e.preventDefault(); return; }
+    if (KL.has(e.code) || KR.has(e.code)) { e.preventDefault(); if (!e.repeat) derbyPress(KL.has(e.code) ? 'left' : 'right'); }
     return;
   }
   if (derbyT > 0) { if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space') e.preventDefault(); return; }

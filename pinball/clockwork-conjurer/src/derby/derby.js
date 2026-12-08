@@ -2,10 +2,11 @@
 // A start/stop copy of the standalone Midway Derby (derby-app/src/main.js on the
 // claude/derby-standalone-app branch; that app and the Puzzle Break copy are unchanged): the same
 // lane, holes, horses, rivals, rules, sounds and race caller, drawn with the table's own renderer
-// while the pinball scene stands still. Normal level, one-button play driven by the flippers:
-// the arrow swings by itself, a flipper stops it, the power bar fills, a flipper rolls.
+// while the pinball scene stands still. Normal level, played as the app is (Noam, 2026-12-08):
+// the slingshot drag (press anywhere, pull down for power, aim left or right, let go), or the
+// keyboard (← → aim, ↑ ↓ power, Enter or Space rolls).
 //   const d = getDerby(renderer); d.open({ muted, onFinish(place) }); each frame: d.frame(dt)
-//   while d.active; d.press(side) on a flipper key or a tap.
+//   while d.active; d.key(e) for each keydown; d.press() on a flipper (leaves the result card).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -32,7 +33,7 @@ export { rosetteUrl };
 const EN = {
   youSign: 'YOU', startSign: 'START', finishSign: 'FINISH', rollSign: '★  ROLL  ★', board: "ISADORA'S MIDWAY DERBY",
   hot: 'hot streak', hotNext: 'next hole ×2', hotStreak: 'HOT STREAK!', go: 'GO!', youWin: 'YOU WIN!', wins: '{n} wins', lucky: 'lucky',
-  helpSwitch: 'FLIPPER: STOP THE ARROW', helpSwitchPower: 'FLIPPER: ROLL!',
+  help: 'Pull down anywhere, aim left or right, let go', helpKeys: '← → aim · ↑ ↓ power · Enter rolls',
   captionCaller: 'Caller',
   ord: (n) => ['', '1st', '2nd', '3rd', '4th', '5th', '6th'][n] || n + 'th',
   rivals: ['Biscuit', 'Comet', 'Dandy', 'Pepper', 'Sunny'], holeName: { WALK: 'Walk', TROT: 'Trot', GALLOP: 'Gallop' },
@@ -84,8 +85,8 @@ const IMG = {}; const repaints = [];
 function loadImg(k, url) { return new Promise(r => { const i = new Image(); i.onload = () => { IMG[k] = i; r(); }; i.onerror = r; i.src = url; }); }
 const imgsReady = Promise.all([loadImg('lane', laneArtUrl), loadImg('turf', turfUrl), loadImg('stand', standUrl), loadImg('wood', woodUrl)]);
 imgsReady.then(() => repaints.forEach(f => f()));
-// one-button play, Normal level, captions on (the app's settings, fixed)
-const S = { ctl: 'switch', sweep: 1, relaxed: false, captions: true, motion: false, hint: false };
+// the app's default settings: drag to roll, Normal level, captions on
+const S = { ctl: 'drag', sweep: 1, relaxed: false, captions: true, motion: false, hint: false };
 const root = buildOverlay();
 const $ = (id) => root.querySelector('#d-' + id);
 
@@ -579,7 +580,7 @@ function commentary(dt) {
 function finish(won, winner) {
   if (G.state !== 'race') return;
   G.state = 'over'; G.result = { won, time: G.clock, place: won ? 1 : place(), winner };
-  bulbMode = S.motion ? 'steady' : 'flash'; A.roll(0, false); hideAim(); $('help').style.opacity = 0; place0 = G.result.place;
+  bulbMode = S.motion ? 'steady' : 'flash'; A.roll(0, false); hideAim(); hint(false); $('help').style.opacity = 0; place0 = G.result.place;
   if (won) { A.cheer(); A.roar(); callLine(16, { force: true }); say(tr('youWin'), 'gold big', 2.2); announce(tr('srWon', { t: fmt(G.clock) }), true); }
   else { A.sad(); A.groanAt(0); callLine(17, { force: true }); say(tr('wins', { n: hName(winner) }), '', 2.2); announce(tr('srLost', { n: hName(winner), p: ord(G.result.place) }), true); }
   setTimeout(() => A.crowdHush(), 4000);
@@ -632,30 +633,77 @@ function showAim(a) {
   }
 }
 function hideAim() { aimGrp.visible = false; landRing.visible = false; $('power').style.opacity = 0; }
-// ---- one button (switch access): the arrow swings by itself, press to stop it, then press again on the power you want
-const SW = { phase: 'idle', t: 0, ang: 0, f: 0 };
-const tri = x => { const u = x % 2; return u < 1 ? u : 2 - u; };
-function switchPress() {
-  if (!canRoll()) return;
-  if (SW.phase !== 'power') { SW.phase = 'power'; SW.t = 0; A.pop(); setHelp(); }
-  else { SW.phase = 'idle'; release(aimFrom(SW.ang, Math.max(0.08, SW.f))); setHelp(); }
+// ---- input, as in the app: drag the ball (slingshot) or the keyboard
+let drag = null;
+// slingshot: touch anywhere low on the screen, pull DOWN, aim sideways, let go
+// full power always fits between the finger and the bottom of the screen
+function aimOf(e) {
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  const f = THREE.MathUtils.clamp(dy / drag.full, 0, 1);
+  const ang = THREE.MathUtils.clamp(Math.atan2(-dx, Math.max(30, dy)), -MAX_ANG, MAX_ANG);
+  const sp = 60 + f * 250;
+  return { f, ang, vx: Math.sin(ang) * sp, vy: Math.cos(ang) * sp };
 }
-function stepSwitch(dt) {
-  if (S.ctl !== 'switch' || !canRoll()) { if (SW.phase !== 'idle' && !canRoll()) SW.phase = 'idle'; return; }
-  if (SW.phase === 'idle') { SW.phase = 'aim'; SW.t = 0.5; setHelp(); }
-  SW.t += dt * S.sweep;
-  if (SW.phase === 'aim') { SW.ang = (tri(SW.t / 1.6) * 2 - 1) * MAX_ANG; SW.f = 0.5; }
-  else SW.f = 0.05 + tri(SW.t / 1.3) * 0.95;
-  showAim(aimFrom(SW.ang, SW.f));
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => {
+  if (!active) return;
+  A.unlockAll();
+  if (!canRoll() || drag) return;
+  kbActive = false;
+  drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, a: null, full: THREE.MathUtils.clamp(window.innerHeight - e.clientY - 60, 70, 170) };
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  hint(false); setHelp();
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!active || !drag || e.pointerId !== drag.id) return;
+  drag.a = aimOf(e);
+  ball.y = START_Y - drag.a.f * 5; // ball draws back a little
+  showAim(drag.a);
+});
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const a = drag.a; drag = null;
+  if (!active || !canRoll() || !a || a.f < 0.06) { hideAim(); ball.y = START_Y; return; } // a tap or tiny pull: nothing happens
+  release(a);
+};
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag); // a cancelled pull still rolls
+let hintOn = false;
+function hint(on) { hintOn = on && S.ctl === 'drag' && !kbActive; $('hand').style.display = hintOn ? 'block' : 'none'; }
+// keep the hand hint on the ball
+setInterval(() => { if (!hintOn || !active) return; const [x, y] = screenOf(lanePos(ball.x, ball.y, BALL_R)); const h = $('hand'); h.style.left = x + 'px'; h.style.top = y + 'px'; }, 100);
+// keyboard: arrows aim and set power, Enter or Space rolls
+const KB = { ang: 0, f: 0.5 };
+let kbActive = false;
+const ANG_STEP = THREE.MathUtils.degToRad(2);
+function kbShow() { if (canRoll()) showAim(aimFrom(KB.ang, KB.f)); }
+function onKey(e) {
+  if (!active) return false;
+  const k = e.key;
+  const aimKeys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+  if (aimKeys[k]) {
+    A.unlockAll(); kbActive = true; hint(false); setHelp();
+    const [da, df] = aimKeys[k];
+    KB.ang = THREE.MathUtils.clamp(KB.ang + da * ANG_STEP, -MAX_ANG, MAX_ANG);
+    KB.f = THREE.MathUtils.clamp(Math.round((KB.f + df * 0.05) * 100) / 100, 0.1, 1);
+    kbShow(); return true;
+  }
+  if (k === 'Enter' || k === ' ') {
+    A.unlockAll(); if (e.repeat) return true;
+    if (G && G.state === 'over') { if ($('result').classList.contains('show')) close(); return true; }
+    if (canRoll()) { kbActive = true; hint(false); release(aimFrom(KB.ang, KB.f)); }
+    return true;
+  }
+  return false;
 }
 function setHelp() {
   const el = $('help'); if (!G || G.state !== 'race') { el.style.opacity = 0; return; }
-  el.textContent = tr(SW.phase === 'power' ? 'helpSwitchPower' : 'helpSwitch');
+  el.textContent = kbActive ? tr('helpKeys') : tr('help');
   el.style.opacity = 1;
 }
 function onBallReady() {
   if (!G || G.state !== 'race') return;
   if (S.relaxed) G.rivalTarget += LEVELS[level].roll; // relaxed race: rivals only move when you roll
+  if (kbActive && S.ctl === 'drag') kbShow();
 }
 
 // ------------------------------------------------------------------ physics
@@ -719,22 +767,21 @@ function open({ muted = false, onFinish: cb } = {}) {
   root.classList.add('on'); $('result').classList.remove('show');
   sizeAll();
   A.unlockAll(); A.setSound(!muted); A.setActive(true);
-  seedStr = 'race:' + Date.now(); paused = false; SW.phase = 'idle'; hideAim();
+  seedStr = 'race:' + Date.now(); paused = false; drag = null; hint(false); hideAim();
   newRace(); A.bugle();
 }
 function close() {
-  active = false; root.classList.remove('on'); hideAim();
+  active = false; root.classList.remove('on'); drag = null; hint(false); hideAim();
   $('help').style.opacity = 0; $('caption').classList.remove('show'); $('msg').className = '';
   A.roll(0, false); A.crowdHush(); setTimeout(() => { if (!active) A.setActive(false); }, 1500);
   const cb = onFinish; onFinish = null; G = null;
   cb?.(place0);
 }
-// a flipper (or a tap): stops the arrow, then rolls; on the result card it goes back to the table
+// a flipper (or a tap): on the result card it goes back to the table (the race is played as in the app)
 function press() {
   if (!active) return;
   A.unlockAll();
-  if (G && G.state === 'over') { if ($('result').classList.contains('show')) close(); return; }
-  switchPress();
+  if (G && G.state === 'over') { if ($('result').classList.contains('show')) close(); }
 }
 window.addEventListener('resize', () => { if (active) sizeAll(); });
 
@@ -748,9 +795,9 @@ function frame(dt) {
       G.t += dt;
       const n = Math.ceil(-G.t);
       if (n !== G.cd && n >= 0) { G.cd = n; if (n > 0) { say(String(n), 'big', 0.8); A.beep(false); } }
-      if (G.t >= 0) { G.state = 'race'; say(tr('go'), 'big gold', 0.9); A.beep(true); A.crowdLevel(0.1); setTimeout(() => callLine(0, { force: true }), 300); bulbMode = 'chase'; setHelp(); }
+      if (G.t >= 0) { G.state = 'race'; say(tr('go'), 'big gold', 0.9); A.beep(true); A.crowdLevel(0.1); setTimeout(() => callLine(0, { force: true }), 300); bulbMode = 'chase'; setHelp(); hint(true); if (kbActive) kbShow(); }
     } else if (G.state === 'race') {
-      G.clock += dt; stepRivals(dt); stepBall(dt); stepSwitch(dt); commentary(dt);
+      G.clock += dt; stepRivals(dt); stepBall(dt); commentary(dt);
       G.luckyT -= dt; if (G.luckyT <= 0) pickLucky();
       updateHud();
     } else {
@@ -800,7 +847,7 @@ function frame(dt) {
 }
 
 return {
-  open, close, press, frame,
+  open, close, press, key: onKey, frame,
   get active() { return active; },
   // test handles
   get G() { return G; }, horses, ball, HOLES, release: (vx, vy) => { if (ball.state === 'ready') release({ vx, vy }); },
@@ -826,6 +873,11 @@ function buildOverlay() {
 #d-streak i.on{background:radial-gradient(circle at 35% 35%,#fff3a0,#ff8a10);border-color:#ffd060;box-shadow:0 0 8px #ff9a20}
 #d-streak span{color:#e8bf90;font-weight:600}#d-streak b{color:#ffe14a}
 #d-streak.hot{border-color:#ffd060;box-shadow:0 0 18px rgba(255,160,30,.6)}
+#d-hand{position:fixed;display:none;pointer-events:none;z-index:3}
+#d-hand .dot{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.25);box-shadow:0 0 14px rgba(255,220,120,.9);animation:dpull 1.6s ease-in-out infinite}
+#d-hand .arrow{position:absolute;left:-12px;top:26px;font:900 22px system-ui;color:#fff;text-shadow:0 2px 4px #000;animation:dpullA 1.6s ease-in-out infinite}
+@keyframes dpull{0%{transform:translateY(0);opacity:0}15%{opacity:1}60%{transform:translateY(70px);opacity:1}70%{transform:translateY(70px);opacity:0}100%{opacity:0}}
+@keyframes dpullA{0%,10%{opacity:0}30%,60%{opacity:1}70%,100%{opacity:0}}
 #d-help{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 54px);max-width:92vw;text-align:center;font:800 15px system-ui;letter-spacing:.5px;color:#fff3dc;background:rgba(20,4,10,.85);border:1px solid #c9932e;border-radius:10px;padding:5px 12px;transition:opacity .4s;opacity:0;white-space:nowrap}
 #d-caption{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + clamp(90px,12vmin,104px));max-width:min(92vw,520px);background:rgba(10,2,8,.9);border:1px solid #c9932e;border-radius:10px;padding:6px 12px;font:700 16px/1.3 system-ui;color:#fff;text-align:center;opacity:0;transition:opacity .2s}
 #d-caption.show{opacity:1}#d-caption b{color:#ffd977;font-weight:800}
@@ -851,8 +903,8 @@ function buildOverlay() {
 <i class="rivet" style="left:2px;top:2px"></i><i class="rivet" style="right:2px;top:2px"></i><i class="rivet" style="left:2px;bottom:2px"></i><i class="rivet" style="right:2px;bottom:2px"></i>
 <div class="plate">ISADORA'S MIDWAY DERBY</div>
 <div id="d-hud"><div class="pill"><small>time</small><span id="d-time">0.0s</span></div><div class="pill"><small>you</small><span id="d-place">–</span> · <span id="d-steps">0/15</span></div></div>
-<div id="d-help"></div><div id="d-caption"></div><div id="d-power"><i></i></div><div id="d-streak"></div><div id="d-msg"></div>
-<div id="d-result"><img alt=""><h2></h2><div class="big"></div><div class="sub"></div><div class="next">PRESS A FLIPPER TO RETURN TO THE TABLE</div></div>`;
+<div id="d-help"></div><div id="d-hand"><div class="dot"></div><div class="arrow">⬇</div></div><div id="d-caption"></div><div id="d-power"><i></i></div><div id="d-streak"></div><div id="d-msg"></div>
+<div id="d-result"><img alt=""><h2></h2><div class="big"></div><div class="sub"></div><div class="next">PRESS A FLIPPER, ENTER OR TAP TO RETURN TO THE TABLE</div></div>`;
   document.body.append(el);
   return el;
 }
