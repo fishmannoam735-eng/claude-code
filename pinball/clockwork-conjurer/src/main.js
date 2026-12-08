@@ -240,7 +240,8 @@ game.onUi((u) => {
     case 'overload': world.overload(); audio.overload(); break;
     case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); break;
     case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); break;
-    case 'ball': hud.setBall(u.n); if (u.n > 1) hud.banner('BALL ' + u.n, ''); break;
+    case 'extraBall': hud.setBall(game.ball, u.of); break;
+    case 'ball': hud.setBall(u.n, u.of); if (u.n > 1) hud.banner('BALL ' + u.n, ''); break;
     case 'bonus': hud.setScore(u.total); hud.banner('BONUS ' + u.pts.toLocaleString('en-US'), '× ' + u.x); break;
     case 'over':
       mode = 'over'; overT = 0;

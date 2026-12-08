@@ -33,6 +33,7 @@ export class Game {
   reset() {
     this.score = 0;
     this.ball = 0;
+    this.ballsTotal = BALLS_PER_GAME;   // Story: each page won adds an extra ball
     this.over = false;
     this.bonusX = 1;
     this.mission = null;
@@ -77,7 +78,7 @@ export class Game {
     this.skillOpen = true;
     this.t.resetDrops();
     this.t.addBall();
-    this.out('ball', { n: this.ball });
+    this.out('ball', { n: this.ball, of: this.ballsTotal });
   }
 
   add(pts, why, at) {
@@ -192,7 +193,9 @@ export class Game {
     const i = m.n - 1;
     this.pages[i] = true;
     this.chapter = m.n;
-    this.out('banner', { title: 'PAGE ' + ROMAN[i] + ' RETURNS', sub: K(pts) });
+    const extra = this.playMode === 'story';   // Story: each page won is an extra ball (longer games)
+    if (extra) { this.ballsTotal++; this.out('extraBall', { of: this.ballsTotal }); this.stat('extraBall'); }
+    this.out('banner', { title: 'PAGE ' + ROMAN[i] + ' RETURNS', sub: K(pts) + (extra ? ' · EXTRA BALL' : '') });
     this.out('page', { i });
     this.out('story', { head: "Isadora's diary, page " + ROMAN[i], who: '', text: m.page, long: true });
     this.out('chapterWon', { next: this.chapter, pages: this.pages.slice() });
@@ -537,7 +540,7 @@ export class Game {
     // a drained ball does not end the chapter: its clock waits and it goes on with the next ball
     // (only the last ball of the game ends it)
     const m = this.mission;
-    if (m && (this.ball >= BALLS_PER_GAME || m.derby)) this.chapterLost();
+    if (m && (this.ball >= this.ballsTotal || m.derby)) this.chapterLost();
     else if (m) { m.paused = true; this.out('banner', { title: 'THE CHAPTER WAITS', sub: 'IT GOES ON WITH THE NEXT BALL · ' + Math.ceil(m.left) + 's LEFT' }); }
     this.t.deckTime = 0;
     if (!this.t.tilted) {
@@ -547,7 +550,7 @@ export class Game {
       this.out('bonus', { pts, x: this.bonusX, total: this.score });
     }
     this.stat('ballEnd');
-    if (this.ball >= BALLS_PER_GAME) {
+    if (this.ball >= this.ballsTotal) {
       this.over = true;
       this.out('over', { score: this.score });
       return;

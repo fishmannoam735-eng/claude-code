@@ -384,7 +384,11 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    the Vault / 135 s (42%). The Derby is taken as 50% (a video mode the bot does not play).
    Whole stories (12 bot players, from a new story): 2, 3, 3, 4, 5, 5, 6, 6, 7, 8 and 10
    games, and one not done in 12 (stuck at Reactor Restart); median 5 to 6, half within 3-5.
-   A further lever if wanted: an extra ball for each page won (longer games).
+   Extra ball (Noam's call, 2026-12-08): in Story each page won adds a ball to the game
+   (BALL n / total in the score panel; banner PAGE … RETURNS · EXTRA BALL). Whole stories
+   then: 1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 6 and 8 games, median 3: wins bring balls that bring
+   wins, so a strong run can finish the story in one game. Tried for comparison, at most one
+   extra ball a game: 2, 2, 3, 3, 3, 4, 4, 5, 6, 6, 6, 8, median 4 (7 of 12 within 3-5).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
