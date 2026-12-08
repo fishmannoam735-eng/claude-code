@@ -348,6 +348,43 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    A NEW CONJURER. Then the ball comes back with a 6 s ball save and the chapters start again
    (arcade: values doubled). Bot sim, 20 games from the finale: 25 tries, no win yet (the bot
    does not aim; 23 heart strikes in 10 games), balance is step 5.
+4g. Stage C step 5, balance (2026-12-08):
+   An "average player" bot (sim/bot.mjs AVERAGE; src/bot.js gained cradling and aiming, off for
+   the attract mode): it misses 8% of flips, catches the ball on a raised flipper half the time,
+   lets it roll and flips when it reaches the spot that best feeds the shot it wants, with a
+   little aim error. Where a flip sends the ball comes from sim/shotmap.json (about 140 test
+   flips at each of 20 spots on each flipper). sim/balance.mjs measures it: `try <ch>` plays
+   one real try of a chapter (OVR env tries other counts and clocks), `story` plays whole
+   stories game after game.
+   The first pass found the clocks were not the real problem: a player only got 0.3 to 1.3
+   tries at a chapter in a game. Rule changes for that:
+   - winning a chapter lights the next one at once (the Vault is lit again);
+   - while the Vault is lit (and in the finale's last step) the drop targets in front of it
+     go down, so the Vault is open;
+   - a drained ball pauses the chapter instead of failing it: the clock waits and the chapter
+     goes on with the next ball (banner THE CHAPTER WAITS); the last ball and the Derby still
+     end it;
+   - Potion of Seeing: the crystals cannot be aimed one by one, so the recipe in a fixed order
+     became "a colour into the vat" (any crystal), then the ramp to pour;
+   - Lights Out: if the lit shot is not made in 10 s, Cinder lights another;
+   - Reactor Restart: its own lock count starts the overload.
+   That still left about 10 games for the story: a bot game is only about 2.5 minutes in
+   play, and about 90 s of it went on lighting the Vault. So in Story mode:
+   - every game begins with the chapter lit;
+   - a lit chapter opens by itself after 8 s of play (AUTO_START; the score panel counts it
+     down) unless the Vault is shot first. Not the Derby, which needs the ball in the Vault.
+   Arcade keeps lighting the Vault with 3 crystals or 3 gear targets.
+   Counts and clocks now (bot win rate a try, 60 tries a value; at that size a rate moves
+   about ±7 points from run to run):
+   I 40 spins / 45 s (85%, kept easy: it teaches the table); II 1 ramp / 60 s (47% at 50 s);
+   III 3 orbits / 70 s (52%); V 3 runes / 110 s (about 40%: getting up the lift is the hard
+   part, more time barely helps); VI a crystal, then the ramp / 115 s (about 35%: the crystal
+   pocket is the hard part); VII 2 lit shots / 85 s (57%); VIII a lock, then 2 jackpots /
+   100 s (+20 s at the overload, 45-67%); finale 6 coils, the heart twice (it hops every 8 s),
+   the Vault / 135 s (42%). The Derby is taken as 50% (a video mode the bot does not play).
+   Whole stories (12 bot players, from a new story): 2, 3, 3, 4, 5, 5, 6, 6, 7, 8 and 10
+   games, and one not done in 12 (stuck at Reactor Restart); median 5 to 6, half within 3-5.
+   A further lever if wanted: an extra ball for each page won (longer games).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

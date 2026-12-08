@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as L from './layout.js';
 import { Table, DT } from './physics.js';
-import { Game } from './rules.js';
+import { Game, AUTO_START } from './rules.js';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
 import { Audio } from './audio.js';
@@ -448,10 +448,11 @@ function progressNow() {
   if (mode !== 'play') return [''];
   const m = game.mission;
   if (m?.derby) return ['THE MIDWAY DERBY'];
-  if (m?.need === 'crystal' && game.nextCrystal() >= 0) return [`${POTION_COLOURS[game.nextCrystal()].name} NEXT · ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
+  const miss = game.missingColours();   // the colours the vat can still take: "or" while it needs fewer than that
+  if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), Math.ceil(Math.max(0, m.left))];
   if (m) return [`${m.label} ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
-  if (game.spellLit) return ['VAULT LIT', null, true];
+  if (game.spellLit) return game.playMode === 'story' && game.litT > 0 && !game.current().derby ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];
   const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
   return [c >= d ? `CRYSTALS ${c} / 3` : `GEARS ${d} / 3`];
 }

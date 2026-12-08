@@ -1233,7 +1233,7 @@ export class World {
       // the trials that ask for one shot at a time light only that one
       if (m.need === 'flame') return [m.lit ? [m.lit] : [], col, true];
       if (m.need === 'heart') return [m.heart ? [m.heart] : [], col, true];
-      if (m.need === 'crystal' && g.nextCrystal() >= 0) { const n = g.nextCrystal(); return [['crystal' + n], POTION_COLOURS[n].hex, true]; }
+      if (m.need === 'crystal' && g.missingColours().length) return [g.missingColours().map((n) => 'crystal' + n), col, true];
       if (m.need === 'rune' && onDeck && g.nextRune() >= 0) return [['rune' + g.nextRune()], col, true];
       const spots = {
         spin: ['orbitL'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR'], lane: ['lanes'], crystal: ['crystals'],
@@ -1509,8 +1509,8 @@ export class World {
     const blink = Math.sin(time * 10) > 0 ? 1 : 0;
     this.crystals.forEach((c, i) => {
       c.flash = Math.max(0, c.flash - dt * 3);
-      if (recipe) {   // Potion of Seeing: each crystal is one of the three colours; the next one blinks
-        const hex = POTION_COLOURS[i].hex, done = mi.need !== 'crystal' || recipe.indexOf(i) < mi.got, next = g.nextCrystal() === i;
+      if (recipe) {   // Potion of Seeing: each crystal is one of the three colours; the missing ones blink
+        const hex = POTION_COLOURS[i].hex, done = mi.need !== 'crystal' || recipe.includes(i), next = !done;
         c.m.color.setHex(hex); c.m.emissive.setHex(hex);
         c.m.emissiveIntensity = (done ? 2.2 : next ? 0.6 + 2.6 * blink : 0.5) + c.flash * 4;
         return;
@@ -1573,7 +1573,8 @@ export class World {
     this.liquidU.t.value = time; this.liquidU.splash.value = Math.max(0, this.liquidU.splash.value - dt * 1.5);
     // the vat shows the colour the Potion needs next (gold when it is ready to pour); brewed, it stays violet
     const vt = this.vatTarget;
-    if (recipe) vt.setHex(mi.need === 'crystal' && g.nextCrystal() >= 0 ? POTION_COLOURS[g.nextCrystal()].hex : 0xffc040);
+    const missC = recipe ? g.missingColours() : [];   // the vat cycles through the colours it still needs, gold once ready to pour
+    if (recipe) vt.setHex(missC.length ? POTION_COLOURS[missC[Math.floor(time / 1.2) % missC.length]].hex : 0xffc040);
     else if (this.pages[5]) vt.setHex(0x9a5cff); else vt.setRGB(0.27, 0.92, 0.33);
     this.vatCol.lerp(vt, Math.min(1, dt * 3)); this.liquidU.col.value.copy(this.vatCol);
     const boil = recipe ? 1 : this.wake.k[5];

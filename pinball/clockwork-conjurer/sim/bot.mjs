@@ -2,15 +2,49 @@
 // shot rates, stuck spots and annex traps. Usage: node sim/bot.mjs [games] [seed]
 import { Table, DT } from '../src/physics.js';
 import { Game } from '../src/rules.js';
+import { readFileSync } from 'node:fs';
 
 export { mulberry32, Bot } from '../src/bot.js';
 import { mulberry32, Bot } from '../src/bot.js';
+
+// The balance pass's "average player" (Stage C step 5): flips like the bot, but when the game
+// wants a shot it catches about half the falling balls, lets them settle and aims with the shot
+// map (sim/shotmap.json: what each point of each main flipper hits from a cradle) and some error.
+export const AVERAGE = { miss: 0.08, cradle: 0.5, aimErr: 0.06 };
+let SHOTMAP = null;
+function shotMap() { return (SHOTMAP ??= JSON.parse(readFileSync(new URL('./shotmap.json', import.meta.url), 'utf8'))); }
+// the shots the player goes for, from the game state (the same as the table's glowing circles)
+export function wanted(g, t) {
+  const m = g.mission;
+  if (m) {
+    if (m.need === 'flame') return [m.lit];
+    if (m.need === 'heart') return [m.heart];
+    if (m.need === 'rune') return t.balls.some((b) => b.mode === 'deck') ? [] : ['lift'];
+    return { spin: ['spin'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR', 'spin'], lane: ['lanes'], crystal: ['crystals'], major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'],
+      lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'] }[m.need] ?? [];
+  }
+  return g.spellLit ? ['vault'] : ['crystals', 'drops'];
+}
+// (the map logs only the first thing a shot hits: a left orbit crosses the spinner first, and the
+// Vault is reached through its bank of drop targets)
+const ALIAS = { orbitL: ['spin'], vault: ['vault', 'drops'] };
+export function aimFor(fid, want) {
+  const M = shotMap(); let best = null, bv = 0;
+  const shots = [...new Set(want.flatMap((s) => ALIAS[s] ?? [s]))];
+  for (let k = 0; k < 20; k++) {
+    let v = 0;
+    for (const dk of [-1, 0, 1]) { const c = M[fid + (k + dk)]; if (c) for (const s of shots) v += ((c[s] ?? 0) / c.n) * (dk ? 0.25 : 0.5); }
+    if (v > bv) { bv = v; best = (k + 0.5) / 20; }
+  }
+  return best;
+}
 
 export function runGame(seed, opts = {}) {
   const rng = mulberry32(seed);
   const t = new Table({ rng });
   const g = new Game(t, { rng });
-  const bot = new Bot(t, rng, opts.skill);
+  const bot = new Bot(t, rng, opts.skill ?? (opts.average ? AVERAGE : undefined));
+  if (opts.average) { bot.want = () => wanted(g, t); bot.aimFor = aimFor; }
   const ballTimes = [], stuck = [], deckVisits = [];
   let launchT = null;
   t.on((e) => {
@@ -29,7 +63,7 @@ export function runGame(seed, opts = {}) {
     g.update(24 * DT);
     if (derbyDue) { derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
   }
-  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over };
+  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice() };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
