@@ -11,7 +11,7 @@ import * as T from './textures.js';
 import * as S from './surfaces.js';
 import { loadModel } from './models.js';
 import rosetteUrl from './derby/art/rosette.webp';
-import { POTION_COLOURS } from './story.js';
+import { POTION_COLOURS, HEART_HOP } from './story.js';
 
 const R = L.BALL_R;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -803,20 +803,215 @@ export class World {
     tg.add(ink); this.hiddenInk = ink;
     this.vatCol = new THREE.Color(0.27, 0.92, 0.33); this.vatTarget = new THREE.Color();
     this.flameLit = null; this.jet = null;
+    // the finale: the storm's heart, a beating violet light over the shot it hovers above
+    const hg = (this.heartG = new THREE.Group()); hg.visible = false;
+    this.heartHalo = glow(0x8a50ff, 84, new THREE.Vector3()); this.heartCore = glow(0xf0e0ff, 30, new THREE.Vector3());
+    tg.remove(this.heartHalo, this.heartCore); hg.add(this.heartHalo, this.heartCore); tg.add(hg);
+    this.heartAt = null;
   }
-  // where Cinder's snout is (found once the dragon model is in), for the steam snort
-  dragonSnout() {
-    if (this._snout !== undefined) return this._snout;
-    const m = this.dragon; if (!m) return null;
-    m.updateMatrixWorld(true);
-    let best = null, bx = Infinity; const v = new THREE.Vector3(), inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
+  updateHeart(dt, g, time) {
+    const m = g?.mission, at = m?.need === 'heart' ? m.heart : null, hg = this.heartG;
+    if (at !== this.heartAt) {
+      const sp = at && this.beaconSpots[at];
+      if (sp) {
+        const to = V(sp[0], sp[1], sp[2] + 42);
+        if (hg.visible) this.fx.arc(hg.position.clone(), to, 0xd8c0ff, 0.35, 14);
+        hg.position.copy(to); this.flash(to, 0xb080ff, 120, 0.4);
+      }
+      this.heartAt = at; hg.visible = !!sp;
+    }
+    if (!hg.visible) return;
+    // a heartbeat: two quick pulses a beat; it flickers in its last second before it hops
+    const ph = (time * 1.3) % 1, beat = Math.exp(-ph * 12) + (ph > 0.2 ? 0.7 * Math.exp(-(ph - 0.2) * 12) : 0);
+    const warn = (m.hopT ?? HEART_HOP) < 1 ? (Math.sin(time * 40) > 0 ? 1 : 0.35) : 1;
+    hg.scale.setScalar(1 + beat * 0.35);
+    this.heartCore.material.opacity = (0.75 + 0.25 * beat) * warn; this.heartHalo.material.opacity = (0.45 + 0.4 * beat) * warn;
+    hg.position.y += Math.sin(time * 2) * 0.15;
+    if (Math.random() < dt * 3) this.fx.arc(hg.position.clone(), hg.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 50, -40, (Math.random() - 0.5) * 50)), 0xc8a8ff, 0.15, 8);
+  }
+  // a strike on the heart: Cinder breathes fire at the storm over the back wall
+  heartHit() {
+    this.startJet(new THREE.Vector3(262, 250, -985), false);
+    this.flash(this.heartG.position.clone(), 0xffffff, 140, 0.4);
+    this.fx.emit(this.heartG.position.clone(), { n: 30, color: 0xd0b0ff, speed: 220, life: 0.7, size: 5 });
+  }
+
+  // ---- the ending: the storm breaks, the clocks start, Cinder catches the last ball in his claw
+  // and Isadora steps out of the grimoire in a column of light
+  ending() {
+    this.endT = 0;
+    if (!this.isadora) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 18;
+      // a figure in a long flared coat and a tall hat with goggles, holding a staff topped by a gear
+      x.beginPath(); x.moveTo(128, 150); x.bezierCurveTo(96, 160, 88, 220, 84, 300); x.bezierCurveTo(78, 380, 52, 450, 40, 500);
+      x.lineTo(216, 500); x.bezierCurveTo(204, 450, 178, 380, 172, 300); x.bezierCurveTo(168, 220, 160, 160, 128, 150); x.fill();
+      x.beginPath(); x.ellipse(128, 118, 26, 32, 0, 0, Math.PI * 2); x.fill();                      // head
+      x.beginPath(); x.ellipse(128, 86, 60, 10, 0, 0, Math.PI * 2); x.fill();                       // hat brim
+      x.fillRect(102, 28, 52, 60);                                                                   // hat crown
+      x.beginPath(); x.ellipse(116, 70, 9, 9, 0, 0, Math.PI * 2); x.ellipse(140, 70, 9, 9, 0, 0, Math.PI * 2); x.fill(); // goggles on the hat
+      x.beginPath(); x.moveTo(92, 170); x.lineTo(56, 250); x.lineTo(66, 256); x.lineTo(102, 190); x.fill();   // arm to the staff
+      x.fillRect(46, 120, 8, 380);                                                                   // staff
+      x.beginPath(); x.arc(50, 110, 20, 0, Math.PI * 2); x.fill();                                   // gear head
+      x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(50, 110, 8, 0, Math.PI * 2); x.fill();
+      x.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; x.fillRect(50 + Math.cos(a) * 22 - 4, 110 + Math.sin(a) * 22 - 4, 8, 8); }
+      x.beginPath(); x.moveTo(164, 170); x.lineTo(200, 120); x.lineTo(208, 126); x.lineTo(174, 190); x.fill();   // the other arm raised
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: 0xffe6b0, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+      sp.center.set(0.5, 0); sp.userData.noShadow = true; this.tg.add(sp); this.isadora = sp;
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: sp.material.map, color: 0xffb860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      halo.center.set(0.5, 0.02); halo.userData.noShadow = true; this.tg.add(halo); this.isadoraHalo = halo;
+      const col = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffd890, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      col.center.set(0.5, 0.15); col.userData.noShadow = true; this.tg.add(col); this.lightCol = col;
+      this.caught = new THREE.Mesh(this.ballGeo, this.ballMat); this.tg.add(this.caught);
+    }
+    const vault = L.SAUCERS.find((q) => q.id === 'vault');
+    this.catchFrom = V(vault.x, vault.y, 13.5);
+    this.flash(new THREE.Vector3(262, 250, -980), 0xffffff, 520, 1.2);
+    this.snort(true);
+  }
+  updateEnding(dt, time) {
+    if (this.endT == null) { this.clockSpin = Math.max(0, (this.clockSpin ?? 0) - dt * 2); return; }
+    const t = (this.endT += dt), ease = (v) => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+    // the clocks start: a fast spin that settles back to real time
+    this.clockSpin = 9 * Math.max(0, 1 - t / 5); this.clockOff = (this.clockOff ?? 0) + this.clockSpin * dt;
+    // the last ball flies from the Vault into Cinder's claw
+    const claw = this.dragonMesh ? this.cinderPoint(-0.45, 0.04, -0.42) : V(-120, 700, 120);
+    const k = ease(t / 1.4), P = this.caught.position.lerpVectors(this.catchFrom, claw, k); P.y += Math.sin(k * Math.PI) * 160;
+    this.caught.visible = t < 9.5;
+    // Isadora rises from the open book in a column of light, then fades as the workshop wakes
+    const bp = this.book.position, rise = ease((t - 1.4) / 2.4), fade = 1 - ease((t - 9) / 1.5);
+    this.isadora.position.set(bp.x, bp.y + 4, bp.z);
+    this.isadora.scale.set(70 * rise, 140 * rise, 1);
+    this.isadora.material.opacity = Math.min(1, rise * 1.3) * fade * (0.9 + 0.1 * Math.sin(time * 6));
+    this.isadoraHalo.position.copy(this.isadora.position); this.isadoraHalo.scale.set(80 * rise, 150 * rise, 1);
+    this.isadoraHalo.material.opacity = this.isadora.material.opacity * 0.4;
+    this.lightCol.position.set(bp.x, bp.y, bp.z);
+    this.lightCol.scale.set(90, 420 * ease((t - 1) / 1.2), 1);
+    this.lightCol.material.opacity = (ease((t - 1) / 1.2) * (1 - 0.7 * ease((t - 3) / 1.5))) * fade * 0.8;
+    if (t > 1 && t < 8 && Math.random() < dt * 30) {
+      const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 30;
+      this.fx.emit(new THREE.Vector3(bp.x + Math.cos(a) * r, bp.y + Math.random() * 60, bp.z + Math.sin(a) * r), { n: 1, color: Math.random() < 0.5 ? 0xfff0c0 : 0xffc860, speed: 30, up: 1, life: 1.6, gravity: -30, size: 6, drag: 0.6, alpha: 0.9 });
+    }
+    if (t > 3.6 && !this.endRoar) { this.endRoar = true; this.snort(true); this.snort(true); }
+    if (t > 11) { this.endT = null; this.endRoar = false; this.isadora.material.opacity = 0; this.isadoraHalo.material.opacity = 0; this.lightCol.material.opacity = 0; this.caught.visible = false; }
+  }
+  // ---- Cinder grows with the chapters (Stage B: "Cinder, the dragon guardian"). The model is one
+  // mesh, so its head, neck and wings are moved in the vertex shader: in Cinder's frame (x along
+  // the body, head at -x; y across, centred; z up) the head and neck turn about the neck base, and
+  // each wing turns outward about the back. Eyes (I), chest gears (IV) and the wing ball save glow
+  // in the fragment shader. Points on him (snout, claw) follow the same head turn in cinderPoint.
+  rigDragon(m) {
+    const U = (this.dragonU = { uYaw: { value: 0 }, uPitch: { value: 0 }, uWing: { value: 0 }, uEyes: { value: 0 }, uChest: { value: 0 }, uWingGlow: { value: 0 }, uTime: { value: 0 } });
+    const VERT = `uniform float uYaw, uPitch, uWing;
+      varying vec3 vCinderP;
+      vec2 cRot(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+      float cHeadW(vec3 c) { return (1.0 - smoothstep(-0.68, -0.42, c.x)) * smoothstep(-0.12, 0.05, c.z); }
+      float cWingW(vec3 c) { return smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y)); }
+      vec3 cXf(vec3 pc, vec3 v, float isPos) {
+        float wh = cHeadW(pc), ww = cWingW(pc), s = pc.y < 0.0 ? -1.0 : 1.0;
+        vec3 neck = vec3(-0.42, 0.0, 0.12) * isPos;
+        vec3 q = v - neck;
+        q.xz = cRot(q.xz, uPitch * wh);
+        q.xy = cRot(q.xy, uYaw * wh);
+        q += neck;
+        vec3 root = vec3(0.0, s * 0.08, 0.25) * isPos;
+        vec3 r = q - root;
+        r.yz = cRot(r.yz, -uWing * ww * s);
+        return r + root;
+      }
+      vec3 cIn(vec3 p) { return vec3(p.x, p.y + 0.26, -p.z); }
+      vec3 cOut(vec3 c) { return vec3(c.x, c.y - 0.26, -c.z); }
+      vec3 cDir(vec3 d) { return vec3(d.x, d.y, -d.z); }
+`;
+    const GLOW = `{
+        vec3 c = vec3(vCinderP.x, vCinderP.y + 0.26, -vCinderP.z);
+        float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float eye = 1.0 - smoothstep(0.016, 0.042, distance(vec3(c.x, abs(c.y), c.z), vec3(-0.828, 0.064, 0.468)));
+        totalEmissiveRadiance += uEyes * eye * vec3(0.35, 0.9, 1.0) * 6.0;
+        float ch = 1.0 - smoothstep(0.6, 1.0, length(vec2((c.x + 0.05) / 0.45, (c.z - 0.02) / 0.18)));
+        totalEmissiveRadiance += uChest * ch * smoothstep(0.12, 0.4, lum) * (0.5 + 0.5 * sin(uTime * 3.0 + c.x * 14.0)) * vec3(1.0, 0.45, 0.1) * 0.9;
+        float wg = smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y));
+        totalEmissiveRadiance += uWingGlow * wg * vec3(1.0, 0.6, 0.2) * (0.5 + 2.5 * lum);
+      }`;
     m.traverse((o) => {
       if (!o.isMesh) return;
-      const pos = o.geometry.attributes.position, mw = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-      for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); if (v.x < bx) { bx = v.x; best = v.clone(); } }
+      this.dragonMesh = o;
+      const mat = o.material;
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = VERT + sh.vertexShader
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0));')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; transformed = cOut(cXf(cIn(position), cIn(position), 1.0));');
+        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime;\nvarying vec3 vCinderP;\n' + sh.fragmentShader
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW);
+      };
+      mat.customProgramCacheKey = () => 'cinder';
+      mat.needsUpdate = true;
     });
-    this._snout = best ? this.tg.worldToLocal(m.localToWorld(best)) : null;
-    return this._snout;
+    this.headYaw = 0; this.headPitch = 0; this.rise = 0; this.wingGlow = 0;
+  }
+  // a point on Cinder (his own frame, see rigDragon) as it is now, in table-group coordinates
+  cinderPoint(x, y, z, out = new THREE.Vector3()) {
+    const U = this.dragonU, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const w = (1 - ss(-0.68, -0.42, x)) * ss(-0.12, 0.05, z);
+    const rot = (a, b, ang) => [a * Math.cos(ang) - b * Math.sin(ang), a * Math.sin(ang) + b * Math.cos(ang)];
+    let qx = x + 0.42, qy = y, qz = z - 0.12;
+    [qx, qz] = rot(qx, qz, U.uPitch.value * w);
+    [qx, qy] = rot(qx, qy, U.uYaw.value * w);
+    out.set(qx - 0.42, qy - 0.26, -(qz + 0.12));
+    this.dragonMesh.updateWorldMatrix(true, false);
+    return this.tg.worldToLocal(this.dragonMesh.localToWorld(out));
+  }
+  // where Cinder's snout is now (the tip of the model, it turns with his head)
+  dragonSnout() { return this.dragonMesh ? this.cinderPoint(-1, 0.014, 0.358) : null; }
+  // the angles (yaw, pitch) that point Cinder's head at a world point
+  cinderAim(world) {
+    const p = world.clone().applyMatrix4(this._dInv.copy(this.dragonMesh.matrixWorld).invert());
+    const dx = p.x + 0.42, dy = p.y + 0.26, dz = -p.z - 0.12;
+    return [Math.atan2(-dy, -dx), Math.atan2(-dz, Math.hypot(dx, dy))];
+  }
+  updateCinder(dt, g, time) {
+    const U = this.dragonU; if (!U || !this.dragonMesh) return;
+    const W = this.wake, k = W.k;
+    U.uTime.value = time;
+    // I: the eyes light and the head follows the ball (or whatever he is busy with)
+    U.uEyes.value = k[0] * (0.8 + 0.2 * Math.sin(time * 2.3)) + W.pop[0];
+    this._dInv ??= new THREE.Matrix4();
+    if (!this.headRest) this.headRest = this.cinderAim(this.toWorld(244, 450, 0));
+    let look = null;
+    if (this.endT != null) look = this.book.getWorldPosition(new THREE.Vector3());
+    else if (this.jet && this.jet.t < 1) look = this.tg.localToWorld(this.jet.b.clone());
+    else if (this.heartG?.visible) look = this.heartG.getWorldPosition(new THREE.Vector3());
+    else { const b = this.t.balls.find((q) => q.mode === 'play' || q.mode === 'deck' || q.mode === 'rail'); if (b) look = this.ballMeshes[this.t.balls.filter((q) => q.mode !== 'gone').indexOf(b)]?.getWorldPosition(new THREE.Vector3()); }
+    let ty = 0, tp = 0;
+    if (look) { const [y, p] = this.cinderAim(look); ty = THREE.MathUtils.clamp(y - this.headRest[0], -0.6, 0.6); tp = THREE.MathUtils.clamp(p - this.headRest[1], -0.4, 0.4); }
+    const sp = Math.min(1, dt * (this.jet && this.jet.t < 1 ? 8 : 3));
+    this.headYaw += (ty - this.headYaw) * sp; this.headPitch += (tp - this.headPitch) * sp;
+    U.uYaw.value = this.headYaw * k[0]; U.uPitch.value = this.headPitch * k[0];
+    // IV: the gears in his chest glow like a furnace
+    U.uChest.value = k[3] + W.pop[3];
+    // VII: a pilot flame flickers at his snout
+    if (this.pages[6] && Math.random() < dt * 16) {
+      const p = this.dragonSnout();
+      this.fx.emit(p, { n: 1, color: Math.random() < 0.5 ? 0xff8a30 : 0xffd060, speed: 25, up: 0.5, life: 0.45, gravity: -60, size: 9, grow: -8, drag: 1, alpha: 0.9 });
+    }
+    // VIII: the wings spread (and beat slowly); the finale lifts him over the Annex
+    const fin = g?.mission?.finale || this.endT != null;
+    this.rise += ((fin ? 1 : 0) - this.rise) * Math.min(1, dt * 1.2);
+    U.uWing.value = k[7] * (0.75 + 0.12 * Math.sin(time * 1.4)) + this.rise * (0.25 + 0.15 * Math.sin(time * 2.6)) + W.pop[7] * 0.3;
+    this.dragon.position.y += this.rise * 80;
+    // the wing ball save
+    this.wingGlow = Math.max(0, this.wingGlow - dt * 0.7);
+    U.uWingGlow.value = this.wingGlow;
+  }
+  // Cinder's wing saves a ball from an outlane
+  wingSave(side) {
+    this.wingGlow = 1.6;
+    const p = side === 'left' ? V(24, 262, 12) : V(464, 262, 12);
+    this.fx.emit(p, { n: 34, color: 0xffc860, speed: 160, up: 0.9, life: 1.0, gravity: 30, size: 6, drag: 0.6, alpha: 0.95 });
+    this.flash(p, 0xffc860, 110, 0.5);
   }
   snort(big = false) {
     const p = this.dragonSnout(); if (!p) return;
@@ -863,12 +1058,13 @@ export class World {
   }
   // Lights Out: when Cinder's flame moves, a jet of fire arcs from the snout to the shot it lights,
   // and small flames keep dancing there until the shot is made
+  startJet(b, linger) { this.jet = { a: this.dragonSnout() ?? V(-123, 660, 237), b, t: 0, linger }; }
   updateFlame(dt, g, time) {
     const m = g?.mission, lit = m?.need === 'flame' ? m.lit : null;
     if (lit !== this.flameLit) {
       this.flameLit = lit;
       const sp = lit && this.beaconSpots[lit];
-      this.jet = sp ? { a: this.dragonSnout() ?? V(-123, 660, 237), b: V(sp[0], sp[1], sp[2] + 6), t: 0 } : null;
+      if (sp) this.startJet(V(sp[0], sp[1], sp[2] + 6), true); else if (this.jet?.linger) this.jet = null;
     }
     const j = this.jet; if (!j) return;
     if (j.t < 1) {
@@ -879,7 +1075,7 @@ export class World {
         P.lerpVectors(j.a, j.b, s); P.y += Math.sin(s * Math.PI) * 120;
         this.fx.emit(P, { n: 2, color: k < 2 ? 0xffe080 : k % 2 ? 0xffa030 : 0xff5a10, speed: 40, life: 0.7, gravity: -40, size: 20 - k * 2, grow: 14, drag: 1, alpha: 1 });
       }
-      if (j.t >= 1) this.flash(j.b, 0xff8a30, 90, 0.5);
+      if (j.t >= 1) { this.flash(j.b, 0xff8a30, j.linger ? 90 : 220, 0.5); if (!j.linger) this.jet = null; }
     } else if (Math.random() < dt * 22) {
       const P = j.b.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
       this.fx.emit(P, { n: 1, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: 20, up: 1, life: 0.7, gravity: -70, size: 7, grow: -6, drag: 0.8, alpha: 0.85 });
@@ -1036,6 +1232,7 @@ export class World {
       const onDeck = this.t.balls.some((b) => b.mode === 'deck');
       // the trials that ask for one shot at a time light only that one
       if (m.need === 'flame') return [m.lit ? [m.lit] : [], col, true];
+      if (m.need === 'heart') return [m.heart ? [m.heart] : [], col, true];
       if (m.need === 'crystal' && g.nextCrystal() >= 0) { const n = g.nextCrystal(); return [['crystal' + n], POTION_COLOURS[n].hex, true]; }
       if (m.need === 'rune' && onDeck && g.nextRune() >= 0) return [['rune' + g.nextRune()], col, true];
       const spots = {
@@ -1185,6 +1382,7 @@ export class World {
       });
       // wide screens keep its head and shoulders in frame
       this.dragonFit = [[-120, 800, 220], [-420, 900, 300]];
+      this.rigDragon(m);
       this.onDragon?.();
     });
   }
@@ -1254,7 +1452,7 @@ export class World {
     live.forEach((b, i) => {
       const m = this.ballMesh(i);
       this.ballPos(b, m.position);
-      m.visible = !(b.mode === 'pipe' && b.animT < 0.82);
+      m.visible = !(b.mode === 'pipe' && b.animT < 0.82) && !(this.endT != null && b.mode === 'held');
       if (i === 0) this.ballLight.position.copy(m.position);   // at the centre: its glossy reflection hides under the ball
     });
     // dark scenes: everything sinks into shadow except the ball (own light + a faint glow) and
@@ -1340,12 +1538,15 @@ export class World {
     this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * 108 * this.gi;
     const bx = g ? g.bonusX : 1;
     this.updateWake(dt, time);
+    this.updateCinder(dt, g, time);
+    this.updateHeart(dt, g, time);
+    this.updateEnding(dt, time);
     const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5) * orr;
     if (this.orreryModel) this.orreryModel.rotation.y += dt * 0.35 * (0.5 + bx * 0.5) * orr;
     // grimoire: hovers and flaps; slams shut on mission start
     this.bookSlam = Math.max(0, this.bookSlam - dt);
-    const open = this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;
+    const open = this.endT != null ? 1.35 : this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;
     this.bookOpen += (open - this.bookOpen) * Math.min(1, dt * (this.bookSlam > 0 ? 25 : 3));
     this.bookL.rotation.z = this.bookOpen; this.bookR.rotation.z = -this.bookOpen;
     this.book.position.y = 80 + Math.sin(time * 1.3) * 6 - (this.bookSlam > 0 ? 40 * Math.min(1, this.bookSlam) : 0);
@@ -1390,7 +1591,8 @@ export class World {
     this.lanternFlame.color.setRGB(1, 0.94, 0.75).multiplyScalar(Math.max(0.08, this.gi) * Math.min(1, lk));
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
-    this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2;
+    const co = this.clockOff ?? 0;
+    this.minHand.rotation.z = -((tm % 3600) / 3600) * Math.PI * 2 - co; this.hourHand.rotation.z = -(tm / 43200) * Math.PI * 2 - co / 12;
     for (const w of this.wallGears) w.gm.rotation.z += dt * w.sp * (0.6 + charge * 2);
     this.pageTags.forEach((p, i) => {
       p.pop = Math.max(0, p.pop - dt * 0.5);

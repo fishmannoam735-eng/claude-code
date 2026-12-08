@@ -4,8 +4,8 @@
 // `count` times (`need` names the shot, as rules.js counts it). Times and counts are first
 // guesses for the bot balance pass (Stage C step 5).
 //
-// Stand-in until its own step of Stage C (marked `standIn`):
-//   F Stillstorm: the heart hopping between shots every 4 s (step 4; until then: any 6 shots).
+// The finale, the Stillstorm: 10 coil hits call out the storm's heart, which hops to another of
+// five shots every 4 s; strike it 6 times, then the Vault for the final blow.
 // Orders drawn at each chapter start (rules.startChapter): the Ink Trial's rune order, the
 // Potion's colour recipe, and the shot Cinder's flame lights in Lights Out (one at a time).
 
@@ -80,8 +80,7 @@ export const CHAPTERS = [
 
 export const FINALE = {
   n: 9, id: 'storm', title: 'THE STILLSTORM', goal: '10 COILS · 6 STRIKES · THE VAULT', reward: 5000000, time: 90, finale: true, balls: 2,
-  standIn: 'the hopping heart comes in step 4',
-  steps: [{ need: 'bumper', count: 10, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'major', count: 6, label: 'HEART', hint: 'THE HEART OF THE STORM · STRIKE IT 6 TIMES', how: 'Strike the storm with big shots: the RAMP, an ORBIT, the REACTOR or the VAULT' }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
+  steps: [{ need: 'bumper', count: 10, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'heart', count: 6, label: 'HEART', hint: "THE STORM'S HEART · STRIKE IT 6 TIMES", how: "The storm's heart hovers over one shot and hops to another every 4 s: hit the shot it hovers over" }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
   beat: 'The Still gathers into a storm over the back wall.',
   start: ['The Still', 'Every clock stops in the end.'],
   win: ['Isadora', 'You found every page. Thank you, Conjurer.'],
@@ -90,6 +89,10 @@ export const FINALE = {
 // Lights Out: the six shots Cinder's flame can light; Potion of Seeing: the three crystal colours
 export const FLAME_SHOTS = ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault', 'crystals'];
 export const POTION_COLOURS = [{ name: 'RUBY', hex: 0xff3048 }, { name: 'EMERALD', hex: 0x2cff78 }, { name: 'SAPPHIRE', hex: 0x3c9cff }];
+// the finale: the shots the storm's heart hops between; Cinder's wing ball save
+export const HEART_SHOTS = ['ramp', 'orbitL', 'orbitR', 'reactor', 'crystals'];
+export const HEART_HOP = 4;
+export const WING_LINE = ['Cinder', 'Got you!'];
 export const DERBY_PAY = { 2: 100000, 3: 50000 };
 export const DERBY_LOSE_LINE = ['Cinder', 'So close! The horses will race again.'];
 export const LOSE_LINE = ['Cinder', 'The page fades. We will try again.'];

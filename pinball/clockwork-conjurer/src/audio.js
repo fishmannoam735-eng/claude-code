@@ -104,6 +104,8 @@ export class Audio {
   tilt() { this.tone('sawtooth', 110, 100, 1.2, 0.4); this.tone('square', 116, 105, 1.2, 0.25); }
   ballSaved() { this.chime(); }
   wrong() { this.tone('square', 220, 110, 0.28, 0.22); this.tone('square', 165, 82, 0.32, 0.18, 0, 0.16); }
+  heartbeat() { this.tone('sine', 70, 40, 0.16, 0.5); this.tone('sine', 66, 38, 0.16, 0.4, 0, 0.2); this.noise(2400, 4, 0.2, 0.08, 0, 'bandpass', 0, 600); }
+  stormBreak() { this.noise(90, 0.5, 3.2, 0.6, 0, 'lowpass'); this.noise(3000, 0.7, 1.4, 0.3, 0, 'highpass'); [523, 659, 784, 1046, 1318].forEach((f, k) => this.tone('sine', f, f, 1.6, 0.08, 0, 1.2 + k * 0.18)); }
   flame() { this.noise(500, 0.8, 0.9, 0.4, -0.3, 'bandpass', 0, 2600); this.tone('sawtooth', 70, 140, 0.6, 0.12, -0.3); }
 
   // ---- continuous: call every frame

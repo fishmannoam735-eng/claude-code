@@ -322,6 +322,32 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    New sounds: a wrong-choice buzz and the flame whoosh (synthesized).
    Bot sim (20 games from each chapter, the bot does not aim): V 5 of 32 tries, VI 1 of 47,
    VII 0 of 39 (19 lit shots counted in 10 games), VIII 0 of 24. Balance is step 5.
+4f. Stage C step 4, Cinder's growth, the wing save, the Stillstorm and the ending (2026-12-08):
+   Cinder is one mesh, so his head, neck and wings move in the vertex shader (world.js
+   rigDragon): in his own frame the head and neck turn about the neck base, and each wing turns
+   outward about the back. Growth stays for the rest of the game (from the saved pages):
+   I his eyes glow blue and his head follows the ball (within about 35° either way; he looks
+   at Lights Out's target while he breathes fire and at the storm's heart in the finale);
+   IV the gears in his chest glow like a furnace; VII a pilot flame flickers at his snout;
+   VIII his wings spread and beat slowly.
+   Wing ball save: once per chapter (refilled at each chapter start and each game), once Cinder
+   is awake, a ball heading down an outlane is saved when it is the only ball in play, no ball
+   save is running and (on the left) the kickback is not lit: his wing glows gold, a burst of
+   gold at the outlane, banner CINDER'S WING, "Got you!", and the ball comes back to the plunger.
+   The Stillstorm: 2 balls, 90 s. 10 coil hits; then the storm's heart, a beating violet light,
+   hovers over one of five shots (ramp, either orbit, reactor, crystals) and hops to another
+   every 4 s (lightning between the two spots; a heartbeat sound; it flickers in its last
+   second). Each strike: 100K, Cinder breathes fire at the storm over the back wall, and the
+   heart hops at once. 6 strikes, then the Vault for the final blow. Cinder rises over the
+   Annex with his wings half open for the whole finale.
+   The ending (11 s, the table stands still): a white burst in the storm window and thunder,
+   the clocks spin up and settle to time, the last ball flies from the Vault into Cinder's
+   claw, the grimoire opens wide and Isadora (a figure of light in a tall hat with goggles,
+   holding a gear-topped staff) rises out of it in a column of gold with pages of light
+   swirling; Cinder roars steam; "You found every page. Thank you, Conjurer." and banner
+   A NEW CONJURER. Then the ball comes back with a 6 s ball save and the chapters start again
+   (arcade: values doubled). Bot sim, 20 games from the finale: 25 tries, no win yet (the bot
+   does not aim; 23 heart strikes in 10 games), balance is step 5.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

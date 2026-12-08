@@ -1,7 +1,7 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, POTION_COLOURS } from './story.js';
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 3;
 const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
@@ -44,6 +44,7 @@ export class Game {
     this.runes = [false, false, false];
     this.spellLit = false;
     this.ballSave = 0;
+    this.wingReady = true;   // Cinder's wing saves one outlane ball per chapter
     this.tiltMeter = 0;
     this.combo = 0;
     this.lastShot = -9;
@@ -105,6 +106,7 @@ export class Game {
     if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order
     if (ch.recipe) this.mission.recipe = shuffle();    // Potion: the colour order
     if (ch.flame) this.lightFlame();                   // Lights Out: the first shot Cinder lights
+    this.wingReady = true;
     if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
     if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
     this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
@@ -125,9 +127,24 @@ export class Game {
     m.lit = free[Math.floor(this.rng() * free.length)];
     this.out('flame', { lit: m.lit });
   }
-  // one of the six shots was made: it counts in Lights Out only while the flame lights it
+  // the Stillstorm: the storm's heart hops to another shot
+  moveHeart() {
+    const m = this.mission; if (!m) return;
+    const free = HEART_SHOTS.filter((s) => s !== m.heart);
+    m.heart = free[Math.floor(this.rng() * free.length)]; m.hopT = HEART_HOP;
+    this.out('heart', { at: m.heart });
+  }
+  // one of the six shots was made: it counts in Lights Out only while the flame lights it, and in
+  // the Stillstorm only while the storm's heart hovers over it
   flameShot(name, at) {
     const m = this.mission;
+    if (m?.need === 'heart' && m.heart === name) {
+      this.out('heartHit', { at: name });
+      this.add(100000 * 2 ** this.lap, "STORM'S HEART", at);
+      this.progress('heart', 1, at);
+      if (this.mission === m && m.need === 'heart') this.moveHeart();
+      return;
+    }
     if (!m || m.need !== 'flame' || m.lit !== name) return;
     this.progress('flame', 1, at);
     if (this.mission === m) this.lightFlame();
@@ -148,6 +165,7 @@ export class Game {
     if (next) {
       m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
       if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
+      if (m.need === 'heart') this.moveHeart();
       return;
     }
     this.chapterWon(at);
@@ -222,8 +240,10 @@ export class Game {
     if (this.ballSave > 0) this.ballSave -= dt;
     if (this.tiltMeter > 0) this.tiltMeter = Math.max(0, this.tiltMeter - 0.4 * dt);
     if (this.mission && !this.mission.derby) {
-      this.mission.left -= dt;
-      if (this.mission.left <= 0) this.chapterLost();
+      const m = this.mission;
+      if (m.need === 'heart' && (m.hopT -= dt) <= 0) this.moveHeart();
+      m.left -= dt;
+      if (m.left <= 0) this.chapterLost();
     }
     this.charge = Math.max(0, this.charge - 0.004 * dt);
     if (this.pendingLaunch.length) {
@@ -348,6 +368,18 @@ export class Game {
 
   sensor(e, at) {
     const id = e.id;
+    // Cinder's wing: once per chapter, a ball heading down an outlane is saved (not when the
+    // kickback will fire, nor when other balls are still in play). Cinder must be awake.
+    if ((id === 'outlaneL' || id === 'outlaneR') && this.wingReady && this.pages[0] && this.ballSave <= 0 && !this.t.tilted
+        && !(id === 'outlaneL' && this.t.kickbackLit) && this.liveBalls() === 1) {
+      this.wingReady = false;
+      this.ballSave = 3; this.wingCatch = true;
+      this.out('wingSave', { side: id === 'outlaneL' ? 'left' : 'right' });
+      this.out('banner', { title: "CINDER'S WING", sub: 'BALL SAVED' });
+      this.out('story', { head: '', who: WING_LINE[0], text: WING_LINE[1] });
+      this.stat('wingSave');
+      return;
+    }
     if (id.startsWith('lane')) {
       const i = 'LAB'.indexOf(id[4]);
       this.add(2500, '', at); this.stat('lane'); this.progress('lane', 1, at);
@@ -473,7 +505,7 @@ export class Game {
     this.stat('drain_' + e.where);
     const live = this.liveBalls();
     if (this.ballSave > 0 && !this.t.tilted) {
-      this.out('banner', { title: 'BALL SAVED', sub: '' });
+      if (this.wingCatch) this.wingCatch = false; else this.out('banner', { title: 'BALL SAVED', sub: '' });
       this.stat('saved');
       this.launchMore(1);
       return;

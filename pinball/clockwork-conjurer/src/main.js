@@ -183,6 +183,7 @@ const cut = document.createElement('div'); cut.id = 'd-cut';
 cut.style.cssText = 'position:fixed;inset:0;z-index:31;background:#000;opacity:0;pointer-events:none;transition:opacity .35s';
 document.body.append(cut);
 let derbyT = -1, derbyOn = false, derby = null;
+let endT = 0;   // the ending scene (seconds left): the table stands still
 function derbyCut(dt) {   // the moment between the Vault and the race
   derbyT -= dt;
   if (derbyT < 0.4) cut.style.opacity = '1';
@@ -221,13 +222,21 @@ game.onUi((u) => {
     case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;
+    case 'wingSave': world.wingSave(u.side); audio.ballSaved(); break;
+    case 'heart': audio.heartbeat(); break;
+    case 'heartHit': world.heartHit(); audio.flame(); break;
     case 'story': hud.story(u.head, u.who, u.text, u.long); break;
     case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
     case 'chapterWon':
       if (game.playMode === 'story') { story = { chapter: u.next, pages: u.pages, done: story.done || !!u.done }; saveStory(); }
       hud.setPages(game.pages, game.chapter);
       break;
-    case 'storyDone': hud.story('', DONE_LINE[0], DONE_LINE[1]); break;
+    case 'storyDone':   // the ending: the table stands still while Isadora steps out of the grimoire
+      hud.story('', DONE_LINE[0], DONE_LINE[1]);
+      hud.banner('A NEW CONJURER', 'ISADORA NAMES YOU THE CLOCKWORK CONJURER');
+      endT = 11; world.ending(); audio.stormBreak(); setTimeout(() => audio.roar(), 3600);
+      rig.aimAt([world.book.getWorldPosition(new THREE.Vector3()), world.toWorld(150, 760, 160)], 10.5);
+      break;
     case 'overload': world.overload(); audio.overload(); break;
     case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); break;
     case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); break;
@@ -457,8 +466,9 @@ function frame(now) {
     audio.update(dt, { rollSpeed: 0, rampSpeed: 0, charge: game.charge });
     return;
   }
-  const still = derbyT > 0;
-  if (still) derbyCut(dt);
+  if (endT > 0 && (endT -= dt) <= 0) game.ballSave = Math.max(game.ballSave, 6);
+  const still = derbyT > 0 || endT > 0;
+  if (derbyT > 0) derbyCut(dt);
   spinCool -= dt;
 
   // plunger pull
