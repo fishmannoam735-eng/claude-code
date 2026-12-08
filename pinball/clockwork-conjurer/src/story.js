@@ -13,8 +13,8 @@
 
 export const CHAPTERS = [
   {
-    n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'SPIN THE ASTROLABE ×60', reward: 100000, time: 45,
-    steps: [{ need: 'spin', count: 60, label: 'SPINS', how: 'Shoot the LEFT ORBIT: every turn of the spinner at its mouth counts' }],
+    n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'SPIN THE ASTROLABE ×40', reward: 100000, time: 45,
+    steps: [{ need: 'spin', count: 40, label: 'SPINS', how: 'Shoot the LEFT ORBIT: every turn of the spinner at its mouth counts' }],
     beat: 'Cinder has wound down mid-breath.',
     start: ['Narrator', 'Wind the dragon. Spin the astrolabe!'],
     win: ['Cinder', 'Ahh, warm gears. You write like Isadora, apprentice.'],

@@ -268,6 +268,9 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    kick (the kickers above the flippers) crackles lightning along its rubber, throws gold
    sparks, and the big magic circle between the slings flares and turns; the sound adds a swish,
    a crackle and a bell. The Annex crystal bumper zaps too.
+   2026-12-08 balance (Noam: chapter 1 rate felt too low): bot, 80 games: 60 spins in 45 s was
+   won 34% (a clean left orbit gives ~18-21 spins, so 60 needs ~3 clean shots). Now 40 spins
+   (~2 clean shots): won 53%.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
