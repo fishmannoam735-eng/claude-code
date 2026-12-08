@@ -1,7 +1,7 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-import { CHAPTERS, FINALE, LOSE_LINE, ROMAN } from './story.js';
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE } from './story.js';
 const BALLS_PER_GAME = 3;
 const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
@@ -106,7 +106,11 @@ export class Game {
     this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
     this.out('story', { head: ch.beat, who: ch.start[0], text: ch.start[1] });
     this.out('missionStart', { m: this.mission });
-    if (b) this.t.hold(b, 2.6);
+    if (ch.derby) {   // the ball waits in the Vault until the race is over (derbyResult)
+      this.derbyBall = b ?? null;
+      if (b) this.t.hold(b, 1e9);
+      this.out('derbyStart', {});
+    } else if (b) this.t.hold(b, 2.6);
     this.stat('missionStart'); this.stat('chStart' + ch.n);
   }
 
@@ -154,6 +158,26 @@ export class Game {
     }
   }
 
+  // the Midway Derby has finished (place 1-6): the Vault lets the ball go with a short ball save
+  derbyResult(place) {
+    const m = this.mission;
+    if (!m?.derby) return;
+    const at = { x: 90, y: 650 };   // (the Vault scoop)
+    const b = this.derbyBall; this.derbyBall = null;
+    if (b) this.t.hold(b, 0.6);
+    this.ballSave = Math.max(this.ballSave, 5);
+    this.stat('derbyPlace' + place);
+    if (place === 1) { this.chapterWon(at); return; }
+    this.mission = null;
+    this.spellLit = true;
+    this.stat('chLost' + m.n);
+    const pay = (DERBY_PAY[place] ?? 0) * 2 ** this.lap;
+    if (pay) this.add(pay, place === 2 ? 'SECOND PLACE' : 'THIRD PLACE', at);
+    this.out('banner', { title: pay ? (place === 2 ? 'SECOND PLACE' : 'THIRD PLACE') : 'THE HORSES RUN ON', sub: (pay ? K(pay) + ' · ' : '') + 'THE CHAPTER STAYS LIT' });
+    this.out('story', { head: '', who: DERBY_LOSE_LINE[0], text: DERBY_LOSE_LINE[1] });
+    this.out('chapterLost', { n: m.n });
+  }
+
   // the timer ran out or the ball drained: the page fades and the chapter stays lit
   chapterLost() {
     const m = this.mission;
@@ -174,7 +198,7 @@ export class Game {
   update(dt) {
     if (this.ballSave > 0) this.ballSave -= dt;
     if (this.tiltMeter > 0) this.tiltMeter = Math.max(0, this.tiltMeter - 0.4 * dt);
-    if (this.mission) {
+    if (this.mission && !this.mission.derby) {
       this.mission.left -= dt;
       if (this.mission.left <= 0) this.chapterLost();
     }

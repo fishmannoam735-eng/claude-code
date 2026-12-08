@@ -44,6 +44,11 @@ export class Hud {
     const a = this.alert; a.textContent = text; a.className = 'show ' + cls;
     clearTimeout(this.alertTO); this.alertTO = setTimeout(() => (a.className = ''), dur * 1000);
   }
+  // drop every waiting banner and story card (the Derby video mode covers them)
+  clearCards() {
+    this.bannerQ.length = 0; this.storyQ.length = 0; this.bannerT = 0; this.storyT = 0;
+    this.bannerEl.className = ''; this.storyEl.classList.remove('on');
+  }
   banner(title, sub = '') {
     if (this.bannerQ.length > 2) this.bannerQ.shift();
     this.bannerQ.push({ title, sub });

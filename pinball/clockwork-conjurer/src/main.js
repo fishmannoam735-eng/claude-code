@@ -14,6 +14,7 @@ import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
 import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE } from './story.js';
+import { getDerby } from './derby/derby.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -171,7 +172,38 @@ function screenOf(at) {
   world.toWorld(at.x, at.y, h + 30, tmpV).project(camera);
   return [(tmpV.x * 0.5 + 0.5) * window.innerWidth, (-tmpV.y * 0.5 + 0.5) * window.innerHeight];
 }
+// ------------------------------------------------------------------ the Midway Derby video mode
+// Chapter 4: the Vault holds the ball, the title shows for a moment over the stilled table, the
+// screen cuts to black and opens on Isadora's Midway Derby (src/derby). The pinball scene stands
+// still meanwhile (no physics, no shadow or mirror redraw). The place decides the reward; then the
+// screen cuts back and the Vault lets the ball go with a short ball save (rules.derbyResult).
+const cut = document.createElement('div'); cut.id = 'd-cut';
+cut.style.cssText = 'position:fixed;inset:0;z-index:31;background:#000;opacity:0;pointer-events:none;transition:opacity .35s';
+document.body.append(cut);
+let derbyT = -1, derbyOn = false, derby = null;
+function derbyCut(dt) {   // the moment between the Vault and the race
+  derbyT -= dt;
+  if (derbyT < 0.4) cut.style.opacity = '1';
+  if (derbyT > 0) return;
+  derbyT = -1;
+  releaseAll(); table.setFlip('left', false); table.setFlip('right', false);
+  hud.clearCards();
+  derby = getDerby(renderer);
+  derbyOn = true; document.body.classList.add('derby');
+  derby.open({ muted: audio.muted, onFinish: derbyDone });
+  requestAnimationFrame(() => { cut.style.opacity = '0'; });
+}
+function derbyDone(place) {
+  cut.style.transition = 'none'; cut.style.opacity = '1';
+  derbyOn = false; document.body.classList.remove('derby');
+  releaseAll(); last = performance.now();
+  game.derbyResult(place);
+  requestAnimationFrame(() => requestAnimationFrame(() => { cut.style.transition = 'opacity .5s'; cut.style.opacity = '0'; }));
+}
+const derbyPress = (side) => { derby?.press(side); };
+
 game.onUi((u) => {
+  if (mode === 'attract' && u.type === 'derbyStart') { setTimeout(() => game.derbyResult(1 + Math.floor(Math.random() * 4)), 0); return; }   // (the attract show skips the race)
   if (mode === 'attract' && u.type !== 'score') { if (u.type === 'over') game.start(); return; }
   switch (u.type) {
     case 'score':
@@ -184,7 +216,8 @@ game.onUi((u) => {
       break;
     case 'banner': hud.banner(u.title, u.sub); break;
     case 'sound': audio[u.name]?.(); break;
-    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
+    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
+    case 'derbyStart': derbyT = 1.6; break;
     case 'story': hud.story(u.head, u.who, u.text, u.long); break;
     case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
     case 'chapterWon':
@@ -245,6 +278,11 @@ window.addEventListener('keydown', (e) => {
   // (or Ctrl) of a pair as a repeat because the shared virtual key is already down, so
   // dropping repeats left the left flipper dead while the right one was held.
   shiftCheck(e);
+  if (derbyOn) {   // the race: either flipper (or Space / Enter) is the one button
+    if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) derbyPress(KL.has(e.code) ? 'left' : 'right'); }
+    return;
+  }
+  if (derbyT > 0) { if (KL.has(e.code) || KR.has(e.code) || e.code === 'Space') e.preventDefault(); return; }
   if (KL.has(e.code)) { e.preventDefault(); if (!keyHeld.left.has(e.code)) { keyHeld.left.add(e.code); applyFlips(); } return; }
   if (KR.has(e.code)) { e.preventDefault(); if (!keyHeld.right.has(e.code)) { keyHeld.right.add(e.code); applyFlips(); } return; }
   if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
@@ -266,6 +304,7 @@ const touches = new Map();
 const cv = renderer.domElement;
 cv.addEventListener('touchstart', (e) => {
   e.preventDefault();
+  if (derbyOn) { for (const t of e.changedTouches) derbyPress(t.clientX < window.innerWidth / 2 ? 'left' : 'right'); return; }
   if (mode !== 'play') { startGame(); return; }
   // drop touches whose touchend never arrived
   const live = new Set([...e.touches].map((t) => t.identifier));
@@ -301,7 +340,7 @@ cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', to
 window.addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 window.addEventListener('pagehide', releaseAll);
-cv.addEventListener('mousedown', () => { if (mode !== 'play') startGame(); });
+cv.addEventListener('mousedown', (e) => { if (derbyOn) { derbyPress(e.clientX < window.innerWidth / 2 ? 'left' : 'right'); return; } if (mode !== 'play') startGame(); });
 for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', () => startGame());
 document.getElementById('storyBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('story'); });
 document.getElementById('arcadeBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('arcade'); });
@@ -349,6 +388,7 @@ const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'sh
 function progressNow() {
   if (mode !== 'play') return [''];
   const m = game.mission;
+  if (m?.derby) return ['THE MIDWAY DERBY'];
   if (m) return [`${m.label} ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
   if (game.spellLit) return ['VAULT LIT', null, true];
@@ -361,6 +401,13 @@ function frame(now) {
   // up to 66 ms per frame is simulated in full (real time down to 15 fps; slower than that, the game slows rather than jumps)
   const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.066, rawDt);
   last = now;
+  if (derbyOn) {   // the table stands still: only the race moves and draws
+    derby.frame(rawDt);
+    audio.update(dt, { rollSpeed: 0, rampSpeed: 0, charge: game.charge });
+    return;
+  }
+  const still = derbyT > 0;
+  if (still) derbyCut(dt);
   spinCool -= dt;
 
   // plunger pull
@@ -370,12 +417,12 @@ function frame(now) {
     if (Math.floor(table.plunger * 10) !== Math.floor(before * 10)) audio.plungerTick();
   }
   // physics at 1200 Hz
-  acc += dt;
+  acc += still ? 0 : dt;
   let n = Math.min(130, Math.floor(acc / DT));
   acc -= n * DT; if (acc > DT * 4) acc = 0;
   while (n-- > 0) { if (bot) bot.tick(DT); table.step(); }
   table.events.length = 0;
-  game.update(dt);
+  if (!still) game.update(dt);
   if (mode === 'attract' && bot && table.balls.some((b) => b.mode === 'shooter')) { /* bot plunges */ }
   if (mode === 'over') { overT += dt; if (overT > 8) { hud.card('overCard', false); attract(); } }
 
@@ -430,4 +477,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // debug handle
-window.__pin = { G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };
+window.__pin = { derby: () => derby, derbyOn: () => derbyOn, G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };

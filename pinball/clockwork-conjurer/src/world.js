@@ -10,6 +10,7 @@ import { FX } from './fx.js';
 import * as T from './textures.js';
 import * as S from './surfaces.js';
 import { loadModel } from './models.js';
+import rosetteUrl from './derby/art/rosette.webp';
 
 const R = L.BALL_R;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -130,6 +131,7 @@ export class World {
     this.buildInserts();
     this.buildBeacons();
     this.buildSigils();
+    this.buildWake();
     this.buildBall();
     this.loadModels();
 
@@ -579,7 +581,10 @@ export class World {
     const pts = ramp.p.filter((_, i) => i % 2 === 0).map((p) => V(p[0], p[1], p[2] + R));
     // trim the tail where it reaches the playfield (the ball drops out of the tube there)
     const keep = pts.filter((p, i) => i < pts.length * 0.5 || p.y > R + 10);
-    const tube = new THREE.Mesh(tubeAlong(keep, 17, 260, 14), M.glassTube); tube.userData.noShadow = true; tg.add(tube);
+    // (its own glass: it glows orange once the alembic's fire is back, chapter II)
+    this.rampTubeM = M.glassTube.clone(); this.rampTubeM.emissive = new THREE.Color(0xff8c1a); this.rampTubeM.emissiveIntensity = 0;
+    const tube = new THREE.Mesh(tubeAlong(keep, 17, 260, 14), this.rampTubeM); tube.userData.noShadow = true; tg.add(tube);
+    this.rampPts = keep;
     const tor = new THREE.TorusGeometry(17.5, 1.6, 6, 24);
     for (let i = 3; i < keep.length - 2; i += 9) {
       const ring = new THREE.Mesh(tor, M.copper); ring.position.copy(keep[i]);
@@ -749,6 +754,79 @@ export class World {
     }
     this.pages = []; this.pageCur = -1;
     this.backbox = bb;
+  }
+
+  // -------------------------------------------------------------- the machines wake (Stage B "What wakes up")
+  // Each chapter won wakes one machine and it stays awake: for the rest of the game, and in story
+  // mode for as long as its page is saved (this.pages). Asleep they stand frozen in the Still.
+  //   I   Cinder breathes again and snorts steam; the astrolabe spinner glows gold
+  //   II  the furnace glows behind the alembic ramp and the glass tube runs orange
+  //   III the orrery turns again (frozen still until then)
+  //   IV  the winner's rosette hangs on the back panel
+  buildWake() {
+    const dot = T.softDot(), tg = this.tg;
+    const glow = (color, size, at) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      sp.scale.setScalar(size); sp.position.copy(at); sp.userData.noShadow = true; tg.add(sp); return sp;
+    };
+    this.wake = { k: [0, 0, 0, 0], pop: [0, 0, 0, 0], snortT: 4, orr: 0 };
+    // I: a gold halo round the astrolabe plate
+    this.astroGlow = glow(0xffc860, 72, V(32, 560, 24));
+    // II: the furnace behind the ramp: an ember glow under the tube's top bend and a warm light
+    const top = this.rampPts.reduce((a, p) => (p.y > a.y ? p : a), this.rampPts[0]);
+    this.furnaceGlow = glow(0xff5a10, 130, top.clone().add(new THREE.Vector3(0, -6, -14)));
+    this.furnaceLight = new THREE.PointLight(0xff6a20, 0, 420, 1.6); this.furnaceLight.position.copy(top).add(new THREE.Vector3(0, 10, -20)); tg.add(this.furnaceLight);
+    // IV: the rosette on the back panel, right of the storm window
+    const tex = new THREE.TextureLoader().load(rosetteUrl); tex.colorSpace = THREE.SRGBColorSpace;
+    const ros = new THREE.Mesh(new THREE.PlaneGeometry(46, 80), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: 0xe8e0d0 }));
+    const piv = new THREE.Group(); piv.position.set(505, 262, -993); ros.position.y = -38; piv.add(ros); piv.visible = false;
+    this.backbox.add(piv); this.rosette = piv;
+  }
+  // where Cinder's snout is (found once the dragon model is in), for the steam snort
+  dragonSnout() {
+    if (this._snout !== undefined) return this._snout;
+    const m = this.dragon; if (!m) return null;
+    m.updateMatrixWorld(true);
+    let best = null, bx = Infinity; const v = new THREE.Vector3(), inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position, mw = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); if (v.x < bx) { bx = v.x; best = v.clone(); } }
+    });
+    this._snout = best ? this.tg.worldToLocal(m.localToWorld(best)) : null;
+    return this._snout;
+  }
+  snort(big = false) {
+    const p = this.dragonSnout(); if (!p) return;
+    this.fx.emit(p, { n: big ? 26 : 12, color: 0xd8d4cc, speed: big ? 70 : 45, up: 0.6, life: big ? 2.2 : 1.6, gravity: -18, size: big ? 26 : 18, grow: 40, drag: 1.2, alpha: 0.35 });
+  }
+  updateWake(dt, time) {
+    const W = this.wake;
+    for (let i = 0; i < 4; i++) { W.k[i] += ((this.pages[i] ? 1 : 0) - W.k[i]) * Math.min(1, dt * 2); W.pop[i] = Math.max(0, W.pop[i] - dt * 0.6); }
+    const [k1, k2, k3, k4] = W.k;
+    // I
+    if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(time * 1.1) * 0.8 * k1;   // slow clockwork breathing (still while asleep)
+    if (this.pages[0]) { W.snortT -= dt; if (W.snortT <= 0) { W.snortT = 9 + Math.random() * 7; this.snort(); } }
+    this.astroGlow.material.opacity = k1 * (0.6 + Math.min(0.5, Math.abs(this.spinVel) * 0.02) + 0.08 * Math.sin(time * 3)) + W.pop[0];
+    // II
+    const fl = 0.85 + 0.1 * Math.sin(time * 7.3) + 0.06 * Math.sin(time * 13.1);
+    this.furnaceGlow.material.opacity = k2 * 0.55 * fl + W.pop[1];
+    this.furnaceLight.intensity = (k2 * fl + W.pop[1] * 2) * 2400;
+    this.rampTubeM.emissiveIntensity = k2 * 1.2 * fl + W.pop[1] * 3;
+    this.rampTubeM.opacity = (this.lite ? 0.3 : 0.14) + k2 * 0.14;
+    // III: frozen until its page is back, then it eases into its turn
+    W.orr = k3;
+    // IV
+    this.rosette.visible = k4 > 0.02;
+    this.rosette.scale.setScalar(Math.min(1, k4 * 1.15) * (1 + W.pop[3] * 0.5));
+    this.rosette.rotation.z = Math.sin(time * 1.3) * 0.05 + Math.sin(time * 9) * 0.12 * W.pop[3];
+  }
+  // the moment a machine wakes (the page has just returned)
+  wakeFx(i) {
+    this.wake.pop[i] = 1;
+    if (i === 0) { this.snort(true); this.wake.snortT = 6; this.flash(V(32, 560, 30), 0xffc860, 120, 0.6); }
+    if (i === 1) { const p = this.furnaceGlow.position; this.fx.emit(p, { n: 40, color: 0xff7a20, speed: 120, up: 1, life: 1.2, gravity: -20, size: 6, drag: 0.6, alpha: 0.9 }); }
+    if (i === 2) { const p = this.orrery.getWorldPosition(new THREE.Vector3()); this.fx.emit(this.tg.worldToLocal(p), { n: 40, color: 0xbfe6ff, speed: 90, up: 0.4, life: 1.4, gravity: 30, size: 4, drag: 0.6, alpha: 0.9 }); }
   }
 
   // -------------------------------------------------------------- bumper zap
@@ -1178,9 +1256,10 @@ export class World {
     this.cage.rotation.y += dt * (0.3 + charge * 2);
     this.reactorLight.intensity = (1.3 + charge * 2.5 + this.plasmaU.flash.value * 6) * 108 * this.gi;
     const bx = g ? g.bonusX : 1;
-    for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5);
-    if (this.orreryModel) this.orreryModel.rotation.y += dt * 0.35 * (0.5 + bx * 0.5);
-    if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(time * 1.1) * 0.8;   // slow clockwork breathing
+    this.updateWake(dt, time);
+    const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
+    for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5) * orr;
+    if (this.orreryModel) this.orreryModel.rotation.y += dt * 0.35 * (0.5 + bx * 0.5) * orr;
     // grimoire: hovers and flaps; slams shut on mission start
     this.bookSlam = Math.max(0, this.bookSlam - dt);
     const open = this.bookSlam > 0 ? 0 : 0.55 + Math.sin(time * 2.2) * 0.18;
@@ -1310,6 +1389,7 @@ export class World {
     this.lampLow.castShadow = false;
     // (without bloom the glass tube loses its glow: a little more glass shows the ramp)
     Object.assign(this.M.glassTube, { opacity: 0.3, envMapIntensity: 0.9 });
+    Object.assign(this.rampTubeM, { opacity: 0.3, envMapIntensity: 0.9 });
     this.tg.traverse((o) => {
       const m = o.material;
       if (o.isMesh && m?.isMeshPhysicalMaterial && m.clearcoat && !m.transparent) {   // (glass keeps its gloss: it is most of its look)
@@ -1407,7 +1487,7 @@ export class World {
       case 'launch': fx.emit(V(506, 70, 10), { n: 6, color: 0x8a847a, speed: 60, up: 0.4, life: 0.7, gravity: 0, size: 8, grow: 12, alpha: 0.18 }); break;
     }
   }
-  pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; }
+  pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; if (i < 4) this.wakeFx(i); }
   missionStart() { this.bookSlam = 2.2; this.plasmaU.flash.value = 1; }
   overload() { this.blackout = 1.0; }
 }

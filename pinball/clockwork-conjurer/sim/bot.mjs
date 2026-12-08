@@ -19,12 +19,15 @@ export function runGame(seed, opts = {}) {
     if (e.type === 'deckEnter') deckVisits.push({ start: e.t });
     if (e.type === 'deckDrain' && deckVisits.length) deckVisits[deckVisits.length - 1].len = e.t - deckVisits[deckVisits.length - 1].start;
   });
-  g.onUi((u) => { if (u.type === 'stuck') stuck.push([Math.round(u.x), Math.round(u.y), u.world]); });
+  // the Midway Derby video mode (chapter 4) is not simulated: a place is drawn (1st about half the time)
+  let derbyDue = false;
+  g.onUi((u) => { if (u.type === 'stuck') stuck.push([Math.round(u.x), Math.round(u.y), u.world]); if (u.type === 'derbyStart') derbyDue = true; });
   g.start(opts.story);
   const maxT = opts.maxT ?? 1200;
   while (!g.over && t.time < maxT) {
     for (let i = 0; i < 24; i++) { bot.tick(DT); t.step(); }
     g.update(24 * DT);
+    if (derbyDue) { derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
   }
   return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over };
 }

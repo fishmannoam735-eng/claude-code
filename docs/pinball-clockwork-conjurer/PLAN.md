@@ -271,6 +271,29 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    2026-12-08 balance (Noam: chapter 1 rate felt too low): bot, 80 games: 60 spins in 45 s was
    won 34% (a clean left orbit gives ~18-21 spins, so 60 needs ~3 clean shots). Now 40 spins
    (~2 clean shots): won 53%.
+4d. Stage C step 2, the Midway Derby and the machines waking (2026-12-08):
+   Chapter IV is a video mode. The Vault holds the ball, the chapter title shows for 1.6 s over
+   the stilled table (no camera glance), the screen cuts to black and opens on "Isadora's
+   Midway Derby" inside a brass screen frame. src/derby/derby.js is a start/stop copy of the
+   standalone Midway Derby (derby-app on branch claude/derby-standalone-app; that app and the
+   Puzzle Break copy apps/web/public/derby.html are unchanged): same lane, holes, six horses,
+   rivals Biscuit, Comet, Dandy, Pepper and Sunny at Normal, Walk 1 / Trot 2 / Gallop 3, gold
+   ring +1, hot streak, first to 15 steps; same crowd, cheer, gasp, groan, roar and race-caller
+   recordings with captions. It draws with the table's renderer (own scene and bloom) while the
+   pinball scene stands still: no physics, timers, shadow or mirror redraw. Controls are the
+   app's one-button mode: the arrow swings by itself, a flipper (or Space / Enter, or a tap on
+   either half of a phone) stops it, the power bar fills, a flipper rolls. The result card
+   returns to the table on a flipper press or after 7.5 s: the screen cuts back and the Vault
+   lets the ball go with a 5 s ball save. 1st place returns page IV + 250K; 2nd 100K and 3rd
+   50K, and the chapter stays lit (4th to 6th: stays lit). Art and sounds about 1.3 MB.
+   Bot sim: the race is not simulated, a place is drawn (1st 50%). The attract show skips it.
+   Machines wake for chapters I to IV (src/world.js buildWake): asleep they stand frozen in
+   the Still; a returned page wakes its machine with a burst and it stays awake for the game,
+   and in story mode from the saved pages. I: Cinder breathes again and snorts steam now and
+   then, the astrolabe spinner glows gold (brighter as it spins). II: a furnace glow and warm
+   light behind the alembic ramp, the glass tube runs orange. III: the orrery turns again.
+   IV: the winner's rosette hangs on the back panel. (Cinder's eyes and head follow come with
+   his growth in step 4.)
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

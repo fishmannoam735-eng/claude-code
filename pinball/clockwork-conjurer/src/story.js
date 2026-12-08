@@ -5,7 +5,6 @@
 // guesses for the bot balance pass (Stage C step 5).
 //
 // Stand-ins until their own step of Stage C (marked `standIn`):
-//   4 Midway Derby: the real Derby video mode comes in step 2 (until then: the L-A-B lanes).
 //   5 Ink Trial: the runes in the order shown (step 3; until then: any order).
 //   6 Potion: the crystals in the vat's colour order (step 3; until then: any order).
 //   7 Lights Out: Cinder's flame lighting one shot at a time (step 3; until then: any 4 shots).
@@ -37,8 +36,10 @@ export const CHAPTERS = [
     page: "The orrery keeps this workshop's time. Stop the orrery and the clock stops too, but only inside these walls. I think.",
   },
   {
-    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'RIDE THE L-A-B LANES ×3', reward: 250000, time: 45, standIn: 'the Derby video mode arrives in the next step',
-    steps: [{ need: 'lane', count: 3, label: 'LANES', how: 'Roll through the L-A-B LANES at the top (send the ball round an orbit)' }],
+    // a video mode: the Vault holds the ball and the back panel becomes Isadora's Midway Derby
+    // (src/derby). 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
+    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIN THE MIDWAY DERBY', reward: 250000, time: 45, derby: true,
+    steps: [{ need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel: a flipper stops the swinging arrow, a flipper rolls the ball. First to 15 steps wins' }],
     beat: "Isadora's wind-up funfair horses are frozen mid-race.",
     start: ['Cinder', 'The funfair horses froze mid-race. Ride them home, apprentice!'],
     win: ['Cinder', 'First past the post! The rosette holds a page.'],
@@ -87,6 +88,8 @@ export const FINALE = {
   win: ['Isadora', 'You found every page. Thank you, Conjurer.'],
 };
 
+export const DERBY_PAY = { 2: 100000, 3: 50000 };
+export const DERBY_LOSE_LINE = ['Cinder', 'So close! The horses will race again.'];
 export const LOSE_LINE = ['Cinder', 'The page fades. We will try again.'];
 export const FIRST_LINE = ['Narrator', 'The workshop is silent. Somewhere in the dark, a key waits to be turned.'];
 export const DONE_LINE = ['Narrator', 'The clocks run again. A new Conjurer has come.'];
