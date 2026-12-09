@@ -199,8 +199,8 @@ document.body.append(cut);
 let derbyT = -1, derbyOn = false, derby = null;
 // The Derby (and the recorded sound) load after the table is up: on the site they are separate
 // files, so the table opens sooner; in the single-file preview they are already inside.
-let getDerby = null, derbyLoading = null;
-const loadDerby = () => (derbyLoading ??= import('./derby/derby.js').then((m) => { getDerby = m.getDerby; }, (e) => { derbyLoading = null; console.warn('derby', e); }));
+let getDerby = null, derbyLoading = null, derbySilence = null;
+const loadDerby = () => (derbyLoading ??= import('./derby/derby.js').then((m) => { getDerby = m.getDerby; derbySilence = m.silence; }, (e) => { derbyLoading = null; console.warn('derby', e); }));
 let endT = 0;   // the ending scene (seconds left): the table stands still
 function derbyCut(dt) {   // the moment between the Vault and the race
   derbyT -= dt;
@@ -430,8 +430,16 @@ const touchEnd = (e) => {
 };
 cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
 window.addEventListener('blur', releaseAll);
-document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
-window.addEventListener('pagehide', releaseAll);
+// Every sound stops when the player leaves for the app or the page is hidden (a frame that is
+// taken away may keep its sound running on some phones), and comes back with the page.
+function quiet(off) {
+  if (off) { sound.hush(); audio.ctx?.suspend(); derbySilence?.(true); }
+  else if (!document.hidden && !left) { audio.ctx?.resume(); derbySilence?.(false); }
+}
+let left = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); quiet(document.hidden); });
+window.addEventListener('pagehide', () => { releaseAll(); quiet(true); });
+window.addEventListener('pageshow', () => quiet(false));
 cv.addEventListener('mousedown', (e) => { if (derbyOn) { derbyPress(e.clientX < window.innerWidth / 2 ? 'left' : 'right'); return; } if (mode !== 'play') startGame(); });
 for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', () => startGame());
 // In the app: Back to games on both cards and beside the switches, and the level on the start card
@@ -439,11 +447,11 @@ if (FRAMED) {
   for (const id of ['benchBtn', 'testBtn']) document.getElementById(id).style.display = 'none';   // tools stay on the preview
   for (const box of document.querySelectorAll('#startCard .box, #overCard .box')) {
     const b = document.createElement('button'); b.className = 'small back'; b.textContent = 'BACK TO GAMES';
-    b.addEventListener('click', (e) => { e.stopPropagation(); tellApp({ type: 'exit' }); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); left = true; quiet(true); tellApp({ type: 'exit' }); });
     box.append(b);
   }
   const g = document.createElement('button'); g.id = 'gamesBtn'; g.textContent = '◀ GAMES';
-  g.addEventListener('click', (e) => { e.stopPropagation(); tellApp({ type: 'exit' }); });
+  g.addEventListener('click', (e) => { e.stopPropagation(); left = true; quiet(true); tellApp({ type: 'exit' }); });
   document.getElementById('btns').prepend(g);
 }
 {

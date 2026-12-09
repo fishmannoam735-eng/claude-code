@@ -81,6 +81,8 @@ export function cheer() {
 export function sad() { if (!ctx) return; const t = ctx.currentTime; [392, 370, 349, 262].forEach((f, i) => tone(f, t + i * 0.28, 0.4, 'triangle', 0.18)); }
 export function tickBulb() { if (!ctx) return; const t = ctx.currentTime; tone(2400, t, 0.03, 'square', 0.03); }
 
+// all quiet while the table is left or hidden, and back after
+export function silence(off) { if (!ctx) return; if (off) ctx.suspend(); else ctx.resume(); }
 export function musicStart() {}
 export function musicStop() {}
 

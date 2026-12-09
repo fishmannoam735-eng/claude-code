@@ -908,3 +908,6 @@ function buildOverlay() {
   document.body.append(el);
   return el;
 }
+
+// the table silences the race's sound when the player leaves or the page is hidden
+export const silence = (off) => A.silence(off);
