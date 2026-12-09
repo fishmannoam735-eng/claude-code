@@ -35,7 +35,10 @@ export class Sound {
     const jobs = all.sort((x, y) => rank(x) - rank(y));
     const next = () => {   // three at a time, so the page stays smooth
       const j = jobs.shift(); if (!j) return;
-      fetch(j[1]).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => { this.bufs[j[0]] = buf; }, () => {}).finally(next);
+      // (the artifact page may not fetch() its own data: addresses, so the clip is unpacked here)
+      const bin = atob(j[1].slice(j[1].indexOf(',') + 1)), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      c.decodeAudioData(u.buffer).then((buf) => { this.bufs[j[0]] = buf; }, (e) => console.warn('sound', j[0], e)).finally(next);
     };
     next(); next(); next();
   }
