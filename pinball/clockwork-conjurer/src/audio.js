@@ -112,7 +112,8 @@ export class Audio {
   update(dt, s) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
-    this.master.gain.setTargetAtTime(0.5 * this.duck, t, this.duck < 1 ? 0.12 : 0.5);
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5 * this.duck, t, this.muted !== this.wasMuted ? 0.02 : this.duck < 1 ? 0.12 : 0.5);   // SOUND OFF is silent at once
+    this.wasMuted = this.muted;
     const roll = this.muted ? 0 : Math.min(0.22, s.rollSpeed / 6000);
     this.roll.g.gain.setTargetAtTime(roll, t, 0.05); this.roll.f.frequency.setTargetAtTime(250 + s.rollSpeed * 0.3, t, 0.05);
     this.ramp.g.gain.setTargetAtTime(this.muted ? 0 : Math.min(0.12, s.rampSpeed / 6000), t, 0.05);

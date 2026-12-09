@@ -434,7 +434,7 @@ window.addEventListener('blur', releaseAll);
 // taken away may keep its sound running on some phones), and comes back with the page.
 function quiet(off) {
   if (off) { sound.hush(); audio.ctx?.suspend(); derbySilence?.(true); }
-  else if (!document.hidden && !left) { audio.ctx?.resume(); derbySilence?.(false); }
+  else if (!document.hidden && !left) { audio.ctx?.resume(); derbySilence?.(audio.muted); }
 }
 let left = false;
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); quiet(document.hidden); });
@@ -524,7 +524,7 @@ window.addEventListener('keydown', (e) => {
 });
 paintTest();
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
-document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
+document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); sound.snap(); derbySilence?.(audio.muted); e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
 const musicBtn = document.getElementById('musicBtn');
 musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF');
 musicBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); sound.setMusicOn(!sound.musicOn); musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF'); });

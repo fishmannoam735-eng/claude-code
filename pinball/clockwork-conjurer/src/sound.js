@@ -148,12 +148,13 @@ export class Sound {
   update(dt) {
     if (!this.ctx) return;
     if (this.gapT > 0 && (this.gapT -= dt) <= 0 && !this.cur) this.next();
-    const t = this.ctx.currentTime, talk = !!this.cur, tc = talk ? 0.12 : 0.5;
+    const t = this.ctx.currentTime, talk = !!this.cur, snap = t < (this.snapUntil ?? 0), tc = snap ? 0.03 : talk ? 0.12 : 0.5;   // a switch answers at once
     const music = this.muted || !this.musicOn ? 0 : LEVEL[this.level] * (talk ? 0.35 : 1);
     this.musicBus.gain.setTargetAtTime(music, t, tc);
     this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : talk ? 0.3 : 0.45, t, tc);
-    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 0.48, t, 0.05);
+    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 0.48, t, snap ? 0.03 : 0.05);
     this.a.duck = talk ? 0.5 : 1;   // the table's own sounds
   }
-  setMusicOn(on) { this.musicOn = on; this.store.set('cc-music', on ? 'on' : 'off'); }
+  snap() { if (this.ctx) { this.snapUntil = this.ctx.currentTime + 0.4; this.update(0); } }
+  setMusicOn(on) { this.musicOn = on; this.snap(); this.store.set('cc-music', on ? 'on' : 'off'); }
 }
