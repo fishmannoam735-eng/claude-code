@@ -496,5 +496,8 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    (checked: a par game on Normal earns 200), netlify-site 9b98f4d deployed to
    https://puzzle-break.netlify.app (deploy 6b196a58). The live build needs apps/web/.env from
    .env.example, or the app ships offline.
+   Fixes after Noam played it (live, netlify-site a52f305): every sound stops on Back to games
+   and while the page is hidden; SOUND and MUSIC switch within 0.25 s; chapter I was won in one
+   or two orbit shots (40 spins in 45 s), now 120 spins in 60 s (bot wins 48%).
 
 Each stage waits for Noam's yes.
