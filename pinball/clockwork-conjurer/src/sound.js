@@ -26,7 +26,7 @@ export class Sound {
     const a = this.a, c = a.ctx;
     if (!c || this.ctx) return;
     this.ctx = c;
-    this.voiceBus = c.createGain(); this.voiceBus.gain.value = 0.6; this.voiceBus.connect(c.destination);
+    this.voiceBus = c.createGain(); this.voiceBus.gain.value = 0.35; this.voiceBus.connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(c.destination);
     this.sfxBus = c.createGain(); this.sfxBus.gain.value = 0.45; this.sfxBus.connect(c.destination);
     // the workshop music and the opening line first, then the short effects, the voices and the other music
@@ -146,7 +146,7 @@ export class Sound {
     const music = this.muted || !this.musicOn ? 0 : LEVEL[this.level] * (talk ? 0.35 : 1);
     this.musicBus.gain.setTargetAtTime(music, t, tc);
     this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : talk ? 0.3 : 0.45, t, tc);
-    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 0.6, t, 0.05);
+    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 0.35, t, 0.05);
     this.a.duck = talk ? 0.5 : 1;   // the table's own sounds
   }
   setMusicOn(on) { this.musicOn = on; this.store.set('cc-music', on ? 'on' : 'off'); }
