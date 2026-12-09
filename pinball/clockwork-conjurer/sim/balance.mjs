@@ -105,3 +105,18 @@ if (mode === 'try') {
   }
   console.log(`chapter ${c} ${JSON.stringify(ovr[c] ?? {})}: won ${won} of ${N} (${Math.round((100 * won) / N)}%)  avg win at ${won ? Math.round(time / won) : '-'} s`);
 }
+
+// node sim/balance.mjs level <easy|normal|hard> [games]: the app's levels (gravity 0.82 / 1 / 1.15).
+// Average-player games from chapter I: median and middle-half scores, ball time, chapters won.
+if (mode === 'level') {
+  const { setLevel, LEVEL_CLOCK } = await import('../src/physics.js');
+  setLevel(a); const N = +b || 40, sc = [], bt = []; let won = 0, start = 0, time = 0;
+  for (let i = 0; i < N; i++) {
+    const r = runGame(51000 + i, { average: true, clock: LEVEL_CLOCK[a], story: { mode: 'story', chapter: 0, pages: [] } });
+    sc.push(r.score); bt.push(...r.ballTimes); time += r.time;
+    for (const [k, v] of Object.entries(r.stats)) { if (/^chWon/.test(k)) won += v; if (/^chStart/.test(k)) start += v; }
+  }
+  sc.sort((x, y) => x - y); bt.sort((x, y) => x - y);
+  const q = (arr, f) => arr[Math.floor((arr.length - 1) * f)];
+  console.log(`${a}: score median ${q(sc, 0.5)} (middle half ${q(sc, 0.25)}-${q(sc, 0.75)})  ball median ${Math.round(q(bt, 0.5))} s  game ${Math.round(time / N)} s  chapters ${won}/${start} (${Math.round((100 * won) / Math.max(1, start))}%)`);
+}

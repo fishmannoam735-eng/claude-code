@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as L from './layout.js';
-import { Table, DT } from './physics.js';
+import { Table, DT, setLevel, LEVEL_CLOCK } from './physics.js';
 import { Game, AUTO_START } from './rules.js';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
@@ -15,10 +15,21 @@ import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
 import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS } from './story.js';
-import { getDerby } from './derby/derby.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
+
+// ------------------------------------------------------------------ Puzzle Break
+// The app opens the table in a frame with ?level=easy|normal|hard: the level sets the slope.
+// The table tells the app when a game starts and ends, and when the player wants to leave.
+const LEVEL = ['easy', 'normal', 'hard'].includes(Q.get('level')) ? Q.get('level') : 'normal';
+setLevel(LEVEL);
+const FRAMED = (() => { try { return window.parent !== window; } catch { return true; } })();
+function tellApp(msg) {
+  if (!FRAMED) return;
+  try { window.parent.postMessage({ source: 'clockwork-conjurer', table: 'clockwork', level: LEVEL, ...msg }, location.origin === 'null' ? '*' : location.origin); } catch { /* no app */ }
+}
+const HI_KEY = LEVEL === 'normal' ? 'cc_hi' : 'cc_hi_' + LEVEL;
 
 // ------------------------------------------------------------------ setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -34,7 +45,7 @@ renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 
 const table = new Table();
-const game = new Game(table);
+const game = new Game(table, { clock: LEVEL_CLOCK[LEVEL] });
 const world = new World(renderer, table);
 const camera = new THREE.PerspectiveCamera(44, 1, 5, 12000);
 camera.layers.enable(2);   // the dragon (kept out of the ball's mirror)
@@ -120,6 +131,7 @@ function startGame(m = playMode) {
   hud.card('startCard', false); hud.card('overCard', false);
   document.getElementById('attract').classList.remove('on');
   hud.setScore(0); hud.setBall(1);
+  tellApp({ type: 'new' });
   if (testReady) paintTest();
 }
 function attract() {
@@ -185,11 +197,16 @@ const cut = document.createElement('div'); cut.id = 'd-cut';
 cut.style.cssText = 'position:fixed;inset:0;z-index:31;background:#000;opacity:0;pointer-events:none;transition:opacity .35s';
 document.body.append(cut);
 let derbyT = -1, derbyOn = false, derby = null;
+// The Derby (and the recorded sound) load after the table is up: on the site they are separate
+// files, so the table opens sooner; in the single-file preview they are already inside.
+let getDerby = null, derbyLoading = null;
+const loadDerby = () => (derbyLoading ??= import('./derby/derby.js').then((m) => { getDerby = m.getDerby; }, (e) => { derbyLoading = null; console.warn('derby', e); }));
 let endT = 0;   // the ending scene (seconds left): the table stands still
 function derbyCut(dt) {   // the moment between the Vault and the race
   derbyT -= dt;
   if (derbyT < 0.4) cut.style.opacity = '1';
   if (derbyT > 0) return;
+  if (!getDerby) { derbyT = 0.05; loadDerby(); return; }   // still on its way: stay on black a moment longer
   derbyT = -1;
   releaseAll(); table.setFlip('left', false); table.setFlip('right', false);
   hud.clearCards();
@@ -301,7 +318,12 @@ game.onUi((u) => {
     case 'bonus': hud.setScore(u.total); hud.banner('BONUS ' + u.pts.toLocaleString('en-US'), '× ' + u.x); break;
     case 'over':
       mode = 'over'; overT = 0; sound.say('gameOver');
-      document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US');
+      {
+        const best = Number(store.get(HI_KEY)) || 0;
+        if (u.score > best) store.set(HI_KEY, String(u.score));
+        document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US') + (u.score > best && best > 0 ? ' · NEW BEST' : best ? ' · BEST ' + best.toLocaleString('en-US') : '');
+        tellApp({ type: 'over', score: u.score, mode: playMode, chapter: game.chapter });
+      }
       showProgress();
       hud.card('overCard', true); paintTest();
       break;
@@ -412,6 +434,23 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 window.addEventListener('pagehide', releaseAll);
 cv.addEventListener('mousedown', (e) => { if (derbyOn) { derbyPress(e.clientX < window.innerWidth / 2 ? 'left' : 'right'); return; } if (mode !== 'play') startGame(); });
 for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', () => startGame());
+// In the app: Back to games on both cards and beside the switches, and the level on the start card
+if (FRAMED) {
+  for (const id of ['benchBtn', 'testBtn']) document.getElementById(id).style.display = 'none';   // tools stay on the preview
+  for (const box of document.querySelectorAll('#startCard .box, #overCard .box')) {
+    const b = document.createElement('button'); b.className = 'small back'; b.textContent = 'BACK TO GAMES';
+    b.addEventListener('click', (e) => { e.stopPropagation(); tellApp({ type: 'exit' }); });
+    box.append(b);
+  }
+  const g = document.createElement('button'); g.id = 'gamesBtn'; g.textContent = '◀ GAMES';
+  g.addEventListener('click', (e) => { e.stopPropagation(); tellApp({ type: 'exit' }); });
+  document.getElementById('btns').prepend(g);
+}
+{
+  const n = document.createElement('p'); n.className = 'keys'; n.id = 'levelNote';
+  n.textContent = { easy: 'Level: Easy · a flatter table, the ball rolls slower', normal: 'Level: Normal', hard: 'Level: Hard · a steeper table, the ball rolls faster' }[LEVEL];
+  if (FRAMED || Q.has('level')) document.getElementById('storyProg').after(n);
+}
 document.getElementById('storyBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('story'); });
 document.getElementById('arcadeBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame('arcade'); });
 // New story: a second tap erases the saved pages (so a stray tap cannot)
@@ -602,4 +641,5 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // debug handle
+sound.preload().then(() => loadDerby());   // after the table: the sound pack, then the Derby
 window.__pin = { derby: () => derby, derbyOn: () => derbyOn, G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, sound, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };

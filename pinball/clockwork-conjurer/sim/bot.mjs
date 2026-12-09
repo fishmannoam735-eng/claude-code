@@ -42,7 +42,7 @@ export function aimFor(fid, want) {
 export function runGame(seed, opts = {}) {
   const rng = mulberry32(seed);
   const t = new Table({ rng });
-  const g = new Game(t, { rng });
+  const g = new Game(t, { rng, clock: opts.clock });
   const bot = new Bot(t, rng, opts.skill ?? (opts.average ? AVERAGE : undefined));
   if (opts.average) { bot.want = () => wanted(g, t); bot.aimFor = aimFor; }
   const ballTimes = [], stuck = [], deckVisits = [];

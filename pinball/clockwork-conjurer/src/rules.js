@@ -12,6 +12,7 @@ export class Game {
     this.t = table;
     this.ui = [];
     this.rng = opts.rng ?? Math.random;
+    this.clock = opts.clock ?? 1;   // the app's level: chapter clocks are longer on Easy, shorter on Hard
     this.stats = {};
     table.on((e) => this.onTable(e));
     this.reset();
@@ -105,7 +106,7 @@ export class Game {
   startChapter(b) {
     const ch = this.current(), s = ch.steps[0];
     this.spellLit = false;
-    this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time };
+    this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time * this.clock };
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     const shuffle = () => { const a = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order

@@ -1,7 +1,6 @@
 // Recorded sound (Stage D): the voices, one line at a time with each speaker's treatment,
 // the recorded sound effects, and the music in three levels: quiet suspense, play and urgent.
 // Shares the table's AudioContext (audio.js); a line ducks the music, the table and the effects.
-import { VOICE, SFX, MUSIC } from './sound/index.js';
 import SCRIPT from '../art/voice/script.json';
 
 const WHO = Object.fromEntries(SCRIPT.map((l) => [l.k, l.who]));
@@ -17,18 +16,25 @@ export class Sound {
   constructor(audio, store) {
     this.a = audio; this.store = store;
     this.musicOn = store.get('cc-music') !== 'off';
-    this.bufs = {}; this.queue = []; this.cur = null; this.gapT = 0; this.said = {};
+    this.bufs = {}; this.lines = {}; this.queue = []; this.cur = null; this.gapT = 0; this.said = {};
     this.track = null; this.level = 'quiet'; this.tracks = {};   // name -> { src, g }
   }
 
   // once the table's AudioContext exists (after the first tap): buses, then decode every clip
+  // the clips are a separate file on the site: start fetching it early, decode once there is a context
+  preload() { return (this.pack ??= import('./sound/index.js').catch((e) => { this.pack = null; console.warn('sound pack', e); return null; })); }
   attach() {
     const a = this.a, c = a.ctx;
     if (!c || this.ctx) return;
     this.ctx = c;
+    this.preload().then((p) => p && this.decode(p));
     this.voiceBus = c.createGain(); this.voiceBus.gain.value = 0.48; this.voiceBus.connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(c.destination);
     this.sfxBus = c.createGain(); this.sfxBus.gain.value = 0.45; this.sfxBus.connect(c.destination);
+  }
+  decode({ VOICE, SFX, MUSIC }) {
+    const c = this.ctx;
+    this.lines = VOICE;
     // the workshop music and the opening line first, then the short effects, the voices and the other music
     const all = [...Object.entries(MUSIC).map(([k, u]) => ['m:' + k, u]), ...Object.entries(VOICE).map(([k, u]) => ['v:' + k, u]), ...Object.entries(SFX).map(([k, u]) => ['s:' + k, u])];
     const rank = (j) => (j[0] === 'm:workshop' || j[0] === 'v:first' ? 0 : j[0][0] === 's' ? 1 : j[0][0] === 'v' ? 2 : 3);
@@ -48,7 +54,7 @@ export class Sound {
   // say(key): 'story' lines queue (up to 3 waiting); a 'call' is dropped if someone is talking
   // or it was said in the last 6 s. True when the line will be heard.
   say(key, kind = 'story') {
-    if (!this.ctx || this.muted || !VOICE[key]) return false;
+    if (!this.ctx || this.muted || !(key in this.lines)) return false;
     const now = this.ctx.currentTime;
     if (kind === 'call' && (this.cur || this.queue.length || now - (this.said[key] ?? -99) < 6)) return false;
     if (this.queue.length >= 3) this.queue.shift();

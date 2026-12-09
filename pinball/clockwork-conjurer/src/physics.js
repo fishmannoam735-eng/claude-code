@@ -4,8 +4,15 @@ import * as L from './layout.js';
 
 export const HZ = 1200;
 export const DT = 1 / HZ;
-export const G = 850;                                        // gravity along the plane, mm/s^2
-export const GV = G / Math.tan((L.TILT_DEG * Math.PI) / 180); // vertical gravity (rails, lifts)
+export let G = 850;                                          // gravity along the plane, mm/s^2
+export let GV = G / Math.tan((L.TILT_DEG * Math.PI) / 180);   // vertical gravity (rails, lifts)
+// The app's levels tilt the table more or less: Easy is flatter (a slower ball), Hard steeper.
+export const LEVEL_GRAVITY = { easy: 0.82, normal: 1, hard: 1.15 };
+export const LEVEL_CLOCK = { easy: 1.2, normal: 1, hard: 0.9 };   // chapter clocks (rules.js)
+export function setLevel(level) {
+  G = 850 * (LEVEL_GRAVITY[level] ?? 1);
+  GV = G / Math.tan((L.TILT_DEG * Math.PI) / 180);
+}
 export const VMAX = 2200;
 const R = L.BALL_R;
 const D2R = Math.PI / 180;

@@ -3,14 +3,6 @@
 // WebAssembly decoder needed).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import dragonUrl from './assets/models/c1-dragon.glb';
-import grimoireUrl from './assets/models/c2-grimoire.glb';
-import reactorUrl from './assets/models/c3-reactor.glb';
-import coilUrl from './assets/models/c4-coil.glb';
-import boilerUrl from './assets/models/c5-boiler.glb';
-import orreryUrl from './assets/models/c6-orrery.glb';
-
-const URLS = { dragon: dragonUrl, grimoire: grimoireUrl, reactor: reactorUrl, coil: coilUrl, boiler: boilerUrl, orrery: orreryUrl };
 const loader = new GLTFLoader();
 // Desktop Chrome and Firefox would read the embedded textures with fetch(); an <img> works the same
 // everywhere (as on iPhone Safari), so every browser takes that path.
@@ -26,8 +18,10 @@ function bytes(url) {
 
 // Loads a model and returns a factory: fit({ width | height | length }) → a new group whose
 // footprint is centred on the origin with its base at y = 0, scaled to the asked size (mm).
+let urls = null;
+const URLS_READY = () => (urls ??= import('./model-urls.js').then((m) => m.URLS));
 export function loadModel(name, envIntensity = 1) {
-  return new Promise((resolve, reject) => loader.parse(bytes(URLS[name]), '', (g) => {
+  return URLS_READY().then((URLS) => new Promise((resolve, reject) => loader.parse(bytes(URLS[name]), '', (g) => {
     const src = g.scene;
     src.traverse((o) => {
       if (!o.isMesh) return;
@@ -44,5 +38,5 @@ export function loadModel(name, envIntensity = 1) {
       return g2;
     };
     resolve(fit);
-  }, reject));
+  }, reject)));
 }
