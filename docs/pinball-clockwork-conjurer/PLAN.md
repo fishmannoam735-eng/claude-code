@@ -428,6 +428,12 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    strikeNow) and 10 urgent re-takes (Eleven v4 tags [urgently], [excited], [shouting]) in
    art/voice/urgent. Published as the "Clockwork Conjurer urgency and music" artifact.
    Stage D so far: 47.5 credits.
+   Noam chose Sonilo; keep the first recording of ch2start, ch3start, ch7flame, ch9strike,
+   jackpot; urgent for ch4start, ch8start, lastBall, wing, overload; no redo.
+   Music (35.7 credits): the six tracks in two takes each in art/music/takes (Sonilo gives AAC
+   at -14 LUFS); art/music/loop.py makes each a seamless loop (the last 1.5 s fade into the
+   first 1.5 s, -4 dB, 80 kbps; the ending is not looped). Published as the "Clockwork
+   Conjurer music" artifact for Noam's takes. Stage D so far: 83.2 credits.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
