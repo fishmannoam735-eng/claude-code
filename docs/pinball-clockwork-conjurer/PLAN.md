@@ -492,5 +492,9 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    under 390 px). App preview: https://claude.ai/artifact/8hGgtxnZGqowVc9uy5MXLL. Migrations
    0017/0018 are written, not applied. Go-live steps: apply them, build:static + inline.py into the
    netlify-site branch with the table pages, deploy.
+   LIVE 2026-12-09 (Noam: "publish to Netlify"): migrations 0017/0018 applied to Supabase
+   (checked: a par game on Normal earns 200), netlify-site 9b98f4d deployed to
+   https://puzzle-break.netlify.app (deploy 6b196a58). The live build needs apps/web/.env from
+   .env.example, or the app ships offline.
 
 Each stage waits for Noam's yes.
