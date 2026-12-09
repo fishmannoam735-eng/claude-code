@@ -457,6 +457,10 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    ending for 34 s after the story; quiet while a chapter waits for the next ball; no music
    in the Derby; the workshop clock ticks every 1 s, 0.5 s when urgent, 0.25 s in the last
    10 s. Music levels 0.2 / 0.38 / 0.6. A MUSIC switch beside SOUND (remembered).
+   Mix set by ear with Noam (2026-12-09): music as recorded; table synth master 0.5, recorded
+   effects 0.45 (0.3 under speech); voices 0.48. Isadora has no repeating echo, only a soft 1.1 s
+   room, so her words stay clear. Clips are unpacked with atob, never fetch(): the artifact page
+   may not fetch its own data: addresses, and with fetch nothing played there.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
