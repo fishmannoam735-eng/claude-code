@@ -464,4 +464,25 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
+   Stage 5 plan (2026-12-09, waiting for Noam's yes). The app with the other tables lives on
+   branch claude/crowns-wooden-tray: each table is one page in apps/web/public run in a frame
+   (PinballPage), listed in games/pinball/pinball.ts, and posts {source, type: over|new|exit,
+   score, level} to the app, which sends the score to Supabase (pinball_scores, contest).
+   5a. Merge claude/crowns-wooden-tray into this branch; check the app builds and tests pass.
+   5b. Table side: ?level=easy|normal|hard sets the slope (gravity 0.82x / 1x / 1.15x, normal is
+       today's tuning; bot sim each level). In a frame: a Back to games button, and the
+       over/new/exit messages with source 'clockwork-conjurer'. Best per level in cc_hi,
+       cc_hi_easy, cc_hi_hard. Both Story and Arcade games count.
+   5c. Site build: the 17.9 MB single file is too slow for a phone (the other tables are 1.3 to
+       5.3 MB). public/clockwork.html holds the table and models (about 8 MB); music, voices
+       and the Derby mode come from public/clockwork/ after the table is up. The artifact
+       preview keeps its single file.
+   5d. App side: table 'clockwork' (db 'clockwork', brass colour, How to play text), routes
+       /arcade/clockwork/:level, the Speed & skill shelf box and sheet, Rankings and Profile.
+   5e. Shelf pictures (thumb and hero) from in-game renders, free.
+   5f. Migration 0017: game_id 'clockwork', table check, starting pars from the bot sim.
+       Applied to the live database only at go-live, with Noam's yes.
+   5g. Preview the whole app as a claude.ai artifact (the static build); online scores are off
+       there. Netlify only when Noam says.
+
 Each stage waits for Noam's yes.
