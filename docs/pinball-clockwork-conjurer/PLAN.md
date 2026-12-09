@@ -414,6 +414,20 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    Redo boxes, take A or B per effect, clips loudness-matched: voices -16 LUFS, effects
    -18 LUFS, mono 64k) published as the "Clockwork Conjurer recordings" artifact for Noam's
    choices. Stage D so far: 39.2 credits.
+   Noam's takes: chapterStart A, pageReturn B, windKey B, furnace B, ice B, quill B, potion B,
+   lanterns B, heartbeat B, storm B, stormBreak A, snort A, growl B, roar A; no line redone.
+   Noam then asked for urgency in the right moments and quiet suspense elsewhere, and music
+   for the different moments (approved 2026-12-09, Stage D may go past 65). Three sound levels
+   in the game: quiet suspense (no chapter, ball in the lane, chapter openings, diary pages,
+   Lights Out: music almost gone, slow tick, low hum), play (a chapter running), urgent (last
+   15 s, one shot left, last ball, the finale's heart open: faster louder music, faster tick,
+   a callout); everything ducks under a voice; a separate Music switch. Six tracks planned:
+   workshop 60 s, chapter 60 s, hurry 30 s, Lights Out 45 s, Stillstorm 60 s, ending 30 s.
+   Audition and urgent lines (8.3 credits): the same 20 s chapter piece from ElevenLabs Music
+   v2.5 and Sonilo in art/music/audition; 4 new Cinder lines (hurry, tenSec, oneMore,
+   strikeNow) and 10 urgent re-takes (Eleven v4 tags [urgently], [excited], [shouting]) in
+   art/voice/urgent. Published as the "Clockwork Conjurer urgency and music" artifact.
+   Stage D so far: 47.5 credits.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
