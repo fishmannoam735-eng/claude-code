@@ -28,7 +28,7 @@ export class Sound {
     this.ctx = c;
     this.voiceBus = c.createGain(); this.voiceBus.connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(c.destination);
-    this.sfxBus = c.createGain(); this.sfxBus.gain.value = 0.8; this.sfxBus.connect(c.destination);
+    this.sfxBus = c.createGain(); this.sfxBus.gain.value = 0.45; this.sfxBus.connect(c.destination);
     // the workshop music and the opening line first, then the short effects, the voices and the other music
     const all = [...Object.entries(MUSIC).map(([k, u]) => ['m:' + k, u]), ...Object.entries(VOICE).map(([k, u]) => ['v:' + k, u]), ...Object.entries(SFX).map(([k, u]) => ['s:' + k, u])];
     const rank = (j) => (j[0] === 'm:workshop' || j[0] === 'v:first' ? 0 : j[0][0] === 's' ? 1 : j[0][0] === 'v' ? 2 : 3);
@@ -146,7 +146,7 @@ export class Sound {
     const t = this.ctx.currentTime, talk = !!this.cur, tc = talk ? 0.12 : 0.5;
     const music = this.muted || !this.musicOn ? 0 : LEVEL[this.level] * (talk ? 0.35 : 1);
     this.musicBus.gain.setTargetAtTime(music, t, tc);
-    this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : talk ? 0.55 : 0.8, t, tc);
+    this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : talk ? 0.3 : 0.45, t, tc);
     this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 1, t, 0.05);
     this.a.duck = talk ? 0.5 : 1;   // the table's own sounds
   }

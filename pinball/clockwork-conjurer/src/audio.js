@@ -8,7 +8,7 @@ export class Audio {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
-    this.master = c.createGain(); this.master.gain.value = 0.8;
+    this.master = c.createGain(); this.master.gain.value = 0.5;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
     this.pan = c.createStereoPanner ? (v) => { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, v)); return p; } : () => c.createGain();
@@ -112,7 +112,7 @@ export class Audio {
   update(dt, s) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
-    this.master.gain.setTargetAtTime(0.8 * this.duck, t, this.duck < 1 ? 0.12 : 0.5);
+    this.master.gain.setTargetAtTime(0.5 * this.duck, t, this.duck < 1 ? 0.12 : 0.5);
     const roll = this.muted ? 0 : Math.min(0.22, s.rollSpeed / 6000);
     this.roll.g.gain.setTargetAtTime(roll, t, 0.05); this.roll.f.frequency.setTargetAtTime(250 + s.rollSpeed * 0.3, t, 0.05);
     this.ramp.g.gain.setTargetAtTime(this.muted ? 0 : Math.min(0.12, s.rampSpeed / 6000), t, 0.05);
