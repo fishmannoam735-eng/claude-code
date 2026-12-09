@@ -10,6 +10,7 @@ import { Game, AUTO_START } from './rules.js';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
 import { Audio } from './audio.js';
+import { Sound, LINE_OF } from './sound.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
@@ -78,6 +79,7 @@ if (softwareGL) {
 // ?lite forces it, ?full forgets it.
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 if (Q.has('full')) store.set('cc-lite', null);
+const sound = new Sound(audio, store);   // the recorded voices, effects and music (Stage D)
 let BENCH = Q.has('bench');   // speed test (bench.js): measures the full picture, so never lite
 let wantLite = !BENCH && !Q.has('full') && (Q.has('lite') || store.get('cc-lite') === gpu);   // (remembered per graphics chip: a fixed driver starts full again)
 
@@ -104,7 +106,7 @@ let overT = 0;
 
 function startGame(m = playMode) {
   playMode = m; store.set('cc-mode', m);
-  audio.start();
+  audio.start(); sound.attach();
   mode = 'play'; bot = null;
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
@@ -113,7 +115,7 @@ function startGame(m = playMode) {
   hud.setPages(game.pages, game.chapter);
   const ch = game.current();
   hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE' : ch.title);
-  if (m === 'story' && !story.chapter && !story.pages.some(Boolean)) hud.story('', FIRST_LINE[0], FIRST_LINE[1]);
+  if (m === 'story' && !story.chapter && !story.pages.some(Boolean)) { hud.story('', FIRST_LINE[0], FIRST_LINE[1]); sound.say('first'); }
   if (game.chapter === 8) game.spellLit = true;   // the finale waits at the Vault
   hud.card('startCard', false); hud.card('overCard', false);
   document.getElementById('attract').classList.remove('on');
@@ -137,7 +139,7 @@ hud.card('startCard', true);
 // ------------------------------------------------------------------ events -> FX/audio
 const FLIPX = Object.fromEntries([...table.main.flippers, ...table.deck.flippers].map((f) => [f.id, f.x]));
 const BUMPI = { coil1: 0, coil2: 1, coil3: 2, crystalBumper: 3 };
-let spinCool = 0;
+let spinCool = 0, growlCool = 0;
 table.on((e) => {
   world.onTable(e);
   const x = e.ball?.x ?? e.x ?? 244;
@@ -158,7 +160,7 @@ table.on((e) => {
     case 'eject': audio.kick(x); break;
     case 'spinner': if (spinCool <= 0) { audio.spinner(x); spinCool = 0.25; } break;
     case 'sensor': if (e.id.startsWith('lane')) audio.lane(x); break;
-    case 'drain': audio.drain(); break;
+    case 'drain': audio.drain(); if (mode === 'play' && growlCool <= 0) { sound.sfx('growl', 0.7, 0.3); growlCool = 4; } break;
     case 'rampMade': audio.chime(); break;
     case 'liftStart': audio.lift(); break;
     case 'deckDrain': audio.pipe(); break;
@@ -193,6 +195,7 @@ function derbyCut(dt) {   // the moment between the Vault and the race
   hud.clearCards();
   derby = getDerby(renderer);
   derbyOn = true; document.body.classList.add('derby');
+  sound.setMusic(null, 'quiet');
   derby.open({ muted: audio.muted, onFinish: derbyDone });
   requestAnimationFrame(() => { cut.style.opacity = '0'; });
 }
@@ -204,6 +207,46 @@ function derbyDone(place) {
   requestAnimationFrame(() => requestAnimationFrame(() => { cut.style.transition = 'opacity .5s'; cut.style.opacity = '0'; }));
 }
 const derbyPress = (side) => { derby?.press(side); };
+
+// ------------------------------------------------------------------ voices, effects and music (sound.js)
+const CALLOUT = { 'SKILL SHOT': 'skill', JACKPOT: 'jackpot', 'ENCHANTMENT COMPLETE': 'enchant', HEART: 'ch9strike' };   // banners Cinder or the narrator call out
+const PAGE_FX = { wind: 'windKey', fire: 'furnace', frost: 'ice', ink: 'quill', potion: 'potion', dark: 'lanterns', reactor: 'heartbeat' };   // the machine a won page wakes
+let endMusicT = 0, snortT = 10, shooterT = 0;
+// a chapter's count moved: a rune is written, and "one more!" when one shot is left to win
+// ("now! strike the heart!" when the storm's heart needs one more strike)
+function missionVoice(m) {
+  if (m.need === 'rune') sound.sfx('quill', 0.8);
+  const left = m.count - m.got;
+  if (m.oneSaid || left !== 1 || m.count < 2) return;
+  if (m.need === 'heart') { sound.say('strikeNow'); m.oneSaid = true; }
+  else if (m.stepI === m.steps.length - 1) { sound.say('oneMore', 'call'); m.oneSaid = true; }
+}
+// each frame: the music's track and level, the urgent calls, the workshop clock and Cinder's snorts.
+// quiet suspense: no chapter (or the chapter waits for the next ball); play: a chapter runs;
+// urgent: its last 15 s, one shot left, or the storm's heart is open
+function soundNow(dt) {
+  growlCool -= dt;
+  const m = game.mission;
+  let track = sound.ctx && mode !== 'play' ? 'workshop' : null, level = 'quiet', short = false;
+  if (endMusicT > 0) { endMusicT -= dt; track = 'ending'; level = 'play'; }
+  else if (mode === 'play' && !m) { track = 'workshop'; if (game.ball > 1 && game.ball >= game.ballsTotal) level = 'play'; }   // (the last ball: a little more tension)
+  else if (mode === 'play' && !m.derby) {
+    const oneLeft = m.count - m.got === 1 && m.count > 1 && (m.need === 'heart' || m.stepI === m.steps.length - 1);
+    const urgent = !m.paused && (m.left <= 15 || oneLeft || m.need === 'heart');
+    short = !m.paused && m.left <= 10;
+    track = m.finale ? 'storm' : m.dark ? 'lightsOut' : urgent ? 'hurry' : 'chapter';
+    level = m.paused ? 'quiet' : urgent ? 'urgent' : 'play';
+    if (!m.paused && !m.hurrySaid && m.left <= 15 && m.left > 11) m.hurrySaid = sound.say('hurry', 'call');
+    if (!m.paused && !m.tenSaid && m.left <= 10 && m.left > 7) m.tenSaid = sound.say('tenSec', 'call');
+  }
+  audio.tickEvery = level === 'urgent' ? (short ? 0.25 : 0.5) : 1;
+  audio.tickVol = level === 'urgent' ? 0.07 : level === 'quiet' ? 0.05 : 0.03;
+  // Cinder snorts steam while the ball waits in the lane
+  shooterT = mode === 'play' && table.balls.some((b) => b.mode === 'shooter') ? shooterT + dt : 0;
+  if (shooterT > 4 && (snortT -= dt) <= 0) { sound.sfx('snort', 0.6); snortT = 12 + Math.random() * 8; }
+  sound.setMusic(track, level);
+  sound.update(dt);
+}
 
 game.onUi((u) => {
   if (mode === 'attract' && u.type === 'derbyStart') { setTimeout(() => game.derbyResult(1 + Math.floor(Math.random() * 4)), 0); return; }   // (the attract show skips the race)
@@ -217,34 +260,47 @@ game.onUi((u) => {
         hud.pop(u.why ? `${u.why} ${u.pts.toLocaleString('en-US')}` : u.pts.toLocaleString('en-US'), sx, sy, u.pts >= 25000, rig.mode === 'deck' && !u.why);
       }
       break;
-    case 'banner': hud.banner(u.title, u.sub); break;
+    case 'banner': hud.banner(u.title, u.sub); if (CALLOUT[u.title]) sound.say(CALLOUT[u.title], 'call'); break;
     case 'sound': audio[u.name]?.(); break;
-    case 'missionStart': world.missionStart(); audio.roar(); hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4); break;
+    case 'missionStart':
+      world.missionStart(); if (!sound.sfx('chapterStart')) audio.roar();
+      if (u.m.finale) sound.sfx('storm', 0.8, 1.2);
+      if (u.m.dark) sound.say('ch7flame');   // (after the Still's line)
+      hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4);
+      break;
+    case 'mission': missionVoice(u.m); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;
-    case 'wingSave': world.wingSave(u.side); audio.ballSaved(); break;
+    case 'wingSave': world.wingSave(u.side); audio.ballSaved(); break;   // (Cinder's "Got you!" comes with the story line)
     case 'heart': audio.heartbeat(); break;
     case 'heartHit': world.heartHit(); audio.flame(); break;
-    case 'story': hud.story(u.head, u.who, u.text, u.long); break;
-    case 'page': world.pageFound(u.i); hud.setPages(game.pages, game.chapter); break;
+    case 'story': hud.story(u.head, u.who, u.text, u.long); if (LINE_OF[u.text]) sound.say(LINE_OF[u.text]); break;
+    case 'page': {   // a page won: the chapter's machine wakes, Cinder roars, the page flies home; then his line and the diary
+      world.pageFound(u.i); hud.setPages(game.pages, game.chapter);
+      const fx = PAGE_FX[CHAPTERS[u.i]?.id];
+      if (fx) sound.sfx(fx, 0.9);
+      sound.sfx('roar', 0.6, 0.8); sound.sfx('pageReturn', 0.9, 2.2);
+      sound.say('ch' + (u.i + 1) + 'win');
+      break;
+    }
     case 'chapterWon':
       if (game.playMode === 'story') { story = { chapter: u.next, pages: u.pages, done: story.done || !!u.done }; saveStory(); }
       hud.setPages(game.pages, game.chapter);
       break;
     case 'storyDone':   // the ending: the table stands still while Isadora steps out of the grimoire
-      hud.story('', DONE_LINE[0], DONE_LINE[1]);
+      hud.story('', DONE_LINE[0], DONE_LINE[1]); sound.say('done'); endMusicT = 34;
       hud.banner('A NEW CONJURER', 'ISADORA NAMES YOU THE CLOCKWORK CONJURER');
-      endT = 11; world.ending(); audio.stormBreak(); setTimeout(() => audio.roar(), 3600);
+      endT = 11; world.ending(); if (!sound.sfx('stormBreak')) audio.stormBreak(); setTimeout(() => { if (!sound.sfx('roar')) audio.roar(); }, 3600);
       rig.aimAt([world.book.getWorldPosition(new THREE.Vector3()), world.toWorld(150, 760, 160)], 10.5);
       break;
-    case 'overload': world.overload(); audio.overload(); break;
-    case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); break;
-    case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); break;
+    case 'overload': world.overload(); audio.overload(); sound.say('overload', 'call'); break;
+    case 'tilt': hud.flashAlert('TILT', 'tilt', 3); audio.tilt(); sound.hush(); sound.say('tilt'); break;
+    case 'danger': hud.flashAlert('DANGER', 'danger', 1.4); audio.danger(); sound.say('tiltWarn', 'call'); break;
     case 'extraBall': hud.setBall(game.ball, u.of); break;
-    case 'ball': hud.setBall(u.n, u.of); if (u.n > 1) hud.banner('BALL ' + u.n, ''); break;
+    case 'ball': hud.setBall(u.n, u.of); if (u.n > 1) hud.banner('BALL ' + u.n, ''); if (u.n > 1 && u.n === u.of) sound.say('lastBall'); break;
     case 'bonus': hud.setScore(u.total); hud.banner('BONUS ' + u.pts.toLocaleString('en-US'), '× ' + u.x); break;
     case 'over':
-      mode = 'over'; overT = 0;
+      mode = 'over'; overT = 0; sound.say('gameOver');
       document.getElementById('final').textContent = 'FINAL SCORE ' + u.score.toLocaleString('en-US');
       showProgress();
       hud.card('overCard', true); paintTest();
@@ -421,7 +477,10 @@ window.addEventListener('keydown', (e) => {
 });
 paintTest();
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
-document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); audio.muted = !audio.muted; e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
+document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
+const musicBtn = document.getElementById('musicBtn');
+musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF');
+musicBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); sound.setMusicOn(!sound.musicOn); musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF'); });
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0, mirrorEvery = 2;
@@ -467,6 +526,7 @@ function frame(now) {
   if (derbyOn) {   // the table stands still: only the race moves and draws
     derby.frame(rawDt);
     audio.update(dt, { rollSpeed: 0, rampSpeed: 0, charge: game.charge });
+    sound.update(dt);
     return;
   }
   if (endT > 0 && (endT -= dt) <= 0) game.ballSave = Math.max(game.ballSave, 6);
@@ -507,6 +567,7 @@ function frame(now) {
   let roll = 0, rampSp = 0;
   for (const b of table.balls) { if (b.mode === 'play' || b.mode === 'deck') roll = Math.max(roll, Math.hypot(b.vx, b.vy)); if (b.mode === 'rail') rampSp = Math.max(rampSp, Math.abs(b.u)); }
   audio.update(dt, { rollSpeed: roll, rampSpeed: rampSp, charge: game.charge });
+  soundNow(dt);
 
   // render: one cube face for the ball reflection, shadows once, then the composer
   // (the mirror refreshes a face every other frame: a whole turn in 12 frames)
@@ -541,4 +602,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // debug handle
-window.__pin = { derby: () => derby, derbyOn: () => derbyOn, G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };
+window.__pin = { derby: () => derby, derbyOn: () => derbyOn, G: game, T: table, W: world, rig, camera, renderer, balls: table.balls, flippers: table.main.flippers, startGame, sound, demo: () => { bot = new Bot(table, Math.random, { miss: 0.04, gauntlet: 0.9 }); }, startPull: pullStart, release: pullEnd, nudge, audio, setMode: (m) => (mode = m) };

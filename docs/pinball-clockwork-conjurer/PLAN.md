@@ -434,6 +434,29 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    at -14 LUFS); art/music/loop.py makes each a seamless loop (the last 1.5 s fade into the
    first 1.5 s, -4 dB, 80 kbps; the ending is not looped). Published as the "Clockwork
    Conjurer music" artifact for Noam's takes. Stage D so far: 83.2 credits.
+   Noam's music takes: workshop A, chapter A, hurry A, lightsOut B, storm A, ending B.
+   Step 3, in the game (no cost): art/prep-sound.sh makes src/sound (the chosen lines and
+   re-takes at -16 LUFS mono 48 kbps, effects at -18 LUFS, the music loops; 4.1 MB, the build
+   18 MB) and src/sound/index.js. src/sound.js shares the table's AudioContext and decodes
+   every clip after the first tap (the workshop music and opening line first, then effects,
+   voices, music). Voices: one at a time with each speaker's treatment; story lines queue,
+   callouts are dropped while someone talks or within 6 s of the same call. Any voice ducks
+   the music (x0.35), the table (x0.5) and the effects. Triggers (main.js): a story text
+   plays its line (LINE_OF, from the script); a won page plays the chapter's win line, then
+   the diary page; chapter VII adds "Stay close to my flame!"; banners SKILL SHOT, JACKPOT,
+   ENCHANTMENT COMPLETE, HEART (the finale's heart: "Not tonight. Strike its heart"); the
+   overload, tilt, danger (tiltWarn), last ball and game over; "One more!" with one shot left
+   in a chapter's last step, "Now! Strike the heart!" with one strike left, "Hurry" at 15 s
+   left, "Ten seconds!" at 10 s. Effects: chapterStart on a chapter opening (the synth roar
+   when not decoded yet), the storm under the finale's opening, on a won page the chapter's
+   machine (windKey, furnace, ice, quill, potion, lanterns, heartbeat), Cinder's roar and
+   pageReturn; quill on each rune; growl on a drain; snort while the ball waits in the lane;
+   stormBreak and the roar at the ending. Music (soundNow, each frame): workshop when no
+   chapter runs (quiet; play on the last ball), chapter / lightsOut / storm in a chapter,
+   hurry instead of chapter when urgent (the last 15 s, one shot left, the storm's heart),
+   ending for 34 s after the story; quiet while a chapter waits for the next ball; no music
+   in the Derby; the workshop clock ticks every 1 s, 0.5 s when urgent, 0.25 s in the last
+   10 s. Music levels 0.2 / 0.38 / 0.6. A MUSIC switch beside SOUND (remembered).
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 

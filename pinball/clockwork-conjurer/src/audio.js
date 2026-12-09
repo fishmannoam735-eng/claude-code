@@ -1,7 +1,7 @@
 // Synthesized Web Audio for the whole table: mechanical hits, ZAP bumpers, rolling and
 // ramp loops, reactor hum and a workshop ambience bed. No samples.
 export class Audio {
-  constructor() { this.ctx = null; this.muted = false; }
+  constructor() { this.ctx = null; this.muted = false; this.duck = 1; this.tickEvery = 1; this.tickVol = 0.035; }   // duck: lowered while a voice speaks (sound.js); tick: the workshop clock, faster when time runs short
 
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -112,6 +112,7 @@ export class Audio {
   update(dt, s) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
+    this.master.gain.setTargetAtTime(0.8 * this.duck, t, this.duck < 1 ? 0.12 : 0.5);
     const roll = this.muted ? 0 : Math.min(0.22, s.rollSpeed / 6000);
     this.roll.g.gain.setTargetAtTime(roll, t, 0.05); this.roll.f.frequency.setTargetAtTime(250 + s.rollSpeed * 0.3, t, 0.05);
     this.ramp.g.gain.setTargetAtTime(this.muted ? 0 : Math.min(0.12, s.rampSpeed / 6000), t, 0.05);
@@ -119,7 +120,7 @@ export class Audio {
     this.humGain.gain.setTargetAtTime(this.muted ? 0 : 0.015 + s.charge * 0.05, t, 0.3);
     if (this.muted) return;
     // workshop bed: clock ticks, bubbling retorts, distant thunder
-    if (t > this.nextTick) { this.nextTick = t + 1; this.noise(4000, 8, 0.015, 0.035, -0.7); }
+    if (t > this.nextTick) { this.nextTick = t + this.tickEvery; this.noise(4000, 8, 0.015, this.tickVol, -0.7); }
     if (t > this.nextBubble) { this.nextBubble = t + 0.15 + Math.random() * 0.5; this.tone('sine', 300 + Math.random() * 500, 700 + Math.random() * 600, 0.05, 0.02, -0.5); }
     if (t > this.nextThunder) { this.nextThunder = t + 25 + Math.random() * 30; this.noise(80, 0.6, 3.5, 0.15, 0, 'lowpass'); }
   }
