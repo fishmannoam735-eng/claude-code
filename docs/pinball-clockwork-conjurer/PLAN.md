@@ -484,5 +484,13 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
        Applied to the live database only at go-live, with Noam's yes.
    5g. Preview the whole app as a claude.ai artifact (the static build); online scores are off
        there. Netlify only when Noam says.
+   Built 2026-12-09: levels measured with the average-player bot (40 games each): Easy 62% of
+   chapters won, median 3.8M; Normal 62%, 4.1M; Hard 49%, 3.2M (the bot has no reaction time,
+   so it gains little from Easy's slower ball; people will). Site files: clockwork.html opens with
+   a 5.2 MB script, then three.js, models, sound and the Derby arrive as separate parts (npm run
+   app copies them into apps/web/public). Shelf label 'Conjurer' (Clockwork is cut off on phones
+   under 390 px). App preview: https://claude.ai/artifact/8hGgtxnZGqowVc9uy5MXLL. Migrations
+   0017/0018 are written, not applied. Go-live steps: apply them, build:static + inline.py into the
+   netlify-site branch with the table pages, deploy.
 
 Each stage waits for Noam's yes.
