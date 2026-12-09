@@ -406,6 +406,14 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    the Still: Vesper, Onyx, Caspian, with a [whispers] tag). Raw clips in
    art/voice/auditions; a listening page (plain and with the in-game effect, picks) published
    as the "Clockwork Conjurer voice auditions" artifact. Higgsfield runs 2 jobs at a time.
+   Noam's picks: Narrator Alistair, Cinder Orion, Isadora Elodie, the Still Onyx.
+   Step 2, recording (34.4 credits: voices 12.9, sound effects 21.5 at 0.25 a second): all 41
+   lines of art/voice/script.json in art/voice/lines/<key>.mp3 (the 4 audition clips that
+   were already script lines reused), 14 sound effects in two takes each in
+   art/sfx/takes/<key>_a|b.mp3. A listening page (every line with its effect, play a section,
+   Redo boxes, take A or B per effect, clips loudness-matched: voices -16 LUFS, effects
+   -18 LUFS, mono 64k) published as the "Clockwork Conjurer recordings" artifact for Noam's
+   choices. Stage D so far: 39.2 credits.
 5. Integration — into Puzzle Break (apps/web/src/games + packages/engine), preview as
    claude.ai artifact; Netlify only when Noam says.
 
