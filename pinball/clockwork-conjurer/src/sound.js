@@ -26,7 +26,7 @@ export class Sound {
     const a = this.a, c = a.ctx;
     if (!c || this.ctx) return;
     this.ctx = c;
-    this.voiceBus = c.createGain(); this.voiceBus.connect(c.destination);
+    this.voiceBus = c.createGain(); this.voiceBus.gain.value = 0.6; this.voiceBus.connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(c.destination);
     this.sfxBus = c.createGain(); this.sfxBus.gain.value = 0.45; this.sfxBus.connect(c.destination);
     // the workshop music and the opening line first, then the short effects, the voices and the other music
@@ -94,12 +94,11 @@ export class Sound {
       sh.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out);
       return true;
     }
-    if (role === 'isadora') {   // the diary: a distant voice from inside the book, with an echo
-      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300;
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;
-      const dl = c.createDelay(); dl.delayTime.value = 0.23; const fb = this.gain(0.3), ew = this.gain(0.32), r = this.room(2.4, 2.5), rw = this.gain(0.4);
-      src.connect(hp); hp.connect(lp); lp.connect(this.gain(0.85)).connect(out);
-      lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(ew); ew.connect(out);
+    if (role === 'isadora') {   // the diary: a voice from inside the book, kept clear (no repeating echo, only a soft short room)
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+      const r = this.room(1.1, 3), rw = this.gain(0.16);
+      src.connect(hp); hp.connect(lp); lp.connect(this.gain(1)).connect(out);
       lp.connect(r); r.connect(rw); rw.connect(out); return false;
     }
     src.playbackRate.value = 0.96;   // the Still: a long cold echo
@@ -147,7 +146,7 @@ export class Sound {
     const music = this.muted || !this.musicOn ? 0 : LEVEL[this.level] * (talk ? 0.35 : 1);
     this.musicBus.gain.setTargetAtTime(music, t, tc);
     this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : talk ? 0.3 : 0.45, t, tc);
-    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 1, t, 0.05);
+    this.voiceBus.gain.setTargetAtTime(this.muted ? 0 : 0.6, t, 0.05);
     this.a.duck = talk ? 0.5 : 1;   // the table's own sounds
   }
   setMusicOn(on) { this.musicOn = on; this.store.set('cc-music', on ? 'on' : 'off'); }
