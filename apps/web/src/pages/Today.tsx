@@ -32,6 +32,8 @@ import fossilThumb from '../games/pinball/assets/volcano_thumb.webp';
 import fossilHero from '../games/pinball/assets/volcano_hero.webp';
 import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
 import abyssHero from '../games/pinball/assets/abyss_hero.webp';
+import clockworkThumb from '../games/pinball/assets/clockwork_thumb.webp';
+import clockworkHero from '../games/pinball/assets/clockwork_hero.webp';
 import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
 import derbyHero from '../games/pinball/assets/derby_hero.webp';
 import { PINBALL_LEVELS, PINBALL_LEVEL_NOTE, PINBALL_TABLES, RACE_LEVEL_NOTE, fmtRaceTime, contestNote, pinballBest, pinballHigh, type PinballTable } from '../games/pinball/pinball';
@@ -215,7 +217,8 @@ export function Today() {
           <PinballBox table="manor" index={GAMES.length + 1} onOpen={() => setOpen('manor')} />
           <PinballBox table="fossil" index={GAMES.length + 2} onOpen={() => setOpen('fossil')} />
           <PinballBox table="abyss" index={GAMES.length + 3} onOpen={() => setOpen('abyss')} />
-          <PinballBox table="derby" index={GAMES.length + 4} onOpen={() => setOpen('derby')} />
+          <PinballBox table="clockwork" index={GAMES.length + 4} onOpen={() => setOpen('clockwork')} />
+          <PinballBox table="derby" index={GAMES.length + 5} onOpen={() => setOpen('derby')} />
           <div
             className="flex items-center justify-center rounded-[20px] border-2 border-dashed border-line-major/70 px-3 text-center text-[12px] font-medium leading-snug text-ink-2"
             aria-hidden="true"
@@ -228,7 +231,7 @@ export function Today() {
 
       </div>
       {openDef && <GameSheet def={openDef} today={today} states={board[openDef.id]} best={bests[openDef.id]} onClose={() => setOpen(null)} />}
-      {(open === 'crown' || open === 'manor' || open === 'fossil' || open === 'abyss' || open === 'derby') && <PinballSheet table={open} onClose={() => setOpen(null)} />}
+      {(open === 'crown' || open === 'manor' || open === 'fossil' || open === 'abyss' || open === 'clockwork' || open === 'derby') && <PinballSheet table={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -401,6 +404,7 @@ const TABLE_ART: Record<PinballTable, { thumb: string; hero: string; title: stri
   manor: { thumb: manorThumb, hero: manorHero, title: '#C9FFDF', sub: '#D9CCF5', ink: 'rgb(10 30 20)', shade: 'rgb(6 4 14 / 0.94)', key: ['#4FC28E', '#21734F', '#124A32'] },
   fossil: { thumb: fossilThumb, hero: fossilHero, title: '#FFD27A', sub: '#F0DCB8', ink: 'rgb(40 18 4)', shade: 'rgb(14 8 2 / 0.94)', key: ['#E08A3A', '#A8561A', '#6A3410'] },
   abyss: { thumb: abyssThumb, hero: abyssHero, title: '#A8F0FF', sub: '#C8E4F0', ink: 'rgb(4 22 34)', shade: 'rgb(2 10 20 / 0.94)', key: ['#3FB0D8', '#1F7FA8', '#0F4A66'] },
+  clockwork: { thumb: clockworkThumb, hero: clockworkHero, title: '#FFD98A', sub: '#EBD6B0', ink: 'rgb(42 24 6)', shade: 'rgb(14 8 3 / 0.94)', key: ['#D4A048', '#A8742A', '#6A4614'] },
   derby: { thumb: derbyThumb, hero: derbyHero, title: '#FFD36A', sub: '#F2DDB8', ink: 'rgb(60 10 10)', shade: 'rgb(18 6 12 / 0.94)', key: ['#E0404C', '#B01E2A', '#6E0F18'] },
 };
 
@@ -416,7 +420,7 @@ function PinballBox({ table, index, onOpen }: { table: PinballTable; index: numb
         </div>
       </div>
       <div className="relative mt-2 flex items-baseline justify-between gap-1 px-0.5">
-        <span className="truncate text-[14.5px] font-bold tracking-[-0.01em]">{table === 'crown' ? 'Pinball' : table === 'fossil' ? 'Volcano' : table === 'abyss' ? 'Abyss' : table === 'derby' ? 'Derby' : 'Haunted'}</span>
+        <span className="truncate text-[14.5px] font-bold tracking-[-0.01em]">{table === 'crown' ? 'Pinball' : table === 'fossil' ? 'Volcano' : table === 'abyss' ? 'Abyss' : table === 'clockwork' ? 'Clockwork' : table === 'derby' ? 'Derby' : 'Haunted'}</span>
         <span className="flex-shrink-0 text-[11px] font-semibold tabular-nums text-ink-2">{best ? (def.race ? fmtRaceTime(best) : shortPoints(best)) : 'Play'}</span>
       </div>
     </BoxShell>

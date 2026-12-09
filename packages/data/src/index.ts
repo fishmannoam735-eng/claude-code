@@ -141,7 +141,7 @@ export async function claimTransferCode(client: DataClient, code: string): Promi
  * Midway Derby: the winning time in ms). The board is each player's best per
  * table and level; the server also turns each game into contest points.
  */
-export type ArcadeTable = 'crown' | 'manor' | 'volcano' | 'abyss' | 'derby';
+export type ArcadeTable = 'crown' | 'manor' | 'volcano' | 'abyss' | 'clockwork' | 'derby';
 export interface PinballRow { rank: number; nickname: string; avatar: number; score: number; games: number; is_me: boolean; photo?: string | null }
 type LooseClient = {
   from: (t: string) => { insert: (r: object) => PromiseLike<{ error: unknown }> };

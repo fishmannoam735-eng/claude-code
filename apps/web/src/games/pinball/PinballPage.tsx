@@ -47,9 +47,9 @@ export function PinballPage({ table = 'crown' }: { table?: PinballTable }) {
   if (!PINBALL_LEVELS.includes(level as Difficulty)) return <Navigate to={`${def.route}/normal`} replace />;
 
   return (
-    <div className="fixed inset-0 z-50" style={{ background: table === 'manor' ? '#050308' : table === 'fossil' ? '#0a0804' : table === 'abyss' ? '#02080e' : table === 'derby' ? '#120814' : '#0b0604' }}>
+    <div className="fixed inset-0 z-50" style={{ background: table === 'manor' ? '#050308' : table === 'fossil' ? '#0a0804' : table === 'abyss' ? '#02080e' : table === 'clockwork' ? '#0a0603' : table === 'derby' ? '#120814' : '#0b0604' }}>
       {!ready && (
-        <div className="absolute inset-x-0 bottom-[30%] text-center text-[15px] tracking-wide" style={{ color: table === 'manor' ? '#9dffc8' : table === 'fossil' ? '#ffb347' : table === 'abyss' ? '#8fe6ff' : '#ffd98a' }}>
+        <div className="absolute inset-x-0 bottom-[30%] text-center text-[15px] tracking-wide" style={{ color: table === 'manor' ? '#9dffc8' : table === 'fossil' ? '#ffb347' : table === 'abyss' ? '#8fe6ff' : table === 'clockwork' ? '#f6d79b' : '#ffd98a' }}>
           {def.race ? 'Opening the derby…' : 'Setting up the table…'}
         </div>
       )}

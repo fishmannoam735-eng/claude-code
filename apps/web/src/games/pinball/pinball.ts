@@ -4,7 +4,8 @@ import type { ArcadeTable } from '@pb/data';
 /**
  * The pinball tables. Each table is a self-contained page in public/ run in a
  * frame: Crown Quest (pinball.html), Hollow Manor (manor.html), Volcano Expedition (volcano.html; its id stays 'fossil')
- * and Abyss Dive (abyss.html).
+ * Abyss Dive (abyss.html) and The Clockwork Conjurer (clockwork.html, its sound, models and
+ * Midway Derby chapter in public/clockwork/).
  */
 export const PINBALL_LEVELS: Difficulty[] = ['easy', 'normal', 'hard'];
 
@@ -14,7 +15,7 @@ export const PINBALL_LEVEL_NOTE: Record<Difficulty, string> = {
   hard: 'Steeper · faster ball',
 };
 
-export type PinballTable = 'crown' | 'manor' | 'fossil' | 'abyss' | 'derby';
+export type PinballTable = 'crown' | 'manor' | 'fossil' | 'abyss' | 'clockwork' | 'derby';
 
 export interface PinballTableDef {
   id: PinballTable;
@@ -61,6 +62,11 @@ export const PINBALL_TABLES: Record<PinballTable, PinballTableDef> = {
     hiKey: 'ad_hi', colour: '#1F7FA8', online: true,
     howTo: 'Everything you need to know shows on the amber dot display above the table, and the book button opens a picture guide to every target. Eleven lanes run across the top: loops come back down other lanes, lanes 3 and 9 are wire ramps that spell S-O-N-A-R, and every pass through lane 1 lights a letter of HARPOON. Lanes 5, 6 and 7 bring the ball onto the small upper flipper on the reef: lane 6 drops it in the SPECIAL door, which opens the gate to the mini game for 20 seconds; then the upper flipper sends the ball into the mini game on the top right, with its own two flippers, six pearls and a jackpot hole. Knock down the three drop targets to light the lock; two locks start Kraken Multiball. Tap the left or right half to flip (the left button also fires the upper flipper). Hold the right half to pull the plunger and let go to launch; swipe to nudge. On a keyboard: Z and M flip, Space launches.',
   },
+  clockwork: {
+    id: 'clockwork', db: 'clockwork', short: 'Clockwork', name: 'The Clockwork Conjurer', blurb: 'Steampunk pinball · bring back the inventor\'s diary', file: 'clockwork.html', source: 'clockwork-conjurer', route: '/arcade/clockwork',
+    hiKey: 'cc_hi', colour: '#A8742A', online: true,
+    howTo: 'Isadora the inventor is lost inside her own grimoire, and her clockwork dragon Cinder helps you bring her back. Shoot the lit Grimoire Vault to start a chapter (in Story it opens by itself after 8 seconds; in Arcade light it first with 3 crystals or 3 gear targets), then make the shots the glowing circles mark before the clock in the score panel runs out. Each chapter won brings back a page of her diary; chapter IV is a Midway Derby race, and after eight pages comes the Stillstorm finale. A lost ball only pauses the chapter: it goes on with the next ball. Story keeps your place on this device; Arcade plays every chapter from the start. Easy gives longer chapter clocks, Hard shorter ones. Tap the left or right half to flip (the right one also works the Gauntlet flipper). Hold PULL and let go to launch; swipe to nudge. On a keyboard: Z and / (or the two Shift keys) flip, hold Space to launch.',
+  },
   derby: {
     id: 'derby', db: 'derby', short: 'Derby', name: 'Midway Derby', blurb: 'Funfair horse race · roll the ball, race the field', file: 'derby.html', source: 'midway-derby', route: '/arcade/derby',
     hiKey: 'derby_best', colour: '#C8202E', online: true, race: true,
@@ -96,7 +102,7 @@ export function pinballBest(table: PinballTable = 'crown'): number {
 export const pinballUrl = (level: Difficulty, table: PinballTable = 'crown') => `${import.meta.env.BASE_URL}${PINBALL_TABLES[table].file}?level=${level}`;
 
 /** The order the Speed & skill games are listed in. */
-export const ARCADE_ORDER: PinballTable[] = ['crown', 'manor', 'fossil', 'abyss', 'derby'];
+export const ARCADE_ORDER: PinballTable[] = ['crown', 'manor', 'fossil', 'abyss', 'clockwork', 'derby'];
 
 /** How a Speed & skill game turns into contest points, in one or two sentences. */
 export function contestNote(table: PinballTable): string {

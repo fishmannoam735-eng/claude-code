@@ -6,6 +6,7 @@ import pinballThumb from '../games/pinball/assets/thumb.webp';
 import manorThumb from '../games/pinball/assets/manor_thumb.webp';
 import volcanoThumb from '../games/pinball/assets/volcano_thumb.webp';
 import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
+import clockworkThumb from '../games/pinball/assets/clockwork_thumb.webp';
 import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
 import { ARCADE_ORDER, PINBALL_LEVELS, PINBALL_TABLES, fmtRaceTime, type PinballTable } from '../games/pinball/pinball';
 import { Icon } from '../components/Icon';
@@ -23,7 +24,7 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: 'all', label: 'All time' },
 ];
 const GAMES: readonly GameId[] = GAME_ORDER;
-const ARCADE_THUMB: Record<PinballTable, string> = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, derby: derbyThumb };
+const ARCADE_THUMB: Record<PinballTable, string> = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, clockwork: clockworkThumb, derby: derbyThumb };
 /** ?game= accepts the table ids, and 'pinball' for Crown Quest (older links). */
 const tableFromParam = (g: string | null): PinballTable | null =>
   g === 'pinball' ? 'crown' : (ARCADE_ORDER.find((t) => t === g) ?? null);

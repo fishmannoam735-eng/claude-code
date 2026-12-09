@@ -14,9 +14,10 @@ import pinballThumb from '../games/pinball/assets/thumb.webp';
 import manorThumb from '../games/pinball/assets/manor_thumb.webp';
 import volcanoThumb from '../games/pinball/assets/volcano_thumb.webp';
 import abyssThumb from '../games/pinball/assets/abyss_thumb.webp';
+import clockworkThumb from '../games/pinball/assets/clockwork_thumb.webp';
 import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
 
-const ARCADE_THUMB = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, derby: derbyThumb } as const;
+const ARCADE_THUMB = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, clockwork: clockworkThumb, derby: derbyThumb } as const;
 /** The contest game id of each Speed & skill game (Crown Quest is 'pinball'). */
 const arcadeGame = (t: keyof typeof ARCADE_THUMB) => (PINBALL_TABLES[t].db === 'crown' ? 'pinball' : PINBALL_TABLES[t].db);
 
