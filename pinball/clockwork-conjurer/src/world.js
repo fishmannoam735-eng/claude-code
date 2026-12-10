@@ -1103,7 +1103,7 @@ export class World {
         // the blink: a lid comes down over the eye from above
         float lid = step(0.468 + 0.046 - 0.095 * uBlink, c.z) * (1.0 - smoothstep(0.038, 0.05, ed)) * step(0.01, uBlink);
         diffuseColor.rgb *= 1.0 - 0.45 * lid;
-        totalEmissiveRadiance += uEyes * eye * (1.0 - lid) * vec3(0.35, 0.9, 1.0) * 6.0;
+        totalEmissiveRadiance += uEyes * eye * (1.0 - lid) * vec3(0.12, 0.62, 1.0) * mix(0.55, 1.15, smoothstep(0.03, 0.0, ed));   // a cyan glow, hottest in the middle: kept near the bloom threshold so it never flares white
         float ch = 1.0 - smoothstep(0.6, 1.0, length(vec2((c.x + 0.05) / 0.45, (c.z - 0.02) / 0.18)));
         totalEmissiveRadiance += uChest * ch * smoothstep(0.12, 0.4, lum) * (0.5 + 0.5 * sin(uTime * 3.0 + c.x * 14.0)) * vec3(1.0, 0.45, 0.1) * 0.9;
         // the clockwork in his flanks turns with the reactor's charge: spokes of light run round his gears
