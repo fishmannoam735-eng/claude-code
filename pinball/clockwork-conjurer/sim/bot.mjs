@@ -15,15 +15,17 @@ let SHOTMAP = null;
 function shotMap() { return (SHOTMAP ??= JSON.parse(readFileSync(new URL('./shotmap.json', import.meta.url), 'utf8'))); }
 // the shots the player goes for, from the game state (the same as the table's glowing circles)
 export function wanted(g, t) {
+  // an open Containment (or multiball's jackpots) pulses: the player goes for it too
+  const lock = g.lockLit || g.multiball ? ['reactor'] : [];
   const m = g.mission;
   if (m) {
     if (m.need === 'flame') return [m.lit];
     if (m.need === 'heart') return [m.heart];
     if (m.need === 'rune') return t.balls.some((b) => b.mode === 'deck') ? [] : ['lift'];
-    return { spin: ['spin'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR', 'spin'], lane: ['lanes'], crystal: ['crystals'], major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'],
-      lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'] }[m.need] ?? [];
+    return [...lock, ...({ spin: ['spin'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR', 'spin'], lane: ['lanes'], crystal: ['crystals'], major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'],
+      lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'] }[m.need] ?? [])];
   }
-  return g.spellLit ? ['vault'] : ['crystals', 'drops'];
+  return [...lock, ...(g.spellLit ? ['vault'] : ['crystals', 'drops'])];
 }
 // (the map logs only the first thing a shot hits: a left orbit crosses the spinner first, and the
 // Vault is reached through its bank of drop targets)

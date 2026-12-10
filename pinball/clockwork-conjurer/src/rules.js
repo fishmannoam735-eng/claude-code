@@ -4,7 +4,11 @@
 import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 3;
 const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
-export const AUTO_START = 8;   // Story: s of play before a lit chapter opens by itself
+export const AUTO_START = 8;
+// The reactor's charge (its orb glows with it) opens the Containment scoop for one lock:
+// what each shot adds (1 = full), and how fast it fades while it is not full
+export const LOCKS = { need: 2 };   // locks for Overload multiball
+export const CHARGE = { bumper: 0.02, ramp: 0.34, orbit: 0.25, shut: 0.12, fade: 0.003 };   // Story: s of play before a lit chapter opens by itself
 const K = (v) => (v >= 1e6 ? (v / 1e6).toLocaleString('en-US') + 'M' : (v / 1000).toLocaleString('en-US') + 'K');
 
 export class Game {
@@ -43,6 +47,7 @@ export class Game {
     this.multiball = false;
     this.jackpot = 250000;
     this.charge = 0;
+    this.lockLit = false;   // Containment open: the reactor is fully charged
     this.lanes = [false, false, false];
     this.crystals = [false, false, false];
     this.runes = [false, false, false];
@@ -242,6 +247,10 @@ export class Game {
   chargeUp(v) {
     this.charge = Math.min(1, this.charge + v);
     this.out('charge', { v: this.charge });
+    if (this.charge >= 1 && !this.lockLit && !this.multiball) {
+      this.lockLit = true; this.stat('lockOpen');
+      this.out('banner', { title: 'CONTAINMENT OPEN', sub: 'SHOOT THE REACTOR TO LOCK' });
+    }
   }
 
   update(dt) {
@@ -262,7 +271,7 @@ export class Game {
       && !(this.chapter === 8 && this.finaleTries >= 2) && this.t.balls.some((b) => b.mode === 'play');
     this.litT = autoOk ? (this.litT ?? 0) + dt : 0;
     if (this.litT >= AUTO_START) { this.litT = 0; this.startChapter(null); }
-    this.charge = Math.max(0, this.charge - 0.004 * dt);
+    if (!this.lockLit) this.charge = Math.max(0, this.charge - CHARGE.fade * dt);   // (full stays full)
     if (this.pendingLaunch.length) {
       const p = this.pendingLaunch[0];
       p.wait -= dt;
@@ -325,7 +334,7 @@ export class Game {
         if (e.world === 'deck') { this.add(2000, '', at); break; }
         this.add(1000, '', at); this.bonus.bumpers++; this.stat('bumper');
         this.progress('bumper', 1, at);
-        this.chargeUp(0.006);
+        this.chargeUp(CHARGE.bumper);
         break;
       case 'sling': this.add(110, '', at); this.stat('sling'); break;
       case 'spinner': this.add(150 * e.spins, '', at); this.bonus.spins += e.spins; this.stat('spins', e.spins); this.progress('spin', e.spins, at); break;
@@ -358,7 +367,7 @@ export class Game {
       case 'rampEnter': this.stat('rampTry'); break;
       case 'rampMade':
         this.add(25000, 'ALEMBIC RAMP', at); this.bonus.ramps++; this.stat('ramp');
-        this.chargeUp(0.12);
+        this.chargeUp(CHARGE.ramp);
         this.shot('ramp', at);
         this.flameShot('ramp', at);
         break;
@@ -424,7 +433,7 @@ export class Game {
       this.skillOpen = false;
       this.add(15000, id === 'orbitUpL' ? 'AETHER LOOP' : 'CHIMNEY FLUE', at);
       this.bonus.orbits++; this.stat(id);
-      this.chargeUp(0.08);
+      this.chargeUp(CHARGE.orbit);
       const combo = id === 'orbitUpR' && this.t.time - (this.orbitLT ?? -9) < 4;   // left orbit, then right: counts double
       if (id === 'orbitUpL') this.orbitLT = this.t.time; else this.orbitLT = -9;
       this.shot('orbit', at, combo ? 2 : 1);
@@ -502,10 +511,16 @@ export class Game {
         this.progress('jackpot', 1, at);
         return;
       }
+      // shut until the reactor is charged (Reactor Restart asks for its lock: open then)
+      if (!this.lockLit && this.mission?.need !== 'lock') {
+        this.add(5000, 'CHARGE THE REACTOR', at); this.stat('lockShut');
+        this.chargeUp(CHARGE.shut);
+        return;
+      }
+      this.lockLit = false; this.charge = 0; this.out('charge', { v: 0 });
       this.locks++;
-      this.chargeUp(0.2);
       this.add(30000, 'CONTAINMENT ' + this.locks, at);
-      const lockNeed = this.mission?.id === 'reactor' && this.mission.need === 'lock' ? this.mission.count - this.mission.got + this.locks - 1 : 3;   // Reactor Restart: its own count
+      const lockNeed = this.mission?.id === 'reactor' && this.mission.need === 'lock' ? this.mission.count - this.mission.got + this.locks - 1 : LOCKS.need;   // Reactor Restart: its own count
       this.progress('lock', 1, at);
       if (this.locks >= lockNeed) {
         this.locks = 0;
@@ -520,7 +535,7 @@ export class Game {
         this.charge = 0;
         if (this.mission?.overloadTime) this.mission.left += this.mission.overloadTime;
       } else {
-        this.out('banner', { title: 'CONTAINMENT ' + this.locks + ' OF 3', sub: 'CHARGING THE REACTOR' });
+        this.out('banner', { title: 'CONTAINMENT ' + this.locks + ' OF ' + LOCKS.need, sub: 'CHARGING THE REACTOR' });
       }
     }
   }

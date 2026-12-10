@@ -1306,7 +1306,7 @@ export class World {
     const diamond = new THREE.ShapeGeometry(diamondS);
     L.LANES.forEach((l, i) => mk('lane' + i, circle, l.x, 838, 0xffd060));
     [0, 1, 2].forEach((i) => mk('crystal' + i, diamond, 168 + i * 16, 640 + i * 10, 0xc080ff));
-    [0, 1, 2].forEach((i) => mk('lock' + i, circle, 228, 628 - i * 18, 0x50c0ff));
+    [0, 1].forEach((i) => mk('lock' + i, circle, 228, 621 - i * 18, 0x50c0ff));   // two locks: Overload
     mk('vault', arrow, 96, 560, 0xffa040, 0.2);
     mk('ramp', arrow, 330, 560, 0xff6040, -0.08);
     mk('orbitL', arrow, 24, 500, 0x60ff90, 0.05);
@@ -1584,7 +1584,9 @@ export class World {
     this.links.instanceMatrix.needsUpdate = true; void up;
     this.liftGlowM.opacity = t.liftLit ? 0.35 + Math.sin(time * 5) * 0.25 : 0.04;
     // saucers glow
-    this.saucers.lock.glowM.opacity = (g?.multiball ? 0.6 + Math.sin(time * 10) * 0.4 : 0.25 + (g?.locks ?? 0) * 0.2) * this.gi;
+    // Containment: dark while shut, a slow pulse when open, a fast one in multiball
+    const lockOpen = g && (g.lockLit || g.mission?.need === 'lock');
+    this.saucers.lock.glowM.opacity = (g?.multiball ? 0.6 + Math.sin(time * 10) * 0.4 : lockOpen ? 0.65 + Math.sin(time * 4) * 0.3 : 0.06) * this.gi;
     this.saucers.vault.glowM.opacity = (g?.spellLit ? 0.5 + Math.sin(time * 8) * 0.4 : 0.15) * this.gi;
     // potion vat
     this.liquidU.t.value = time; this.liquidU.splash.value = Math.max(0, this.liquidU.splash.value - dt * 1.5);
@@ -1662,7 +1664,7 @@ export class World {
     const tilted = this.t.tilted, k = tilted ? 0 : this.gi;
     const need = g?.mission?.need, major = need === 'major';
     const orbit = need === 'orbit' || major;
-    const lit = [orbit || need === 'spin', g?.spellLit || need === 'vault' || major, (g && !g.multiball && g.locks === 2) || need === 'lock' || need === 'jackpot' || major, need === 'ramp' || major, this.t.liftLit || need === 'rune', orbit];
+    const lit = [orbit || need === 'spin', g?.spellLit || need === 'vault' || major, g?.lockLit || g?.multiball || need === 'lock' || need === 'jackpot' || major, need === 'ramp' || major, this.t.liftLit || need === 'rune', orbit];
     this.flowU.uLitA.value.set(on(lit[0]) * k, on(lit[1]) * k, on(lit[2]) * k);
     this.flowU.uLitB.value.set(on(lit[3]) * k, on(lit[4]) * k, on(lit[5]) * k);
   }
@@ -1678,7 +1680,7 @@ export class World {
     const need = g.mission?.need;
     g.lanes.forEach((on, i) => set('lane' + i, on ? 1 : g.skillOpen && g.skillLane === i ? blink(true, 10) : 0.05));
     g.crystals.forEach((on, i) => set('crystal' + i, on ? 1 : 0.08));
-    [0, 1, 2].forEach((i) => set('lock' + i, g.multiball ? blink(true, 12) : i < g.locks ? 1 : 0.06));
+    [0, 1].forEach((i) => set('lock' + i, g.multiball ? blink(true, 12) : i < g.locks ? 1 : 0.06));
     set('vault', g.spellLit || need === 'vault' ? blink(true, 7) : 0.06);
     set('ramp', need === 'ramp' || need === 'major' ? blink(true, 8) : 0.3 + 0.2 * Math.sin(time * 3));
     set('orbitL', need === 'orbit' || need === 'spin' || need === 'major' ? blink(true, 8) : 0.12);

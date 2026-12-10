@@ -502,5 +502,10 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    Phone fixes (live 2026-12-10, netlify-site 8cf929b, deploy 6b1a88a4): in portrait the buttons
    stand in one column at the top right (they covered the left return lane); Cinder takes a phone
    pose, 25% bigger, head and neck over the Annex on the left (wide screens keep the old pose).
+   Chapter intro: the table stands still (balls and clock) while the camera glances at the
+   targets. Containment (Noam chose A): shut until the reactor's charge is full (bumper .02, ramp
+   .34, orbit .25, a shut hit .12, fade .003/s); open = pulsing blue ring, one lock, then shut
+   again; 2 locks start Overload. Bot (40 games, before -> after): multiball 0.7-0.8 -> 0.1-0.3 a
+   game; chapters Easy 39->32%, Normal 51->45%, Hard 39->30%; median scores 35-45% lower.
 
 Each stage waits for Noam's yes.

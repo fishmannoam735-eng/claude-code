@@ -110,13 +110,17 @@ if (mode === 'try') {
 // Average-player games from chapter I: median and middle-half scores, ball time, chapters won.
 if (mode === 'level') {
   const { setLevel, LEVEL_CLOCK } = await import('../src/physics.js');
-  setLevel(a); const N = +b || 40, sc = [], bt = []; let won = 0, start = 0, time = 0;
+  if (process.env.CHARGE) Object.assign((await import('../src/rules.js')).CHARGE, JSON.parse(process.env.CHARGE));
+  if (process.env.LOCKS) (await import('../src/rules.js')).LOCKS.need = +process.env.LOCKS;
+  setLevel(a); const N = +b || 40, sc = [], bt = [], tot = {}; let won = 0, start = 0, time = 0;
   for (let i = 0; i < N; i++) {
     const r = runGame(51000 + i, { average: true, clock: LEVEL_CLOCK[a], story: { mode: 'story', chapter: 0, pages: [] } });
     sc.push(r.score); bt.push(...r.ballTimes); time += r.time;
+    for (const k of ['lock', 'lockOpen', 'lockShut', 'multiball', 'jackpot']) tot[k] = (tot[k] ?? 0) + (r.stats[k] ?? 0);
     for (const [k, v] of Object.entries(r.stats)) { if (/^chWon/.test(k)) won += v; if (/^chStart/.test(k)) start += v; }
   }
   sc.sort((x, y) => x - y); bt.sort((x, y) => x - y);
   const q = (arr, f) => arr[Math.floor((arr.length - 1) * f)];
   console.log(`${a}: score median ${q(sc, 0.5)} (middle half ${q(sc, 0.25)}-${q(sc, 0.75)})  ball median ${Math.round(q(bt, 0.5))} s  game ${Math.round(time / N)} s  chapters ${won}/${start} (${Math.round((100 * won) / Math.max(1, start))}%)`);
+  console.log('  a game: ' + Object.entries(tot).map(([k, v]) => `${k} ${(v / N).toFixed(1)}`).join('  '));
 }
