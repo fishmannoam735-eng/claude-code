@@ -63,6 +63,13 @@ export class Sound {
     if (!this.cur && this.gapT <= 0) this.next();
     return true;
   }
+  // the current line's loudness (RMS, about 0..0.5) and its speaker, or 0 and null in a pause
+  voiceLevel() {
+    if (!this.cur || !this.meter) return 0;
+    this.meter.getFloatTimeDomainData(this.meterBuf);
+    let e = 0; for (const v of this.meterBuf) e += v * v;
+    return Math.sqrt(e / this.meterBuf.length);
+  }
   hush() { this.queue.length = 0; if (this.cur) { try { this.cur.stop(); } catch (e) {} } }
   next() {
     const key = this.queue.shift(); if (!key) return;
@@ -70,12 +77,16 @@ export class Sound {
     if (!buf) { this.next(); return; }   // (not decoded yet: skipped)
     const c = this.ctx, s = c.createBufferSource(); s.buffer = buf;
     const out = c.createGain(); out.connect(this.voiceBus);
+    // who is talking and how loud (Cinder's jaw follows his own lines)
+    this.talker = WHO[key] ?? null;
+    if (!this.meter) { this.meter = c.createAnalyser(); this.meter.fftSize = 512; this.meterBuf = new Float32Array(512); }
+    out.connect(this.meter);
     const role = key === 'ch9win' ? 'near' : ROLE[WHO[key]] ?? 'narrator';   // Isadora in person at the ending: no diary echo
     const steam = this.chain(role, s, out);
     s.start();
     if (steam) this.steam(c.currentTime + buf.duration / s.playbackRate.value - 0.15);
     this.cur = s;
-    s.onended = () => { if (this.cur === s) { this.cur = null; this.gapT = 0.35; } };
+    s.onended = () => { out.disconnect(); if (this.cur === s) { this.cur = null; this.gapT = 0.35; this.talker = null; } };
   }
   room(sec, decay) {   // a made-up room: noise that fades (kept per size)
     const id = sec + ':' + decay; this.irs ??= {};

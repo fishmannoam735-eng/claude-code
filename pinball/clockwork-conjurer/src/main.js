@@ -284,7 +284,7 @@ game.onUi((u) => {
     case 'banner': hud.banner(u.title, u.sub); if (CALLOUT[u.title]) sound.say(CALLOUT[u.title], 'call'); break;
     case 'sound': audio[u.name]?.(); break;
     case 'missionStart':
-      world.missionStart(); if (!sound.sfx('chapterStart')) audio.roar();
+      world.missionStart(); world.roar(); if (!sound.sfx('chapterStart')) audio.roar();
       if (u.m.finale) sound.sfx('storm', 0.8, 1.2);
       if (u.m.dark) sound.say('ch7flame');   // (after the Still's line)
       hud.setPages(game.pages, game.chapter); if (!u.m.derby) { rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; } hud.holdStory(2.4);
@@ -300,7 +300,7 @@ game.onUi((u) => {
       world.pageFound(u.i); hud.setPages(game.pages, game.chapter);
       const fx = PAGE_FX[CHAPTERS[u.i]?.id];
       if (fx) sound.sfx(fx, 0.9);
-      sound.sfx('roar', 0.6, 0.8); sound.sfx('pageReturn', 0.9, 2.2);
+      sound.sfx('roar', 0.6, 0.8); world.roar(0.8); sound.sfx('pageReturn', 0.9, 2.2);
       sound.say('ch' + (u.i + 1) + 'win');
       break;
     }
@@ -609,7 +609,7 @@ function frame(now) {
   if (mode === 'play') { world.pages = game.pages; world.pageCur = game.chapter < 8 ? game.chapter : -1; }
   world.tg.position.multiplyScalar(Math.exp(-dt * 14));
 
-  world.update(dt, game);
+  world.hear(sound.voiceLevel(), sound.talker); world.update(dt, game);
   rig.update(dt, table.balls);
   hud.setTilt(game.tiltMeter);
   hud.setProgress(...progressNow());

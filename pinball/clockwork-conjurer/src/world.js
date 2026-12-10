@@ -903,14 +903,25 @@ export class World {
   // each wing turns outward about the back. Eyes (I), chest gears (IV) and the wing ball save glow
   // in the fragment shader. Points on him (snout, claw) follow the same head turn in cinderPoint.
   rigDragon(m) {
-    const U = (this.dragonU = { uYaw: { value: 0 }, uPitch: { value: 0 }, uWing: { value: 0 }, uEyes: { value: 0 }, uChest: { value: 0 }, uWingGlow: { value: 0 }, uTime: { value: 0 } });
-    const VERT = `uniform float uYaw, uPitch, uWing;
-      varying vec3 vCinderP;
+    const U = (this.dragonU = { uYaw: { value: 0 }, uPitch: { value: 0 }, uWing: { value: 0 }, uEyes: { value: 0 }, uChest: { value: 0 }, uWingGlow: { value: 0 }, uTime: { value: 0 },
+      uJaw: { value: 0 }, uJawLine: { value: new THREE.Vector4(-0.97, 0.327, -0.72, 0.382) } });
+    // the jaw: below the line A-B of his teeth (x/z in his own frame, uJawLine = ax, az, bx, bz)
+    // the head turns down about B, the corner of the mouth; uJaw 0..1 = shut..wide open
+    const VERT = `uniform float uYaw, uPitch, uWing, uJaw; uniform vec4 uJawLine;
+      varying vec3 vCinderP; varying float vJawW;
       vec2 cRot(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
       float cHeadW(vec3 c) { return (1.0 - smoothstep(-0.68, -0.42, c.x)) * smoothstep(-0.12, 0.05, c.z); }
       float cWingW(vec3 c) { return smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y)); }
+      float cJawW(vec3 c) {
+        vec2 a = uJawLine.xy, b = uJawLine.zw, d = b - a;
+        float below = -(d.x * (c.z - a.y) - d.y * (c.x - a.x)) / length(d);
+        return step(0.0, below) * step(c.x, b.x) * step(0.15, c.z);   // (all or nothing: see vJawW)
+      }
       vec3 cXf(vec3 pc, vec3 v, float isPos) {
         float wh = cHeadW(pc), ww = cWingW(pc), s = pc.y < 0.0 ? -1.0 : 1.0;
+        float wj = cJawW(pc);
+        vec3 hinge = vec3(uJawLine.z, 0.0, uJawLine.w) * isPos;
+        vec3 j = v - hinge; j.xz = cRot(j.xz, max(uJaw, 0.0) * 0.42 * wj); v = j + hinge;
         vec3 neck = vec3(-0.42, 0.0, 0.12) * isPos;
         vec3 q = v - neck;
         q.xz = cRot(q.xz, uPitch * wh);
@@ -927,6 +938,11 @@ export class World {
 `;
     const GLOW = `{
         vec3 c = vec3(vCinderP.x, vCinderP.y + 0.26, -vCinderP.z);
+        // the skin joining the lips stretches as the jaw opens (its triangles are half on the jaw):
+        // it is painted as the inside of the mouth, dark with a glowing furnace deep in the throat
+        float mo = (1.0 - abs(2.0 * vJawW - 1.0)) * smoothstep(0.02, 0.25, uJaw);
+        diffuseColor.rgb *= 1.0 - 0.92 * mo;
+        totalEmissiveRadiance += (mo * mo * mo * vec3(1.0, 0.36, 0.05) + mo * vec3(0.2, 0.03, 0.0)) * (0.8 + 0.25 * sin(uTime * 9.0 + c.x * 30.0));
         float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         float eye = 1.0 - smoothstep(0.016, 0.042, distance(vec3(c.x, abs(c.y), c.z), vec3(-0.828, 0.064, 0.468)));
         totalEmissiveRadiance += uEyes * eye * vec3(0.35, 0.9, 1.0) * 6.0;
@@ -943,15 +959,19 @@ export class World {
         Object.assign(sh.uniforms, U);
         sh.vertexShader = VERT + sh.vertexShader
           .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0));')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; transformed = cOut(cXf(cIn(position), cIn(position), 1.0));');
-        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime;\nvarying vec3 vCinderP;\n' + sh.fragmentShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; vJawW = cJawW(cIn(position)); transformed = cOut(cXf(cIn(position), cIn(position), 1.0));');
+        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw;\nvarying vec3 vCinderP; varying float vJawW;\n' + sh.fragmentShader
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW);
       };
       mat.customProgramCacheKey = () => 'cinder';
       mat.needsUpdate = true;
     });
     this.headYaw = 0; this.headPitch = 0; this.rise = 0; this.wingGlow = 0;
+    this.jaw = 0; this.roarT = 0; this.voice = 0; this.talker = null;
   }
+  // the voice he is hearing (main.js, every frame) and a roar (the jaw opens wide)
+  hear(level, who) { this.voice = level; this.talker = who; }
+  roar(delay = 0) { this.roarWait = delay; }
   // a point on Cinder (his own frame, see rigDragon) as it is now, in table-group coordinates
   cinderPoint(x, y, z, out = new THREE.Vector3()) {
     const U = this.dragonU, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -984,6 +1004,14 @@ export class World {
     const U = this.dragonU; if (!U || !this.dragonMesh) return;
     const W = this.wake, k = W.k;
     U.uTime.value = time;
+    // the jaw: with his own voice (its loudness, quick to open and a little slower to close), wide on a roar
+    if (this.roarWait != null && (this.roarWait -= dt) <= 0) { this.roarWait = null; this.roarT = 1.3; }
+    this.roarT = Math.max(0, this.roarT - dt);
+    const talk = this.talker === 'Cinder' ? Math.min(1, Math.max(0, (this.voice - 0.02) / 0.38)) : 0;
+    const roar = this.roarT > 0 ? Math.min(1, this.roarT * 3, (1.3 - this.roarT) * 6 + 0.3) : 0;
+    const want = Math.max(talk * 0.85, roar);
+    this.jaw += (want - this.jaw) * Math.min(1, dt * (want > this.jaw ? 28 : 14));
+    U.uJaw.value = this.jaw;
     // I: the eyes light and the head follows the ball (or whatever he is busy with)
     U.uEyes.value = k[0] * (0.8 + 0.2 * Math.sin(time * 2.3)) + W.pop[0];
     this._dInv ??= new THREE.Matrix4();
