@@ -122,7 +122,7 @@ export class Game {
       this.derbyBall = b ?? null;
       if (b) this.t.hold(b, 1e9);
       this.out('derbyStart', {});
-    } else if (b) this.t.hold(b, 2.6);
+    } else if (b) this.t.hold(b, 0.6);   // (the table already stood still for the introduction)
     this.stat('missionStart'); this.stat('chStart' + ch.n);
   }
 

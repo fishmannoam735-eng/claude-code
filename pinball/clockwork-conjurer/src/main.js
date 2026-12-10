@@ -119,7 +119,7 @@ let overT = 0;
 function startGame(m = playMode) {
   playMode = m; store.set('cc-mode', m);
   audio.start(); sound.attach();
-  mode = 'play'; bot = null;
+  mode = 'play'; bot = null; introT = 0;
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
   table.deckTime = 0;
@@ -203,6 +203,9 @@ let derbyT = -1, derbyOn = false, derby = null;
 let getDerby = null, derbyLoading = null, derbySilence = null;
 const loadDerby = () => (derbyLoading ??= import('./derby/derby.js').then((m) => { getDerby = m.getDerby; derbySilence = m.silence; }, (e) => { derbyLoading = null; console.warn('derby', e); }));
 let endT = 0;   // the ending scene (seconds left): the table stands still
+// a chapter's introduction (banner + the camera's glance at its targets): every ball stops where
+// it is and the chapter clock waits until the camera is back (Noam: the ball must wait for it)
+const INTRO = 2.6; let introT = 0;
 function derbyCut(dt) {   // the moment between the Vault and the race
   derbyT -= dt;
   if (derbyT < 0.4) cut.style.opacity = '1';
@@ -284,7 +287,7 @@ game.onUi((u) => {
       world.missionStart(); if (!sound.sfx('chapterStart')) audio.roar();
       if (u.m.finale) sound.sfx('storm', 0.8, 1.2);
       if (u.m.dark) sound.say('ch7flame');   // (after the Still's line)
-      hud.setPages(game.pages, game.chapter); if (!u.m.derby) rig.aimAt(world.targetPoints(game)); hud.holdStory(2.4);
+      hud.setPages(game.pages, game.chapter); if (!u.m.derby) { rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; } hud.holdStory(2.4);
       break;
     case 'mission': missionVoice(u.m); break;
     case 'derbyStart': derbyT = 1.6; break;
@@ -580,7 +583,8 @@ function frame(now) {
     return;
   }
   if (endT > 0 && (endT -= dt) <= 0) game.ballSave = Math.max(game.ballSave, 6);
-  const still = derbyT > 0 || endT > 0;
+  if (introT > 0) introT -= dt;
+  const still = derbyT > 0 || endT > 0 || introT > 0;
   if (derbyT > 0) derbyCut(dt);
   spinCool -= dt;
 
@@ -615,7 +619,7 @@ function frame(now) {
 
   // audio loops
   let roll = 0, rampSp = 0;
-  for (const b of table.balls) { if (b.mode === 'play' || b.mode === 'deck') roll = Math.max(roll, Math.hypot(b.vx, b.vy)); if (b.mode === 'rail') rampSp = Math.max(rampSp, Math.abs(b.u)); }
+  if (!still) for (const b of table.balls) { if (b.mode === 'play' || b.mode === 'deck') roll = Math.max(roll, Math.hypot(b.vx, b.vy)); if (b.mode === 'rail') rampSp = Math.max(rampSp, Math.abs(b.u)); }
   audio.update(dt, { rollSpeed: roll, rampSpeed: rampSp, charge: game.charge });
   soundNow(dt);
 
