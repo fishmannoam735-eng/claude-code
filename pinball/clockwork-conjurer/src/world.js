@@ -14,6 +14,9 @@ import rosetteUrl from './derby/art/rosette.webp';
 import { POTION_COLOURS, HEART_HOP } from './story.js';
 
 const R = L.BALL_R;
+// Cinder is drawn this much broader side to side than the model (applied after his rig, so his head
+// keeps its shape when it turns); cinderPoint and cinderAim use the same factor
+const CINDER_WIDE = 1.4;
 export const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 
 // 2D table shape -> extruded geometry standing on h = h0, height `depth`.
@@ -1087,7 +1090,7 @@ export class World {
         return r + root;
       }
       vec3 cIn(vec3 p) { return vec3(p.x, p.y + 0.26, -p.z); }
-      vec3 cOut(vec3 c) { return vec3(c.x, c.y - 0.26, -c.z); }
+      vec3 cOut(vec3 c) { return vec3(c.x, c.y * ${CINDER_WIDE.toFixed(3)} - 0.26, -c.z); }
       vec3 cDir(vec3 d) { return vec3(d.x, d.y, -d.z); }
 `;
     const GLOW = `{
@@ -1127,11 +1130,12 @@ export class World {
       if (!o.isMesh) return;
       this.dragonMesh = o;
       o.geometry = cutJaw(o.geometry, U.uJawLine.value);
+      o.geometry.computeBoundingSphere(); o.geometry.boundingSphere.radius *= CINDER_WIDE;   // the shader widens him
       const mat = o.material;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, U);
         sh.vertexShader = VERT + sh.vertexShader
-          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0, aJaw));')
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0, aJaw)); objectNormal.y /= ' + CINDER_WIDE.toFixed(3) + ';')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; vMouth = aMouth; transformed = cOut(cXf(cIn(position), cIn(position), 1.0, aJaw));');
         sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw, uBlink, uCharge, uGear; uniform vec4 uJawLine;\nvarying vec3 vCinderP; varying float vMouth;\n' + sh.fragmentShader
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW)
@@ -1161,7 +1165,7 @@ export class World {
     [qx, qz] = rot(qx, qz, U.uPitch.value * w);
     [qy, qz] = rot(qy, qz, U.uRoll.value * w);
     [qx, qy] = rot(qx, qy, U.uYaw.value * w);
-    out.set(qx - 0.42, qy - 0.26, -(qz + 0.12));
+    out.set(qx - 0.42, qy * CINDER_WIDE - 0.26, -(qz + 0.12));
     this.dragonMesh.updateWorldMatrix(true, false);
     return this.tg.worldToLocal(this.dragonMesh.localToWorld(out));
   }
@@ -1178,7 +1182,7 @@ export class World {
   // the angles (yaw, pitch) that point Cinder's head at a world point
   cinderAim(world) {
     const p = world.clone().applyMatrix4(this._dInv.copy(this.dragonMesh.matrixWorld).invert());
-    const dx = p.x + 0.42, dy = p.y + 0.26, dz = -p.z - 0.12;
+    const dx = p.x + 0.42, dy = (p.y + 0.26) / CINDER_WIDE, dz = -p.z - 0.12;
     return [Math.atan2(-dy, -dx), Math.atan2(-dz, Math.hypot(dx, dy))];
   }
   updateCinder(dt, g, time) {
