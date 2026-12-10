@@ -450,7 +450,7 @@ if (FRAMED) {
     b.addEventListener('click', (e) => { e.stopPropagation(); left = true; quiet(true); tellApp({ type: 'exit' }); });
     box.append(b);
   }
-  const g = document.createElement('button'); g.id = 'gamesBtn'; g.textContent = '◀ GAMES';
+  const g = document.createElement('button'); g.id = 'gamesBtn'; g.innerHTML = '◀<i> </i><b>GAMES</b>';
   g.addEventListener('click', (e) => { e.stopPropagation(); left = true; quiet(true); tellApp({ type: 'exit' }); });
   document.getElementById('btns').prepend(g);
 }
@@ -474,7 +474,9 @@ const pb = document.getElementById('plungerBtn');
 pb.addEventListener('touchstart', (e) => { e.preventDefault(); pullStart(); }, { passive: false });
 pb.addEventListener('touchend', (e) => { e.preventDefault(); pullEnd(); });
 pb.addEventListener('mousedown', pullStart); pb.addEventListener('mouseup', pullEnd);
-function toggleView() { rig.follow = !rig.follow; document.getElementById('viewBtn').textContent = 'VIEW: ' + (rig.follow ? 'FOLLOW' : 'FIXED'); }
+// a button's name and state: one line on wide screens, two (state below) on a phone
+function label(el, name, state) { el.innerHTML = name + '<i>: </i><b>' + state + '</b>'; }
+function toggleView() { rig.follow = !rig.follow; label(document.getElementById('viewBtn'), 'VIEW', rig.follow ? 'FOLLOW' : 'FIXED'); }
 document.getElementById('benchBtn').addEventListener('click', (e) => { e.stopPropagation(); askBench(); });
 
 // ------------------------------------------------------------------ test tools (Noam: a bypass to test the chapters)
@@ -524,10 +526,10 @@ window.addEventListener('keydown', (e) => {
 });
 paintTest();
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
-document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); sound.snap(); derbySilence?.(audio.muted); e.target.textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); });
+document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); sound.snap(); derbySilence?.(audio.muted); label(document.getElementById('soundBtn'), 'SOUND', audio.muted ? 'OFF' : 'ON'); });
 const musicBtn = document.getElementById('musicBtn');
-musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF');
-musicBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); sound.setMusicOn(!sound.musicOn); musicBtn.textContent = 'MUSIC: ' + (sound.musicOn ? 'ON' : 'OFF'); });
+label(musicBtn, 'MUSIC', sound.musicOn ? 'ON' : 'OFF');
+musicBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); sound.setMusicOn(!sound.musicOn); label(musicBtn, 'MUSIC', sound.musicOn ? 'ON' : 'OFF'); });
 
 // ------------------------------------------------------------------ loop
 let last = performance.now(), acc = 0, slow = 0, fast = 0, bloomOn = true, msAvg = 16, frameNo = 0, mirrorEvery = 2;
