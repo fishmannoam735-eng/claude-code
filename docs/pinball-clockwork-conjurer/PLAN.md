@@ -507,5 +507,6 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    .34, orbit .25, a shut hit .12, fade .003/s); open = pulsing blue ring, one lock, then shut
    again; 2 locks start Overload. Bot (40 games, before -> after): multiball 0.7-0.8 -> 0.1-0.3 a
    game; chapters Easy 39->32%, Normal 51->45%, Hard 39->30%; median scores 35-45% lower.
+   Live 2026-12-10 (netlify-site c66b53f) with migration 0019: starting pars 1.2M / 1.0M / 0.8M.
 
 Each stage waits for Noam's yes.
