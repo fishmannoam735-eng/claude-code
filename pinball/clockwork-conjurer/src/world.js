@@ -965,6 +965,14 @@ export class World {
     return this.tg.worldToLocal(this.dragonMesh.localToWorld(out));
   }
   // where Cinder's snout is now (the tip of the model, it turns with his head)
+  // wide screens: the giant behind the Annex; phones: closer and bigger (see dragonPoses)
+  setDragonPose(portrait) {
+    this.dragonPortrait = !!portrait;
+    const m = this.dragon, P = this.dragonPoses?.[portrait ? 'phone' : 'wide'];
+    if (!m || !P) return;
+    m.position.copy(P.p); m.rotation.y = P.r; m.scale.setScalar(P.s); this.dragonBase = P.p.y;
+    m.updateMatrixWorld(true);
+  }
   dragonSnout() { return this.dragonMesh ? this.cinderPoint(-1, 0.014, 0.358) : null; }
   // the angles (yaw, pitch) that point Cinder's head at a world point
   cinderAim(world) {
@@ -1383,6 +1391,15 @@ export class World {
       // wide screens keep its head and shoulders in frame
       this.dragonFit = [[-120, 800, 220], [-420, 900, 300]];
       this.rigDragon(m);
+      // a phone sees only the playfield, so there he comes closer and bigger: head, horns and
+      // neck rising over the Annex on the left, snout at (100, 700) and 380 mm up, watching the table
+      this.dragonPoses = { wide: { p: m.position.clone(), r: m.rotation.y, s: m.scale.x } };
+      const r0 = m.rotation.y, s0 = m.scale.x, p0 = m.position.clone();
+      m.rotation.y = 2.4; m.scale.setScalar(s0 * 1.25); m.position.set(0, 0, 0); m.updateMatrixWorld(true);
+      const q = this.dragonSnout(), want = V(100, 700, 380);
+      this.dragonPoses.phone = { p: want.sub(q), r: 2.4, s: s0 * 1.25 };
+      m.rotation.y = r0; m.scale.setScalar(s0); m.position.copy(p0);
+      this.setDragonPose(this.dragonPortrait);
       this.onDragon?.();
     });
   }

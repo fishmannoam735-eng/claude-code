@@ -64,6 +64,7 @@ function resize() {
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   composer.setPixelRatio(pixelRatio);
+  world.setDragonPose(w < h);
   rig.fit(w, h);
   world.fx.setScale((h * pixelRatio) / (2 * Math.tan((camera.fov * Math.PI) / 360)));
 }
