@@ -25,9 +25,9 @@ const PERIODS: { id: Period; label: string }[] = [
 ];
 const GAMES: readonly GameId[] = GAME_ORDER;
 const ARCADE_THUMB: Record<PinballTable, string> = { crown: pinballThumb, manor: manorThumb, fossil: volcanoThumb, abyss: abyssThumb, clockwork: clockworkThumb, derby: derbyThumb };
-/** ?game= accepts the table ids, and 'pinball' for Crown Quest (older links). */
+/** ?game= accepts the ids of the tables still listed (older links to removed tables show the puzzles). */
 const tableFromParam = (g: string | null): PinballTable | null =>
-  g === 'pinball' ? 'crown' : (ARCADE_ORDER.find((t) => t === g) ?? null);
+  ARCADE_ORDER.find((t) => t === g) ?? null;
 
 const shortDay = (key: string): string => {
   const [y, m, d] = key.split('-').map(Number);

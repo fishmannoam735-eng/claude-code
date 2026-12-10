@@ -101,8 +101,12 @@ export function pinballBest(table: PinballTable = 'crown'): number {
 
 export const pinballUrl = (level: Difficulty, table: PinballTable = 'crown') => `${import.meta.env.BASE_URL}${PINBALL_TABLES[table].file}?level=${level}`;
 
-/** The order the Speed & skill games are listed in. */
-export const ARCADE_ORDER: PinballTable[] = ['crown', 'manor', 'fossil', 'abyss', 'clockwork', 'derby'];
+/**
+ * The Speed & skill games shown in the app, in order (shelf, Rankings, Profile).
+ * Noam 2026-12-10: only The Clockwork Conjurer stays among the pinball tables; Crown Quest,
+ * Hollow Manor, Volcano Expedition and Abyss Dive are kept in code but no longer listed.
+ */
+export const ARCADE_ORDER: PinballTable[] = ['clockwork', 'derby'];
 
 /** How a Speed & skill game turns into contest points, in one or two sentences. */
 export function contestNote(table: PinballTable): string {
