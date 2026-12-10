@@ -36,7 +36,7 @@ import clockworkThumb from '../games/pinball/assets/clockwork_thumb.webp';
 import clockworkHero from '../games/pinball/assets/clockwork_hero.webp';
 import derbyThumb from '../games/pinball/assets/derby_thumb.webp';
 import derbyHero from '../games/pinball/assets/derby_hero.webp';
-import { PINBALL_LEVELS, PINBALL_LEVEL_NOTE, PINBALL_TABLES, RACE_LEVEL_NOTE, fmtRaceTime, contestNote, pinballBest, pinballHigh, type PinballTable } from '../games/pinball/pinball';
+import { ARCADE_ORDER, PINBALL_LEVELS, PINBALL_LEVEL_NOTE, PINBALL_TABLES, RACE_LEVEL_NOTE, fmtRaceTime, contestNote, pinballBest, pinballHigh, type PinballTable } from '../games/pinball/pinball';
 
 const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
 
@@ -213,12 +213,9 @@ export function Today() {
         </Shelf>
 
         <Shelf title="Speed &amp; skill" note="Quick hands, high scores" delay={320}>
-          <PinballBox table="crown" index={GAMES.length} onOpen={() => setOpen('crown')} />
-          <PinballBox table="manor" index={GAMES.length + 1} onOpen={() => setOpen('manor')} />
-          <PinballBox table="fossil" index={GAMES.length + 2} onOpen={() => setOpen('fossil')} />
-          <PinballBox table="abyss" index={GAMES.length + 3} onOpen={() => setOpen('abyss')} />
-          <PinballBox table="clockwork" index={GAMES.length + 4} onOpen={() => setOpen('clockwork')} />
-          <PinballBox table="derby" index={GAMES.length + 5} onOpen={() => setOpen('derby')} />
+          {ARCADE_ORDER.map((t, k) => (
+            <PinballBox key={t} table={t} index={GAMES.length + k} onOpen={() => setOpen(t)} />
+          ))}
           <div
             className="flex items-center justify-center rounded-[20px] border-2 border-dashed border-line-major/70 px-3 text-center text-[12px] font-medium leading-snug text-ink-2"
             aria-hidden="true"
@@ -231,7 +228,7 @@ export function Today() {
 
       </div>
       {openDef && <GameSheet def={openDef} today={today} states={board[openDef.id]} best={bests[openDef.id]} onClose={() => setOpen(null)} />}
-      {(open === 'crown' || open === 'manor' || open === 'fossil' || open === 'abyss' || open === 'clockwork' || open === 'derby') && <PinballSheet table={open} onClose={() => setOpen(null)} />}
+      {open && (ARCADE_ORDER as string[]).includes(open) && <PinballSheet table={open as PinballTable} onClose={() => setOpen(null)} />}
     </div>
   );
 }
