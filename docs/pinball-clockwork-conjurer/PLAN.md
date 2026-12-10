@@ -499,5 +499,8 @@ hold (≤8 lights, 1024 shadow map, adaptive quality, dt clamp).
    Fixes after Noam played it (live, netlify-site a52f305): every sound stops on Back to games
    and while the page is hidden; SOUND and MUSIC switch within 0.25 s; chapter I was won in one
    or two orbit shots (40 spins in 45 s), now 120 spins in 60 s (bot wins 48%).
+   Phone fixes (live 2026-12-10, netlify-site 8cf929b, deploy 6b1a88a4): in portrait the buttons
+   stand in one column at the top right (they covered the left return lane); Cinder takes a phone
+   pose, 25% bigger, head and neck over the Annex on the left (wide screens keep the old pose).
 
 Each stage waits for Noam's yes.
