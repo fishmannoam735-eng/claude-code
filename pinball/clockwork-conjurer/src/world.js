@@ -74,6 +74,103 @@ function tubeAlong(pts3, radius, seg = 120, radial = 12) {
   return new THREE.TubeGeometry(curve, seg, radius, radial, false);
 }
 
+// Cinder's mouth. His mesh is one closed skin, so the jaw is cut free along the line of his lips
+// (line = ax, az, bx, bz in his own frame: x along him, head at -1, z up; see rigDragon):
+// triangles across the line are split, so each lip gets a clean edge. aJaw is 1 on the jaw. In front of
+// B (the corner of the mouth) the cut is clean; behind it the skin of the throat stretches smoothly.
+// Behind the lips a mouth is built (aMouth = 1): a palate, a floor with a tongue and two cheeks,
+// shut flat inside his head; when the jaw turns down the cheeks open as a wedge from the corners.
+function cutJaw(g, line) {
+  const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, I = g.index ? g.index.array : null;
+  const ax = line.x, az = line.y, bx = line.z, bz = line.w, dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  const below = (x, z) => -(dx * (z - az) - dz * (x - ax)) / len;   // > 0 under the lips (z here is his z)
+  const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const weight = (q, side) => {
+    const x = q[0], z = -q[2], fade = ss(0.12, 0.2, z);
+    if (x <= bx) return side * fade;
+    const s = below(x, z);
+    return (1 - ss(bx, bx + 0.15, x)) * Math.min(1, Math.max(0, s / (0.4 * (x - bx) + 1e-4))) * fade;
+  };
+  const pos = [], nor = [], uv = [], jaw = [], mouth = [];
+  const put = (q, w, m = 0) => { pos.push(q[0], q[1], q[2]); nor.push(q[3], q[4], q[5]); uv.push(q[6], q[7]); jaw.push(w); mouth.push(m); };
+  const vtx = (i) => [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i), T.getX(i), T.getY(i)];
+  const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+  const tris = I ? I.length : P.count;
+  for (let t = 0; t < tris; t += 3) {
+    const v = [0, 1, 2].map((k) => vtx(I ? I[t + k] : t + k));
+    const s = v.map((q) => below(q[0], -q[2]));
+    const side = s.map((a) => (a > 0 ? 1 : 0));
+    const cut = v.some((q) => q[0] <= bx) && v.every((q) => -q[2] > 0.15) && side[0] + side[1] + side[2] !== 0 && side[0] + side[1] + side[2] !== 3;
+    if (!cut) { v.forEach((q, k) => put(q, weight(q, side[k]))); continue; }
+    const k = side[0] === side[1] ? 2 : side[0] === side[2] ? 1 : 0;   // the vertex alone on its side
+    const k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+    const e1 = mix(v[k], v[k1], s[k] / (s[k] - s[k1])), e2 = mix(v[k], v[k2], s[k] / (s[k] - s[k2]));
+    const a = side[k], o = 1 - a;
+    put(v[k], weight(v[k], a)); put(e1, weight(e1, a)); put(e2, weight(e2, a));
+    put(e1, weight(e1, o)); put(v[k1], weight(v[k1], o)); put(v[k2], weight(v[k2], o));
+    put(e1, weight(e1, o)); put(v[k2], weight(v[k2], o)); put(e2, weight(e2, o));
+  }
+  // the width of his mouth along the line, from the skin near it
+  const M = 14, lineZ = (x) => az + dz * (x - ax) / dx, xs = [], mid = [], half = [];
+  for (let i = 0; i < M; i++) {
+    const x = ax + 0.008 + (bx - ax - 0.008) * i / (M - 1);
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < P.count; j++) {
+      const px = P.getX(j), pz = -P.getZ(j);
+      if (Math.abs(px - x) < 0.02 && Math.abs(below(px, pz)) < 0.03) { const y = P.getY(j) + 0.26; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    }
+    xs.push(x); mid.push(hi > lo ? (lo + hi) / 2 : 0); half.push(hi > lo ? (hi - lo) / 2 : 0);
+  }
+  for (let i = 1; i < M; i++) if (!half[i]) { half[i] = half[i - 1]; mid[i] = mid[i - 1]; }
+  for (let i = M - 2; i >= 0; i--) if (!half[i]) { half[i] = half[i + 1]; mid[i] = mid[i + 1]; }
+  const hw = half.map((h, i) => 0.78 * (i ? (half[i - 1] + h * 2 + (half[i + 1] ?? h)) / 4 : h));
+  // a point of the mouth (his frame) and its facing, into the geometry's frame
+  const G = (x, y, z, n) => [x, y - 0.26, -z, n[0], n[1], -n[2], 0, 0];
+  const J = [-1, -0.6, -0.25, 0, 0.25, 0.6, 1];
+  const quad = (a, b, c, d, wa, wb, wc, wd, n, m) => {   // a b c d around, facing n (his frame); m: 1 palate, 2 floor, 3 cheek
+    const tri = (p, q, r, wp, wq, wr) => {
+      const e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], f = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+      const cr = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+      const flip = cr[0] * p[3] + cr[1] * p[4] + cr[2] * p[5] < 0, l = Math.hypot(...cr) * (flip ? -1 : 1) || 1;
+      const fn = (v) => [v[0], v[1], v[2], cr[0] / l, cr[1] / l, cr[2] / l, 0, 0];
+      if (flip) { put(fn(p), wp, m); put(fn(r), wr, m); put(fn(q), wq, m); } else { put(fn(p), wp, m); put(fn(q), wq, m); put(fn(r), wr, m); }
+    };
+    tri(a, b, c, wa, wb, wc); tri(a, c, d, wa, wc, wd);
+  };
+  // the palate domes up into his head, the floor sinks into the jaw as a trough with the tongue in it
+  const front = (e) => Math.min(1, (1 - e.taper) * 4);
+  const roofZ = (u, e) => e.z + 0.002 + 0.012 * (1 - u * u) * front(e);
+  const floorZ = (u, e) => e.z - 0.002 - (0.014 * (1 - u * u) - 0.007 * Math.max(0, 1 - (u / 0.55) ** 2)) * front(e);
+  for (let i = 0; i < M - 1; i++) {
+    const ends = [i, i + 1].map((m) => ({ x: xs[m], z: lineZ(xs[m]), y0: mid[m], h: hw[m], taper: 1 - m / (M - 1) }));
+    for (let j = 0; j < J.length - 1; j++) {
+      const roof = ends.map((e) => [J[j], J[j + 1]].map((u) => G(e.x, e.y0 + u * e.h, roofZ(u, e), [0, 0, -1])));
+      quad(roof[0][0], roof[1][0], roof[1][1], roof[0][1], 0, 0, 0, 0, [0, 0, -1], 1);
+      const floor = ends.map((e) => [J[j], J[j + 1]].map((u) => G(e.x, e.y0 + u * e.h, floorZ(u, e), [0, 0, 1])));
+      quad(floor[0][0], floor[1][0], floor[1][1], floor[0][1], 1, 1, 1, 1, [0, 0, 1], 2);
+    }
+    for (const sd of [-1, 1]) {   // the cheeks: top on the palate, bottom on the jaw
+      const n = [0, -sd, 0], w = ends.map((e) => [G(e.x, e.y0 + sd * e.h, e.z + 0.002, n), G(e.x, e.y0 + sd * e.h, e.z - 0.002, n)]);
+      quad(w[0][0], w[1][0], w[1][1], w[0][1], 0, 0, 1, 1, n, 3);
+    }
+  }
+  // the throat: the back of the mouth between palate and floor, where the furnace glows
+  const e = { x: xs[M - 1], z: lineZ(xs[M - 1]), y0: mid[M - 1], h: hw[M - 1], taper: 0 };
+  for (let j = 0; j < J.length - 1; j++) {
+    const [u0, u1] = [J[j], J[j + 1]], n = [-1, 0, 0];
+    quad(G(e.x, e.y0 + u0 * e.h, roofZ(u0, e), n), G(e.x, e.y0 + u1 * e.h, roofZ(u1, e), n),
+      G(e.x, e.y0 + u1 * e.h, floorZ(u1, e), n), G(e.x, e.y0 + u0 * e.h, floorZ(u0, e), n), 0, 0, 1, 1, n, 4);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('aJaw', new THREE.Float32BufferAttribute(jaw, 1));
+  out.setAttribute('aMouth', new THREE.Float32BufferAttribute(mouth, 1));
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  return out;
+}
+
 export class World {
   constructor(renderer, table, opts = {}) {
     this.renderer = renderer;
@@ -905,21 +1002,16 @@ export class World {
   rigDragon(m) {
     const U = (this.dragonU = { uYaw: { value: 0 }, uPitch: { value: 0 }, uWing: { value: 0 }, uEyes: { value: 0 }, uChest: { value: 0 }, uWingGlow: { value: 0 }, uTime: { value: 0 },
       uJaw: { value: 0 }, uJawLine: { value: new THREE.Vector4(-0.97, 0.327, -0.72, 0.382) } });
-    // the jaw: below the line A-B of his teeth (x/z in his own frame, uJawLine = ax, az, bx, bz)
-    // the head turns down about B, the corner of the mouth; uJaw 0..1 = shut..wide open
+    // the jaw: his skin is cut free along the line A-B of his lips (see cutJaw: aJaw = 1 on the jaw),
+    // and a mouth is built behind it (aMouth = 1). The jaw turns down about B, the corner of the mouth; uJaw 0..1 = shut..wide open
     const VERT = `uniform float uYaw, uPitch, uWing, uJaw; uniform vec4 uJawLine;
-      varying vec3 vCinderP; varying float vJawW;
+      attribute float aJaw, aMouth;
+      varying vec3 vCinderP; varying float vMouth;
       vec2 cRot(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
       float cHeadW(vec3 c) { return (1.0 - smoothstep(-0.68, -0.42, c.x)) * smoothstep(-0.12, 0.05, c.z); }
       float cWingW(vec3 c) { return smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y)); }
-      float cJawW(vec3 c) {
-        vec2 a = uJawLine.xy, b = uJawLine.zw, d = b - a;
-        float below = -(d.x * (c.z - a.y) - d.y * (c.x - a.x)) / length(d);
-        return step(0.0, below) * step(c.x, b.x) * step(0.15, c.z);   // (all or nothing: see vJawW)
-      }
-      vec3 cXf(vec3 pc, vec3 v, float isPos) {
+      vec3 cXf(vec3 pc, vec3 v, float isPos, float wj) {
         float wh = cHeadW(pc), ww = cWingW(pc), s = pc.y < 0.0 ? -1.0 : 1.0;
-        float wj = cJawW(pc);
         vec3 hinge = vec3(uJawLine.z, 0.0, uJawLine.w) * isPos;
         vec3 j = v - hinge; j.xz = cRot(j.xz, max(uJaw, 0.0) * 0.42 * wj); v = j + hinge;
         vec3 neck = vec3(-0.42, 0.0, 0.12) * isPos;
@@ -938,11 +1030,6 @@ export class World {
 `;
     const GLOW = `{
         vec3 c = vec3(vCinderP.x, vCinderP.y + 0.26, -vCinderP.z);
-        // the skin joining the lips stretches as the jaw opens (its triangles are half on the jaw):
-        // it is painted as the inside of the mouth, dark with a glowing furnace deep in the throat
-        float mo = (1.0 - abs(2.0 * vJawW - 1.0)) * smoothstep(0.02, 0.25, uJaw);
-        diffuseColor.rgb *= 1.0 - 0.92 * mo;
-        totalEmissiveRadiance += (mo * mo * mo * vec3(1.0, 0.36, 0.05) + mo * vec3(0.2, 0.03, 0.0)) * (0.8 + 0.25 * sin(uTime * 9.0 + c.x * 30.0));
         float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         float eye = 1.0 - smoothstep(0.016, 0.042, distance(vec3(c.x, abs(c.y), c.z), vec3(-0.828, 0.064, 0.468)));
         totalEmissiveRadiance += uEyes * eye * vec3(0.35, 0.9, 1.0) * 6.0;
@@ -950,18 +1037,32 @@ export class World {
         totalEmissiveRadiance += uChest * ch * smoothstep(0.12, 0.4, lum) * (0.5 + 0.5 * sin(uTime * 3.0 + c.x * 14.0)) * vec3(1.0, 0.45, 0.1) * 0.9;
         float wg = smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y));
         totalEmissiveRadiance += uWingGlow * wg * vec3(1.0, 0.6, 0.2) * (0.5 + 2.5 * lum);
+        if (vMouth > 0.5) {   // inside the mouth: dark and wet, the heat of his furnace deep at the corners
+          float deep = smoothstep(uJawLine.x, uJawLine.z, c.x), lat = abs(c.y);
+          // the upper jaw shades the inside: darker the less he opens
+          float occ = mix(0.3, 0.75, smoothstep(0.2, 1.0, uJaw));
+          vec3 col = vMouth < 1.5 ? vec3(0.06, 0.014, 0.012) * (0.7 + 0.3 * sin(c.x * 260.0))  // palate, ridged
+                   : vMouth < 2.5 ? vec3(0.085, 0.02, 0.018) * occ                                // tongue
+                   : vMouth < 3.5 ? vec3(0.02, 0.005, 0.004)                                      // cheeks, in shadow
+                   : vec3(0.01, 0.002, 0.002);                                                    // the throat
+          diffuseColor.rgb = col * (1.0 - 0.7 * deep);
+          metalnessFactor = 0.0; roughnessFactor = 0.75;
+          totalEmissiveRadiance = vec3(1.0, 0.3, 0.05) * (vMouth > 3.5 ? 0.9 : 0.25 * deep * deep) * (0.85 + 0.15 * sin(uTime * 7.0)) * smoothstep(0.05, 0.4, uJaw);
+        }
       }`;
     m.traverse((o) => {
       if (!o.isMesh) return;
       this.dragonMesh = o;
+      o.geometry = cutJaw(o.geometry, U.uJawLine.value);
       const mat = o.material;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, U);
         sh.vertexShader = VERT + sh.vertexShader
-          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0));')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; vJawW = cJawW(cIn(position)); transformed = cOut(cXf(cIn(position), cIn(position), 1.0));');
-        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw;\nvarying vec3 vCinderP; varying float vJawW;\n' + sh.fragmentShader
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW);
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0, aJaw));')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; vMouth = aMouth; transformed = cOut(cXf(cIn(position), cIn(position), 1.0, aJaw));');
+        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw; uniform vec4 uJawLine;\nvarying vec3 vCinderP; varying float vMouth;\n' + sh.fragmentShader
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW)
+          .replace('#include <opaque_fragment>', 'if (vMouth > 0.5) outgoingLight = totalEmissiveRadiance + (outgoingLight - totalEmissiveRadiance) * 0.4;\n#include <opaque_fragment>');
       };
       mat.customProgramCacheKey = () => 'cinder';
       mat.needsUpdate = true;
@@ -1009,7 +1110,7 @@ export class World {
     this.roarT = Math.max(0, this.roarT - dt);
     const talk = this.talker === 'Cinder' ? Math.min(1, Math.max(0, (this.voice - 0.02) / 0.38)) : 0;
     const roar = this.roarT > 0 ? Math.min(1, this.roarT * 3, (1.3 - this.roarT) * 6 + 0.3) : 0;
-    const want = Math.max(talk * 0.85, roar);
+    const want = Math.max(talk * 0.6, roar);
     this.jaw += (want - this.jaw) * Math.min(1, dt * (want > this.jaw ? 28 : 14));
     U.uJaw.value = this.jaw;
     // I: the eyes light and the head follows the ball (or whatever he is busy with)
