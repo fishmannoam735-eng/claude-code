@@ -29,20 +29,61 @@ function shapeGeo(pts, h = 0) {
   g.rotateX(-Math.PI / 2); g.translate(0, h, 0);
   return g;
 }
-function gearShape(rOut, rIn, teeth, hole = 0) {
-  const s = new THREE.Shape();
-  for (let k = 0; k < teeth; k++) {
-    const a0 = (k / teeth) * Math.PI * 2, st = (Math.PI * 2) / teeth;
-    const p = [[rIn, a0], [rOut, a0 + st * 0.15], [rOut, a0 + st * 0.45], [rIn, a0 + st * 0.6]];
-    p.forEach(([r, a], i) => (k === 0 && i === 0 ? s.moveTo(Math.cos(a) * r, Math.sin(a) * r) : s.lineTo(Math.cos(a) * r, Math.sin(a) * r)));
+// A gear outline: teeth with sloped flanks and rounded tips on a smooth root circle.
+// spokes: n windows cut between a rim and a hub (spokes = n bars of width sw); hole: the axle bore
+function gearShape(rOut, rIn, teeth, hole = 0, spokes = 0, sw = 0) {
+  const s = new THREE.Shape(), st = (Math.PI * 2) / teeth, rm = rIn + (rOut - rIn) * 0.55;
+  const prof = [[0, rIn], [0.06, rIn], [0.14, rm], [0.19, rOut * 0.985 + rIn * 0.015], [0.25, rOut], [0.31, rOut * 0.985 + rIn * 0.015], [0.36, rm], [0.44, rIn], [0.62, rIn * 1.0], [0.81, rIn]];
+  for (let k = 0; k < teeth; k++) for (const [f, r] of prof) {
+    const a = (k + f) * st, x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (k === 0 && f === 0) s.moveTo(x, y); else s.lineTo(x, y);
   }
   s.closePath();
+  if (spokes) {
+    const rRim = rIn - Math.max(2, (rOut - rIn) * 0.9), rHub = Math.max(hole + 3, rIn * 0.3), w = sw || rIn * 0.12;
+    for (let k = 0; k < spokes; k++) {
+      const a0 = (k / spokes) * Math.PI * 2, a1 = ((k + 1) / spokes) * Math.PI * 2;
+      const h = new THREE.Path(), n = 10;
+      const o0 = a0 + w / 2 / rRim, o1 = a1 - w / 2 / rRim, i0 = a0 + w / 2 / rHub, i1 = a1 - w / 2 / rHub;
+      if (o1 <= o0 || i1 <= i0) continue;
+      for (let i = 0; i <= n; i++) { const a = o0 + (o1 - o0) * (i / n); (i ? h.lineTo : h.moveTo).call(h, Math.cos(a) * rRim, Math.sin(a) * rRim); }
+      for (let i = 0; i <= n; i++) { const a = i1 - (i1 - i0) * (i / n); h.lineTo(Math.cos(a) * rHub, Math.sin(a) * rHub); }
+      h.closePath(); s.holes.push(h);
+    }
+  }
   if (hole) { const h = new THREE.Path(); h.absarc(0, 0, hole, 0, Math.PI * 2, true); s.holes.push(h); }
   return s;
 }
+// extruded gear in its own XY plane, 0..depth along +z, with softened (bevelled) edges
+function gearExtrude(shape, depth) {
+  const bt = Math.min(depth * 0.22, 1.6), bs = Math.min(bt, 0.9);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.2, depth - bt * 2), bevelEnabled: true, bevelThickness: bt, bevelSize: bs, bevelSegments: 2, curveSegments: 10 });
+  g.translate(0, 0, bt);
+  return g;
+}
+// a finished gear (XY plane, facing +z): spoked wheel, raised hub with bolts, axle cap
+function fancyGear(M, r, teeth, depth, mat, spokes = 5) {
+  const g = new THREE.Group(), tooth = Math.max(3, r * 0.14), rIn = r - tooth, hub = Math.max(4, r * 0.26);
+  g.add(new THREE.Mesh(gearExtrude(gearShape(r, rIn, teeth, 0, r > 18 ? spokes : 0), depth), mat));
+  const boss = new THREE.CylinderGeometry(hub, hub * 1.08, depth + 3, 24); boss.rotateX(Math.PI / 2); boss.translate(0, 0, (depth + 3) / 2);
+  g.add(new THREE.Mesh(boss, mat));
+  const cap = new THREE.CylinderGeometry(hub * 0.42, hub * 0.42, 2, 16); cap.rotateX(Math.PI / 2); cap.translate(0, 0, depth + 3.5);
+  g.add(new THREE.Mesh(cap, M.chrome));
+  const nb = r > 30 ? 6 : 4;
+  for (let k = 0; k < nb; k++) {
+    const a = (k / nb) * Math.PI * 2 + 0.3, bolt = new THREE.CylinderGeometry(hub * 0.12, hub * 0.12, 1.4, 6);
+    bolt.rotateX(Math.PI / 2); bolt.translate(Math.cos(a) * hub * 0.72, Math.sin(a) * hub * 0.72, depth + 3.4);
+    g.add(new THREE.Mesh(bolt, M.chrome));
+  }
+  if (r <= 18) for (let k = 0; k < 4; k++) {   // small gears: round lightening holes instead of spokes (painted dark)
+    const a = (k / 4) * Math.PI * 2 + 0.785, d = new THREE.CircleGeometry(rIn * 0.2, 12); d.translate(Math.cos(a) * rIn * 0.6, Math.sin(a) * rIn * 0.6, depth + 0.05);
+    g.add(new THREE.Mesh(d, M.hole));
+  }
+  return g;
+}
 // flat gear lying on the table (h0 .. h0+depth)
 function gearGeo(rOut, rIn, teeth, depth, hole = 0) {
-  const g = new THREE.ExtrudeGeometry(gearShape(rOut, rIn, teeth, hole), { depth, bevelEnabled: false, curveSegments: 10 });
+  const g = gearExtrude(gearShape(rOut, rIn, teeth, hole), depth);
   g.rotateX(-Math.PI / 2);
   return g;
 }
@@ -497,7 +538,15 @@ export class World {
     for (const d of L.DROPS) {
       const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) - 2;
       const g = new THREE.Group(); g.position.copy(V((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2)); g.rotation.y = Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]);
-      const face = new THREE.Mesh(new THREE.BoxGeometry(len, 24, 5).translate(0, 12, 0), [M.brassDark, M.brassDark, M.brass, M.brassDark, new THREE.MeshStandardMaterial({ map: embTex, metalness: 0.8, roughness: 0.35 }), M.brassDark]);
+      // an upright brass gear sunk in its slot: its arc of teeth reaches the target's height (24) and its
+      // chord at the playfield is the target's width, so it fills the same space as the old plate
+      const face = new THREE.Group();
+      const R = (len * len / 4 + 576) / 48, cy = 24 - R;
+      const gear = new THREE.Mesh(gearExtrude(gearShape(R, R - 3.2, 14, 0, 5, 2.2), 4.5).translate(0, cy, -2.25), M.brassDark);
+      face.add(gear);
+      const emb = new THREE.Mesh(new THREE.CircleGeometry(R * 0.34, 28), new THREE.MeshStandardMaterial({ map: embTex, metalness: 0.8, roughness: 0.35 }));
+      emb.position.set(0, cy, 2.45); face.add(emb);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.36, 0.8, 6, 28), M.brass); rim.position.set(0, cy, 2.4); face.add(rim);
       g.add(face);
       const slot = new THREE.Mesh(new THREE.PlaneGeometry(len + 2, 7).rotateX(-Math.PI / 2), M.hole); slot.position.y = 0.3; g.add(slot);
       tg.add(g);
@@ -740,10 +789,8 @@ export class World {
     for (const y of [560, 650, 740]) {
       const strut = new THREE.CylinderGeometry(3, 3, 230, 8); strut.rotateZ(Math.atan2(150, 170)); strut.translate(-90, -40, -y); ag.add(new THREE.Mesh(strut, M.brassDark));
     }
-    const bigGear = new THREE.ExtrudeGeometry(gearShape(78, 70, 22, 18), { depth: 10, bevelEnabled: false });
-    this.bigGear = new THREE.Mesh(bigGear, M.brass); this.bigGear.position.set(-120, -50, -500); ag.add(this.bigGear);
-    const smallGear = new THREE.ExtrudeGeometry(gearShape(36, 31, 12, 8), { depth: 10, bevelEnabled: false });
-    this.smallGear = new THREE.Mesh(smallGear, M.copper); this.smallGear.position.set(-196, -126, -505); ag.add(this.smallGear);
+    this.bigGear = fancyGear(M, 78, 22, 10, M.brass, 6); this.bigGear.position.set(-120, -50, -500); ag.add(this.bigGear);
+    this.smallGear = fancyGear(M, 36, 12, 10, M.copper, 5); this.smallGear.position.set(-196, -126, -505); ag.add(this.smallGear);
     // crystal bumper
     const cb = L.DECK.bumpers[0];
     const cbg = new THREE.Group(); cbg.position.copy(V(cb.x, cb.y, H));
@@ -755,9 +802,16 @@ export class World {
     ag.add(cbg);
     this.deckBumper = { flash: 0, pos: V(cb.x, cb.y, H + 20) };
     // rune tablets
+    const slateM = new THREE.MeshStandardMaterial({ color: 0x2a2830, roughness: 0.85, metalness: 0.05 });
     this.runeTabs = L.DECK.standups.map((s, i) => {
       const m = new THREE.MeshStandardMaterial({ color: 0x2a2622, emissive: 0xffffff, emissiveMap: T.glyphTexture(i + 3, '#7ef'), emissiveIntensity: 0.15, roughness: 0.5 });
-      const tab = new THREE.Mesh(new THREE.BoxGeometry(26, 22, 4).translate(0, 11, 0), [M.brassDark, M.brassDark, M.brassDark, M.brassDark, m, M.brassDark]);
+      const arch = (w, h, r) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - r); sh.absarc(0, h - r, w / 2, 0, Math.PI, false); sh.lineTo(-w / 2, 0); return sh; };
+      const tab = new THREE.Group();
+      tab.add(new THREE.Mesh(gearExtrude(arch(27, 23, 13.5), 4.5).translate(0, 0, -2.25), M.brassDark));   // the brass frame
+      tab.add(new THREE.Mesh(gearExtrude(arch(23, 20.5, 11.5), 5).translate(0, 0.8, -2.5), slateM));       // the slate inside it
+      const fg = new THREE.ShapeGeometry(arch(18, 17, 9), 12), uv = fg.attributes.uv, pp = fg.attributes.position;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (pp.getX(k) + 10) / 20, (pp.getY(k) + 1) / 20);
+      const glyph = new THREE.Mesh(fg.translate(0, 2.2, 2.6), m); tab.add(glyph);
       tab.position.copy(V(s.x, s.y + 4, H)); ag.add(tab);
       return { m, flash: 0 };
     });
@@ -820,7 +874,7 @@ export class World {
     // gear wall
     this.wallGears = [];
     for (const [x, y, r, t, sp] of [[478, 336, 44, 14, 0.3], [522, 286, 24, 8, -0.6], [418, 300, 26, 10, 0.5], [532, 372, 16, 6, 0.75]]) {
-      const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gearShape(r, r - 6, t, r * 0.25), { depth: 6, bevelEnabled: false }), t % 4 ? M.brass : M.copper);
+      const gm = fancyGear(M, r, t, 6, t % 4 ? M.brass : M.copper, 5);
       gm.position.set(x, y, -994); bb.add(gm); this.wallGears.push({ gm, sp });
     }
     // potion bottles on the shelf
@@ -1001,10 +1055,10 @@ export class World {
   // in the fragment shader. Points on him (snout, claw) follow the same head turn in cinderPoint.
   rigDragon(m) {
     const U = (this.dragonU = { uYaw: { value: 0 }, uPitch: { value: 0 }, uWing: { value: 0 }, uEyes: { value: 0 }, uChest: { value: 0 }, uWingGlow: { value: 0 }, uTime: { value: 0 },
-      uJaw: { value: 0 }, uJawLine: { value: new THREE.Vector4(-0.97, 0.327, -0.72, 0.382) } });
+      uJaw: { value: 0 }, uBreath: { value: 0 }, uTail: { value: 0 }, uRoll: { value: 0 }, uBlink: { value: 0 }, uCharge: { value: 0 }, uGear: { value: 0 }, uJawLine: { value: new THREE.Vector4(-0.97, 0.327, -0.72, 0.382) } });
     // the jaw: his skin is cut free along the line A-B of his lips (see cutJaw: aJaw = 1 on the jaw),
     // and a mouth is built behind it (aMouth = 1). The jaw turns down about B, the corner of the mouth; uJaw 0..1 = shut..wide open
-    const VERT = `uniform float uYaw, uPitch, uWing, uJaw; uniform vec4 uJawLine;
+    const VERT = `uniform float uYaw, uPitch, uWing, uJaw, uBreath, uTail, uRoll; uniform vec4 uJawLine;
       attribute float aJaw, aMouth;
       varying vec3 vCinderP; varying float vMouth;
       vec2 cRot(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
@@ -1012,11 +1066,19 @@ export class World {
       float cWingW(vec3 c) { return smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y)); }
       vec3 cXf(vec3 pc, vec3 v, float isPos, float wj) {
         float wh = cHeadW(pc), ww = cWingW(pc), s = pc.y < 0.0 ? -1.0 : 1.0;
+        // breathing: his chest swells about the axis of his body
+        float wb = smoothstep(-0.45, -0.3, pc.x) * (1.0 - smoothstep(0.35, 0.5, pc.x)) * smoothstep(-0.3, -0.15, pc.z) * (1.0 - smoothstep(0.15, 0.3, pc.z));
+        v.yz *= 1.0 + uBreath * 0.03 * wb * isPos;
+        // the tail (curled on the ground behind him) sways from its root
+        float wt = smoothstep(0.5, 0.85, pc.x) * (1.0 - smoothstep(-0.05, 0.08, pc.z));
+        vec3 troot = vec3(0.55, 0.0, -0.05) * isPos;
+        vec3 tl = v - troot; tl.xy = cRot(tl.xy, uTail * wt); v = tl + troot;
         vec3 hinge = vec3(uJawLine.z, 0.0, uJawLine.w) * isPos;
         vec3 j = v - hinge; j.xz = cRot(j.xz, max(uJaw, 0.0) * 0.42 * wj); v = j + hinge;
         vec3 neck = vec3(-0.42, 0.0, 0.12) * isPos;
         vec3 q = v - neck;
         q.xz = cRot(q.xz, uPitch * wh);
+        q.yz = cRot(q.yz, uRoll * wh);
         q.xy = cRot(q.xy, uYaw * wh);
         q += neck;
         vec3 root = vec3(0.0, s * 0.08, 0.25) * isPos;
@@ -1031,10 +1093,21 @@ export class World {
     const GLOW = `{
         vec3 c = vec3(vCinderP.x, vCinderP.y + 0.26, -vCinderP.z);
         float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-        float eye = 1.0 - smoothstep(0.016, 0.042, distance(vec3(c.x, abs(c.y), c.z), vec3(-0.828, 0.064, 0.468)));
-        totalEmissiveRadiance += uEyes * eye * vec3(0.35, 0.9, 1.0) * 6.0;
+        float ed = distance(vec3(c.x, abs(c.y), c.z), vec3(-0.828, 0.064, 0.468));
+        float eye = 1.0 - smoothstep(0.016, 0.042, ed);
+        // the blink: a lid comes down over the eye from above
+        float lid = step(0.468 + 0.046 - 0.095 * uBlink, c.z) * (1.0 - smoothstep(0.038, 0.05, ed)) * step(0.01, uBlink);
+        diffuseColor.rgb *= 1.0 - 0.45 * lid;
+        totalEmissiveRadiance += uEyes * eye * (1.0 - lid) * vec3(0.35, 0.9, 1.0) * 6.0;
         float ch = 1.0 - smoothstep(0.6, 1.0, length(vec2((c.x + 0.05) / 0.45, (c.z - 0.02) / 0.18)));
         totalEmissiveRadiance += uChest * ch * smoothstep(0.12, 0.4, lum) * (0.5 + 0.5 * sin(uTime * 3.0 + c.x * 14.0)) * vec3(1.0, 0.45, 0.1) * 0.9;
+        // the clockwork in his flanks turns with the reactor's charge: spokes of light run round his gears
+        vec2 g1 = vec2(c.x + 0.29, c.z + 0.01), g2 = vec2(c.x - 0.34, c.z + 0.04), g3 = vec2(c.x + 0.01, c.z + 0.08);
+        float r1 = length(g1), r2 = length(g2), r3 = length(g3);
+        float sp = max(max((1.0 - smoothstep(0.08, 0.105, r1)) * smoothstep(0.02, 0.04, r1) * smoothstep(0.4, 1.0, sin(atan(g1.y, g1.x) * 8.0 - uGear)),
+                           (1.0 - smoothstep(0.07, 0.095, r2)) * smoothstep(0.02, 0.04, r2) * smoothstep(0.4, 1.0, sin(atan(g2.y, g2.x) * 8.0 + uGear))),
+                           (1.0 - smoothstep(0.045, 0.065, r3)) * smoothstep(0.01, 0.025, r3) * smoothstep(0.4, 1.0, sin(atan(g3.y, g3.x) * 6.0 + uGear * 1.6)));
+        totalEmissiveRadiance += uCharge * sp * step(0.1, abs(c.y)) * smoothstep(0.08, 0.35, lum) * vec3(1.0, 0.5, 0.12) * 1.6;
         float wg = smoothstep(0.22, 0.34, c.z) * smoothstep(-0.34, -0.2, c.x) * smoothstep(0.03, 0.08, abs(c.y));
         totalEmissiveRadiance += uWingGlow * wg * vec3(1.0, 0.6, 0.2) * (0.5 + 2.5 * lum);
         if (vMouth > 0.5) {   // inside the mouth: dark and wet, the heat of his furnace deep at the corners
@@ -1060,7 +1133,7 @@ export class World {
         sh.vertexShader = VERT + sh.vertexShader
           .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = cDir(cXf(cIn(position), cDir(objectNormal), 0.0, aJaw));')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCinderP = position; vMouth = aMouth; transformed = cOut(cXf(cIn(position), cIn(position), 1.0, aJaw));');
-        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw; uniform vec4 uJawLine;\nvarying vec3 vCinderP; varying float vMouth;\n' + sh.fragmentShader
+        sh.fragmentShader = 'uniform float uEyes, uChest, uWingGlow, uTime, uJaw, uBlink, uCharge, uGear; uniform vec4 uJawLine;\nvarying vec3 vCinderP; varying float vMouth;\n' + sh.fragmentShader
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLOW)
           .replace('#include <opaque_fragment>', 'if (vMouth > 0.5) outgoingLight = totalEmissiveRadiance + (outgoingLight - totalEmissiveRadiance) * 0.4;\n#include <opaque_fragment>');
       };
@@ -1069,10 +1142,16 @@ export class World {
     });
     this.headYaw = 0; this.headPitch = 0; this.rise = 0; this.wingGlow = 0;
     this.jaw = 0; this.roarT = 0; this.voice = 0; this.talker = null;
+    this.breathPh = 0; this.blinkT = 3; this.blinkAt = null; this.lash = 0; this.flickT = 5; this.flick = 0; this.gearA = 0; this.roll = 0; this.listen = 0;
   }
   // the voice he is hearing (main.js, every frame) and a roar (the jaw opens wide)
-  hear(level, who) { this.voice = level; this.talker = who; }
+  hear(level, who) {
+    if (this.talker === 'Cinder' && who !== 'Cinder') this.snort();   // a breath of steam when he finishes speaking
+    this.voice = level; this.talker = who;
+  }
   roar(delay = 0) { this.roarWait = delay; }
+  // his tail lashes (a drain, a roar)
+  twitch() { this.lash = 1; }
   // a point on Cinder (his own frame, see rigDragon) as it is now, in table-group coordinates
   cinderPoint(x, y, z, out = new THREE.Vector3()) {
     const U = this.dragonU, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -1080,6 +1159,7 @@ export class World {
     const rot = (a, b, ang) => [a * Math.cos(ang) - b * Math.sin(ang), a * Math.sin(ang) + b * Math.cos(ang)];
     let qx = x + 0.42, qy = y, qz = z - 0.12;
     [qx, qz] = rot(qx, qz, U.uPitch.value * w);
+    [qy, qz] = rot(qy, qz, U.uRoll.value * w);
     [qx, qy] = rot(qx, qy, U.uYaw.value * w);
     out.set(qx - 0.42, qy - 0.26, -(qz + 0.12));
     this.dragonMesh.updateWorldMatrix(true, false);
@@ -1106,13 +1186,38 @@ export class World {
     const W = this.wake, k = W.k;
     U.uTime.value = time;
     // the jaw: with his own voice (its loudness, quick to open and a little slower to close), wide on a roar
-    if (this.roarWait != null && (this.roarWait -= dt) <= 0) { this.roarWait = null; this.roarT = 1.3; }
+    if (this.roarWait != null && (this.roarWait -= dt) <= 0) { this.roarWait = null; this.roarT = 1.3; this.lash = 1; this.snort(true); }
     this.roarT = Math.max(0, this.roarT - dt);
     const talk = this.talker === 'Cinder' ? Math.min(1, Math.max(0, (this.voice - 0.02) / 0.38)) : 0;
     const roar = this.roarT > 0 ? Math.min(1, this.roarT * 3, (1.3 - this.roarT) * 6 + 0.3) : 0;
     const want = Math.max(talk * 0.6, roar);
     this.jaw += (want - this.jaw) * Math.min(1, dt * (want > this.jaw ? 28 : 14));
     U.uJaw.value = this.jaw;
+    const busy = !!(g?.multiball || g?.mission?.finale || this.endT != null);
+    // breathing: slow and deep at rest, quicker when the table goes wild; some breaths out are a puff of steam
+    const ph0 = this.breathPh;
+    this.breathPh = (this.breathPh + dt * (busy ? 0.42 : 0.2) * Math.PI * 2) % (Math.PI * 2);
+    U.uBreath.value = Math.sin(this.breathPh) * (busy ? 1.3 : 1);
+    if (ph0 < Math.PI && this.breathPh >= Math.PI && k[0] > 0.5 && Math.random() < 0.45) this.nostrils(false);
+    // blinking, now and then twice
+    if ((this.blinkT -= dt) <= 0) { this.blinkT = 2.5 + Math.random() * 4.5; this.blinkAt = 0; this.blink2 = Math.random() < 0.25; }
+    if (this.blinkAt != null) {
+      const t = (this.blinkAt += dt), one = (t) => (t < 0 ? 0 : t < 0.07 ? t / 0.07 : t < 0.1 ? 1 : t < 0.2 ? 1 - (t - 0.1) / 0.1 : 0);
+      U.uBlink.value = Math.max(one(t), this.blink2 ? one(t - 0.26) : 0);
+      if (t > 0.5) this.blinkAt = null;
+    } else U.uBlink.value = 0;
+    // the tail sways, and lashes when something happens
+    this.lash = Math.max(0, this.lash - dt * 0.9);
+    U.uTail.value = Math.sin(time * 0.55) * 0.07 + Math.sin(time * 1.6 + 1) * 0.025 + this.lash * Math.sin(time * 9) * 0.18;
+    // a wing twitches now and then
+    if ((this.flickT -= dt) <= 0) { this.flickT = 6 + Math.random() * 8; this.flick = 1; }
+    this.flick = Math.max(0, this.flick - dt * 2.5);
+    // the clockwork in his flanks turns with the reactor's charge, and races when the Containment is open
+    const charge = g?.charge ?? 0;
+    this.gearA += dt * (0.4 + 5 * charge + (g?.lockLit ? 3 : 0));
+    U.uGear.value = this.gearA;
+    const glow = g?.lockLit ? 0.9 + 0.3 * Math.sin(time * 6) : charge * 0.8;
+    U.uCharge.value += (glow - U.uCharge.value) * Math.min(1, dt * 3);
     // I: the eyes light and the head follows the ball (or whatever he is busy with)
     U.uEyes.value = k[0] * (0.8 + 0.2 * Math.sin(time * 2.3)) + W.pop[0];
     this._dInv ??= new THREE.Matrix4();
@@ -1121,12 +1226,19 @@ export class World {
     if (this.endT != null) look = this.book.getWorldPosition(new THREE.Vector3());
     else if (this.jet && this.jet.t < 1) look = this.tg.localToWorld(this.jet.b.clone());
     else if (this.heartG?.visible) look = this.heartG.getWorldPosition(new THREE.Vector3());
+    else if (this.talker === 'Isadora' || this.talker === 'Narrator') look = this.book.getWorldPosition(new THREE.Vector3());   // he listens to the grimoire
     else { const b = this.t.balls.find((q) => q.mode === 'play' || q.mode === 'deck' || q.mode === 'rail'); if (b) look = this.ballMeshes[this.t.balls.filter((q) => q.mode !== 'gone').indexOf(b)]?.getWorldPosition(new THREE.Vector3()); }
     let ty = 0, tp = 0;
     if (look) { const [y, p] = this.cinderAim(look); ty = THREE.MathUtils.clamp(y - this.headRest[0], -0.6, 0.6); tp = THREE.MathUtils.clamp(p - this.headRest[1], -0.4, 0.4); }
     const sp = Math.min(1, dt * (this.jet && this.jet.t < 1 ? 8 : 3));
     this.headYaw += (ty - this.headYaw) * sp; this.headPitch += (tp - this.headPitch) * sp;
-    U.uYaw.value = this.headYaw * k[0]; U.uPitch.value = this.headPitch * k[0];
+    // listening, he tilts his head toward the book
+    const hearing = this.talker === 'Isadora' || this.talker === 'Narrator';
+    this.listen += ((hearing ? 1 : 0) - this.listen) * Math.min(1, dt * 2.5);
+    const kh = Math.max(k[0], this.listen * 0.8);
+    U.uYaw.value = this.headYaw * kh; U.uPitch.value = this.headPitch * kh;
+    this.roll += ((hearing ? 0.2 : 0) - this.roll) * Math.min(1, dt * 2.5);
+    U.uRoll.value = this.roll;
     // IV: the gears in his chest glow like a furnace
     U.uChest.value = k[3] + W.pop[3];
     // VII: a pilot flame flickers at his snout
@@ -1137,7 +1249,7 @@ export class World {
     // VIII: the wings spread (and beat slowly); the finale lifts him over the Annex
     const fin = g?.mission?.finale || this.endT != null;
     this.rise += ((fin ? 1 : 0) - this.rise) * Math.min(1, dt * 1.2);
-    U.uWing.value = k[7] * (0.75 + 0.12 * Math.sin(time * 1.4)) + this.rise * (0.25 + 0.15 * Math.sin(time * 2.6)) + W.pop[7] * 0.3;
+    U.uWing.value = k[7] * (0.75 + 0.12 * Math.sin(time * 1.4)) + this.rise * (0.25 + 0.15 * Math.sin(time * 2.6)) + W.pop[7] * 0.3 + (this.flick > 0 ? Math.sin((1 - this.flick) * Math.PI) * 0.12 : 0);
     this.dragon.position.y += this.rise * 80;
     // the wing ball save
     this.wingGlow = Math.max(0, this.wingGlow - dt * 0.7);
@@ -1150,17 +1262,26 @@ export class World {
     this.fx.emit(p, { n: 34, color: 0xffc860, speed: 160, up: 0.9, life: 1.0, gravity: 30, size: 6, drag: 0.6, alpha: 0.95 });
     this.flash(p, 0xffc860, 110, 0.5);
   }
-  snort(big = false) {
-    const p = this.dragonSnout(); if (!p) return;
-    this.fx.emit(p, { n: big ? 26 : 12, color: 0xd8d4cc, speed: big ? 70 : 45, up: 0.6, life: big ? 2.2 : 1.6, gravity: -18, size: big ? 26 : 18, grow: 40, drag: 1.2, alpha: 0.35 });
+  snort(big = false) { this.nostrils(true, big); }
+  // steam from his nostrils: a soft breath, a snort or (big) a burst
+  nostrils(snort, big = false) {
+    if (!this.dragonMesh) return;
+    for (const sd of [-1, 1]) {
+      // (a puff starts just in front of the nostril: a point inside his snout would hide the whole sprite)
+      const p = this.cinderPoint(-1.02, sd * 0.045, 0.385), q = this.cinderPoint(-1.12, sd * 0.07, 0.35);
+      const dir = q.sub(p).normalize();
+      // (sizes in u: a tenth of his head, so the clouds keep to his scale on any pose)
+      const u = p.distanceTo(this.cinderPoint(-0.92, sd * 0.045, 0.385));   // a tenth of his head, in table units
+      if (!snort) this.fx.emit(p, { n: 4, dir, spread: 0.3, color: 0xd8d4cc, speed: u * 2.2, life: 1.6, gravity: u * 0.8, size: u * 0.7, grow: u * 2, drag: 1.3, alpha: 0.05, jitter: u * 0.15 });
+      else this.fx.emit(p, { n: big ? 16 : 9, dir, spread: 0.45, color: 0xe4e0d8, speed: u * (big ? 8 : 5), life: big ? 2.2 : 1.7, gravity: u * 1.2, size: u * (big ? 1.3 : 1), grow: u * (big ? 4.5 : 3), drag: 1.2, alpha: big ? 0.05 : 0.06, jitter: u * 0.2 });
+    }
   }
   updateWake(dt, time) {
     const W = this.wake;
     for (let i = 0; i < 8; i++) { W.k[i] += ((this.pages[i] ? 1 : 0) - W.k[i]) * Math.min(1, dt * 2); W.pop[i] = Math.max(0, W.pop[i] - dt * 0.6); }
     const [k1, k2, k3, k4, , k6, k7] = W.k;
     // I
-    if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(time * 1.1) * 0.8 * k1;   // slow clockwork breathing (still while asleep)
-    if (this.pages[0]) { W.snortT -= dt; if (W.snortT <= 0) { W.snortT = 9 + Math.random() * 7; this.snort(); } }
+    if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(this.breathPh ?? 0) * (0.5 + 0.7 * k1);   // he rises a little with each breath (see updateCinder)
     this.astroGlow.material.opacity = k1 * (0.6 + Math.min(0.5, Math.abs(this.spinVel) * 0.02) + 0.08 * Math.sin(time * 3)) + W.pop[0];
     // II
     const fl = 0.85 + 0.1 * Math.sin(time * 7.3) + 0.06 * Math.sin(time * 13.1);

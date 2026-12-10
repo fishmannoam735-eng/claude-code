@@ -173,7 +173,7 @@ table.on((e) => {
     case 'eject': audio.kick(x); break;
     case 'spinner': if (spinCool <= 0) { audio.spinner(x); spinCool = 0.25; } break;
     case 'sensor': if (e.id.startsWith('lane')) audio.lane(x); break;
-    case 'drain': audio.drain(); if (mode === 'play' && growlCool <= 0) { sound.sfx('growl', 0.7, 0.3); growlCool = 4; } break;
+    case 'drain': audio.drain(); world.twitch(); if (mode === 'play' && growlCool <= 0) { sound.sfx('growl', 0.7, 0.3); growlCool = 4; } break;
     case 'rampMade': audio.chime(); break;
     case 'liftStart': audio.lift(); break;
     case 'deckDrain': audio.pipe(); break;

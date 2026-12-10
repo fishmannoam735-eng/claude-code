@@ -27,7 +27,9 @@ export class FX {
       vertexShader: `attribute float size; attribute vec4 col; varying vec4 vCol; uniform float scale;
         void main(){ vCol = col; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform sampler2D map; varying vec4 vCol; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vCol.rgb * t.a * vCol.a, 0.0); }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      // the colour is already multiplied by alpha: blend it as premultiplied (ONE, ONE). Plain additive
+      // blending (SRC_ALPHA, ONE) would multiply it by the 0 alpha above and draw nothing.
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
     });
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;
