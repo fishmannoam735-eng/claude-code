@@ -325,9 +325,9 @@ export class World {
     const glassM = new THREE.MeshStandardMaterial({ color: 0x2a1606, emissive: 0xffa848, emissiveIntensity: 2.2, roughness: 0.3 });
     const flameM = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
     this.lanternMats.push(glassM); this.lanternFlame = flameM;
-    this.lanternPos = [];
+    this.lanternPos = []; this.lanternGroups = []; this.lanternGlow = { value: 1 };
     for (const [x, y, h] of [[-19, 250, 34], [544, 250, 44], [544, 700, 44]]) {
-      const g = new THREE.Group(); g.position.copy(V(x, y, h)); tg.add(g); this.lanternPos.push(V(x, y, h + 55));
+      const g = new THREE.Group(); g.position.copy(V(x, y, h)); tg.add(g); this.lanternPos.push(V(x, y, h + 55)); this.lanternGroups.push(g);
       const add = (geo, m, py) => { const o = new THREE.Mesh(geo, m); o.position.y = py; g.add(o); return o; };
       add(new THREE.CylinderGeometry(7, 8, 3, 16), M.brassDark, 1.5);           // foot
       add(new THREE.CylinderGeometry(2.2, 2.8, 40, 10), M.brassDark, 22);       // post
@@ -825,8 +825,9 @@ export class World {
     const pot = new THREE.CylinderGeometry(ink.r + 7, ink.r + 9, 8, 24, 1, true); pot.translate(0, 4, 0); iw.add(new THREE.Mesh(pot, new THREE.MeshPhysicalMaterial({ color: 0x223355, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
     iw.add(new THREE.Mesh(new THREE.TorusGeometry(ink.r + 8, 1.4, 6, 24).rotateX(Math.PI / 2).translate(0, 8, 0), M.brass));
     const quill = new THREE.Mesh(new THREE.ConeGeometry(3, 60, 8).rotateZ(0.5).translate(18, 30, 6), new THREE.MeshStandardMaterial({ color: 0xf4f0ea, roughness: 0.7 }));
-    iw.add(quill);
+    iw.add(quill); this.inkQuill = quill;
     ag.add(iw);
+    this.annex = ag; this.inkModelAt = V(46, 745, H);   // the generated inkwell stands in the dead corner behind the saucer
     this.inkwellPos = V(ink.x, ink.y, H + 6);
     // quill flippers
     const quillM = new THREE.MeshStandardMaterial({ color: 0xa8acb4, metalness: 0.85, roughness: 0.34 });
@@ -873,7 +874,7 @@ export class World {
     clock.add(new THREE.Mesh(new THREE.TorusGeometry(64, 5, 10, 48), M.brass));
     const handG = (len, w) => { const g = new THREE.BoxGeometry(w, len, 2); g.translate(0, len / 2, 2); return new THREE.Mesh(g, M.cabinetDark); };
     this.hourHand = handG(34, 4); this.minHand = handG(52, 2.5); clock.add(this.hourHand, this.minHand);
-    bb.add(clock);
+    bb.add(clock); this.clock = clock;
     // gear wall
     this.wallGears = [];
     for (const [x, y, r, t, sp] of [[478, 336, 44, 14, 0.3], [522, 286, 24, 8, -0.6], [418, 300, 26, 10, 0.5], [532, 372, 16, 6, 0.75]]) {
@@ -882,6 +883,7 @@ export class World {
     }
     // potion bottles on the shelf
     const cols = [0x40ff90, 0xff4060, 0x60a0ff, 0xffc040, 0xc060ff];
+    this.bottles = [];
     for (let i = 0; i < 9; i++) {
       const c = cols[i % cols.length];
       const m = new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, transparent: true, opacity: 0.8 });
@@ -890,7 +892,7 @@ export class World {
       b.add(new THREE.Mesh(new THREE.CylinderGeometry(9, 10, hgt, 14).translate(0, hgt / 2, 0), m));
       b.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 12, 8).translate(0, hgt + 6, 0), M.glassTube));
       b.add(new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5, 8).translate(0, hgt + 13, 0), M.cabinet));
-      bb.add(b);
+      bb.add(b); this.bottles.push(b);
     }
     // Isadora's diary: eight torn pages standing in the gaps between the bottles. A found page
     // glows warm; the chapter being played breathes; the rest stay dark parchment.
@@ -1582,8 +1584,9 @@ export class World {
     // the start card shows how many models arrived, so a failure is visible without a console
     const tally = (this.modelTally = { ok: 0, bad: 0, why: '' }), note = () => {
       const el = typeof document !== 'undefined' && document.getElementById('models');
-      if (el) el.textContent = ` · models ${tally.ok}/6` + (tally.bad ? ` (${tally.bad} failed: ${tally.why})` : '');
+      if (el) el.textContent = ` · models ${tally.ok}/${N}` + (tally.bad ? ` (${tally.bad} failed: ${tally.why})` : '');
     };
+    const N = 11;
     const use = (name, env, place) => loadModel(name, env).then((fit) => { place(fit); tally.ok++; note(); })
       .catch((e) => { tally.bad++; tally.why ||= String(e?.message ?? e).slice(0, 90); note(); console.warn('model', name, 'not loaded:', e); });
     use('coil', 1.2, (fit) => {
@@ -1618,6 +1621,56 @@ export class World {
       const m = fit({ height: 104 });
       hide(this.boiler.children); this.boiler.add(m);
       this.boilerTop.copy(V(396, 92, 110));
+    });
+    // Stage 6 props: image-to-3D (Rodin Gen-2.5 Fast) from pictures, shrunk like the hero models.
+    // Measured on the models: the vat's liquid is at 0.528 of its -0.863..0.864 height, 0.63 wide;
+    // the clock's dial centre is at y 0.225 (bottom -0.8405), its rim 0.46, face 0.41, front z 0.2135.
+    // A patch of a model's own texture glows: the grey frosted lantern glass (blue at half its red or more; brass has almost none), the blue and violet potions.
+    const glow = (m, key, colour, mask, uniform) => m.traverse((o) => {
+      if (!o.isMesh || o.material.userData[key]) return;
+      const mat = o.material; mat.userData[key] = true;
+      mat.customProgramCacheKey = () => 'glow-' + key;   // the patch text is the same for every key: keep their programs apart
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uGlowK = uniform;
+        sh.fragmentShader = 'uniform float uGlowK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { vec3 tc = diffuseColor.rgb; float lum = dot(tc, vec3(0.299, 0.587, 0.114));
+            float sat = max(tc.r, max(tc.g, tc.b)) - min(tc.r, min(tc.g, tc.b));
+            totalEmissiveRadiance += ${colour} * (${mask}) * uGlowK; }`);
+      };
+    });
+    use('vat', 1.2, (fit) => {
+      const m = fit({ height: 64 }), s = m.children[0].scale.x, [tub, r1, r2, liquid] = this.vat.children;
+      hide([tub, r1, r2]); this.vat.add(m);
+      liquid.position.y = this.vatLevel = (0.528 + 0.863) * s + 0.4;   // the recipe colour rides on the model's own potion
+      liquid.scale.setScalar((0.63 * s) / 33); this.vatR = 0.5 * s;
+    });
+    use('lantern', 1.2, (fit) => {
+      for (const g of this.lanternGroups) {
+        hide(g.children.slice(2));   // the foot and post stay, the head is the model
+        const m = fit({ height: 40 }); m.position.y = 42;
+        glow(m, 'lantern', 'vec3(1.0, 0.62, 0.25)', 'smoothstep(0.35, 0.5, tc.b / max(tc.r, 0.01)) * smoothstep(0.08, 0.16, lum)', this.lanternGlow);
+        m.traverse((o) => { if (o.isMesh) o.userData.noShadow = true; });
+        g.add(m);
+      }
+    });
+    use('clock', 1, (fit) => {
+      const m = fit({ height: 186 }), s = m.children[0].scale.x, c = this.clock;
+      m.position.set(c.position.x, c.position.y - (0.225 + 0.8405) * s, -995 + 0.2568 * s);
+      c.parent.add(m);
+      c.children[1].visible = false;                           // the model has its own brass rim
+      c.scale.setScalar((0.41 * s) / 62); c.position.z = m.position.z + 0.2135 * s + 0.4;   // face and moving hands on its dial
+    });
+    use('bottles', 1.2, (fit) => {
+      hide(this.bottles);
+      [0.35, -0.3, 0.2, -0.4, 0.3].forEach((r, k) => {
+        const m = fit({ width: 48 }); m.position.set(24 + k * 120, 124, -980); m.rotation.y = r;
+        glow(m, 'potion', 'diffuseColor.rgb * 2.5', 'smoothstep(0.08, 0.25, tc.b - min(tc.r, tc.g))', { value: 1 });
+        this.backbox.add(m);
+      });
+    });
+    use('inkwell', 1.1, (fit) => {
+      const m = fit({ height: 46 }); m.position.copy(this.inkModelAt); m.rotation.y = Math.PI / 2;   // the quill leans out over the table
+      this.inkQuill.visible = false; this.annex.add(m);
     });
     use('dragon', 1.1, (fit) => {
       // a giant lurking behind the Enchanter's Annex, chest and head rising over it, watching the
@@ -1851,7 +1904,7 @@ export class World {
     else if (this.pages[5]) vt.setHex(0x9a5cff); else vt.setRGB(0.27, 0.92, 0.33);
     this.vatCol.lerp(vt, Math.min(1, dt * 3)); this.liquidU.col.value.copy(this.vatCol);
     const boil = recipe ? 1 : this.wake.k[5];
-    if (Math.random() < dt * (6 + 12 * boil)) this.fx.emit(V(70 + Math.random() * 44, 72 + Math.random() * 40, 32), { n: 1, color: this.vatCol.getHex(), speed: 20 + 20 * boil, up: 1, life: 1.4, gravity: 30, size: 4 + 2 * boil, drag: 0.5, alpha: 0.7 });
+    if (Math.random() < dt * (6 + 12 * boil)) this.fx.emit(V(92 + (Math.random() - 0.5) * 2 * (this.vatR ?? 22), 92 + (Math.random() - 0.5) * 2 * (this.vatR ?? 20), this.vatLevel ?? 32), { n: 1, color: this.vatCol.getHex(), speed: 20 + 20 * boil, up: 1, life: 1.4, gravity: 30, size: 4 + 2 * boil, drag: 0.5, alpha: 0.7 });
     this.updateFlame(dt, g, time);
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
     for (const f of this.flames) f.scale.set(1, 1 + Math.sin(time * 17 + f.position.x) * 0.15, 1);
@@ -1862,6 +1915,7 @@ export class World {
     this.nestLight.intensity = (120 + this.coilFlash * 520) * Math.max(this.gi, this.coilFlash * 0.5); this.annexLight.intensity = 170 * this.gi;
     const lk = this.lanternK ?? 1;
     for (const m of this.lanternMats) m.emissiveIntensity = 2.2 * Math.max(0.04, lampK) * lk;
+    this.lanternGlow.value = 1.4 * Math.max(0.04, lampK) * lk;
     this.lanternFlame.color.setRGB(1, 0.94, 0.75).multiplyScalar(Math.max(0.08, this.gi) * Math.min(1, lk));
     // backbox animation
     const tm = (Date.now() / 1000) % 43200;
