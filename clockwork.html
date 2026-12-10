@@ -54,7 +54,7 @@
   @keyframes pulse{50%{transform:scale(1.06)}}
   .keys{font-size:12px!important;color:#c9b089!important}
   #btns{position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:8;display:flex;flex-direction:column;gap:6px}
-  @media (max-aspect-ratio:1/1){#btns{top:auto;right:auto;left:max(8px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 100px))}#panel{min-width:200px;padding:6px 18px 7px}#score{font-size:36px}}
+  @media (max-aspect-ratio:1/1){#btns{right:max(6px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));width:62px;gap:5px}#btns button{pointer-events:auto;font-size:9px;letter-spacing:.04em;padding:4px 2px;min-height:34px;line-height:1.25}#btns i{display:none}#btns b{display:block}#panel{min-width:200px;padding:6px 18px 7px}#score{font-size:36px}}
   #btns button{font:700 11px Georgia;letter-spacing:.1em;color:#f6d79b;background:rgba(60,26,8,.75);border:1px solid #b07a35;border-radius:8px;padding:6px 8px;cursor:pointer}
   #plungerBtn{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:8;width:74px;height:74px;border-radius:50%;
     font:900 12px Georgia;color:#2a1405;background:radial-gradient(circle at 35% 30%,#ffe9a8,#c88a2a);border:3px solid #6e400c;box-shadow:0 5px 0 #4a2a06,0 0 18px rgba(255,190,80,.5);display:none}
@@ -103,7 +103,7 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
 <div id="panel"><div class="lab">SCORE</div><div id="score">0</div>
   <div class="row"><span id="ballno">FREE PLAY</span><span id="mission"></span><span id="tiltbar"><i></i></span></div><div id="prog"></div><div id="pages"></div></div>
 <div id="banner"></div><div id="story"></div><div id="pops"></div><div id="alert"></div>
-<div id="btns"><button id="viewBtn">VIEW: FIXED</button><button id="soundBtn">SOUND: ON</button><button id="musicBtn">MUSIC: ON</button></div>
+<div id="btns"><button id="viewBtn">VIEW<i>: </i><b>FIXED</b></button><button id="soundBtn">SOUND<i>: </i><b>ON</b></button><button id="musicBtn">MUSIC<i>: </i><b>ON</b></button></div>
 <button id="plungerBtn">PULL</button>
 <div id="testBar"><small>TEST</small><button id="testStart">START</button><button id="testWin">WIN</button></div>
 <div id="attract">TAP OR PRESS SPACE TO PLAY</div>
@@ -118,8 +118,8 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
   <button id="benchBtn" style="margin-top:10px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">SPEED TEST</button>
   <button id="testBtn" style="margin:10px 0 0 6px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">TEST TOOLS: OFF</button>
   <div id="testPick"><span>START STORY AT</span></div>
-  <p class="keys" id="build">Stage 5 app · build 2026-12-09 15:48 UTC<span id="models"> · models loading…</span></p></div></div>
+  <p class="keys" id="build">Stage 5 app · build 2026-12-10 11:10 UTC<span id="models"> · models loading…</span></p></div></div>
 <div class="card" id="overCard"><div class="box"><h1>GAME OVER</h1><p id="final"></p><p class="prog" id="overProg"></p><div class="go">PLAY AGAIN</div></div></div>
-<script type="module" src="clockwork/table-YF5ZGN2G.js"></script>
+<script type="module" src="clockwork/table-CZ57C5OR.js"></script>
 </body>
 </html>
