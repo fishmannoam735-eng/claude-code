@@ -464,7 +464,12 @@ export class Table {
     const a = -(G * t[1] + GV * t[2]);
     b.u += a * DT;
     b.u -= b.u * L.RAMP.drag * DT;
-    b.u -= Math.sign(b.u) * Math.min(Math.abs(b.u), L.RAMP.rub * DT);
+    // wire friction only while it rolls: as a grip it held a slow ball for ever on the flat top
+    // crossing (Noam 2026-12-11, Lights Out), where the slope pulls less than the friction
+    if (Math.abs(b.u) > 30) b.u -= Math.sign(b.u) * Math.min(Math.abs(b.u), L.RAMP.rub * DT);
+    // and should one still come to rest up there, the rail tips it on toward the inlane
+    b.railStill = Math.abs(b.u) < 40 ? (b.railStill ?? 0) + DT : 0;
+    if (b.railStill > 1) { b.u = 260; b.railStill = 0; this.emit('railStuck', { ball: b }); }
     b.s += b.u * DT;
     const p = this.ramp.at(b.s);
     b.x = p[0]; b.y = p[1]; b.h = p[2];
