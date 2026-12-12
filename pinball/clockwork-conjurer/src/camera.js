@@ -105,7 +105,7 @@ export class CameraRig {
 
   // A short glance at the chapter's targets while the Vault holds the ball (Noam asked for it
   // at the chapter start only): it eases in, holds on the shot, then eases back to the view.
-  aimAt(points, dur = 2.6) {
+  aimAt(points, dur = 2.6, lift = 0.27) {
     if (!points.length || !this.main) return;
     const c = new THREE.Vector3();
     for (const p of points) c.add(p);
@@ -114,7 +114,8 @@ export class CameraRig {
     const dir = this.main.pos.clone().sub(this.main.target).normalize();
     const D = this.main.D * Math.min(0.85, 0.6 + spread / 600);   // closer for one shot, wider for several
     // look a little past the shot, so it sits in the lower part of the screen, clear of the title banner
-    const look = c.clone().addScaledVector(this.main.axis, D * 0.27);
+    // (lift 0.27; Cinder is framed nearer the middle)
+    const look = c.clone().addScaledVector(this.main.axis, D * lift);
     this.aim = { t: 0, dur, target: look, pos: look.clone().addScaledVector(dir, D) };
   }
 

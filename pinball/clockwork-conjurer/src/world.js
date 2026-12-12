@@ -1181,6 +1181,8 @@ export class World {
     m.updateMatrixWorld(true);
   }
   dragonSnout() { return this.dragonMesh ? this.cinderPoint(-1, 0.014, 0.358) : null; }
+  // world points that frame Cinder's head and chest, for the camera
+  cinderFocus() { return [[-0.9, 0, 0.4], [-0.35, 0, 0]].map(([x, y, z]) => this.tg.localToWorld(this.cinderPoint(x, y, z))); }
   // the angles (yaw, pitch) that point Cinder's head at a world point
   cinderAim(world) {
     const p = world.clone().applyMatrix4(this._dInv.copy(this.dragonMesh.matrixWorld).invert());
