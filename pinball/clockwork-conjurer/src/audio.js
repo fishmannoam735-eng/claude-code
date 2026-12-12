@@ -94,6 +94,7 @@ export class Audio {
   lift() { for (let k = 0; k < 10; k++) this.noise(1800, 5, 0.03, 0.12, 0.5 - k * 0.1, 'bandpass', k * 0.16); this.tone('sine', 220, 660, 1.6, 0.12, 0.4); }
   pipe() { this.noise(400, 2, 0.9, 0.3, -0.6, 'bandpass', 0, 120); }
   clack() { this.tone('sine', 3200, 3000, 0.04, 0.2); }
+  bell(last) { if (!this.ctx) return; [1, 2.76, 5.4].forEach((m, k) => this.tone('sine', 196 * m, 196 * m * 0.998, last ? 2.6 : 1.4, (last ? 0.22 : 0.15) / (k + 1), 0.2)); }   // the great clock striking
   chime() { [880, 1320, 1760].forEach((f, k) => this.tone('sine', f, f, 0.4, 0.15, 0, k * 0.06)); }
   jingle() { [523, 659, 784, 1046, 784, 1046].forEach((f, k) => this.tone('square', f, f, 0.12, 0.12, 0, k * 0.09)); }
   jackpot() { [392, 523, 659, 784, 1046, 1318].forEach((f, k) => { this.tone('sawtooth', f, f, 0.18, 0.1, 0, k * 0.08); this.tone('sine', f * 2, f * 2, 0.3, 0.06, 0, k * 0.08); }); }

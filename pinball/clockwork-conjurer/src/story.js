@@ -54,44 +54,66 @@ export const CHAPTERS = [
     page: "The orrery keeps this workshop's time. Stop the orrery and the clock stops too, but only inside these walls. I think.",
   },
   {
-    // a video mode: the Vault holds the ball and the back panel becomes Isadora's Midway Derby
-    // (src/derby). 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
-    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIN THE MIDWAY DERBY', reward: 250000, time: 45, derby: true,
-    steps: [{ need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel, as in the Midway Derby: press anywhere, pull down for power, aim left or right and let go (or ← → aim, ↑ ↓ power, Enter rolls). First to 15 steps wins' }],
+    // the Midway Derby (src/derby), a video mode: first the horses are wound (every 10 spins of the
+    // astrolabe is a step's head start, up to HEAD_MAX), then a Vault shot holds the ball and the back
+    // panel becomes the race. 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
+    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, time: 90, derby: true,
+    steps: [
+      { need: 'spin', count: 20, label: 'WIND', how: 'Shoot the LEFT ORBIT: every 10 turns of the spinner winds your horse one step ahead (up to 5)' },
+      { need: 'vault', count: 1, label: 'TO THE POST', hint: 'THE HORSES ARE WOUND · SHOOT THE VAULT TO RACE', line: ['Cinder', 'They are wound! To the post: shoot the Vault.'], how: 'Shoot the GRIMOIRE VAULT. More spins first means a longer head start' },
+      { need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel, as in the Midway Derby: press anywhere, pull down for power, aim left or right and let go (or ← → aim, ↑ ↓ power, Enter rolls). First to 15 steps wins' },
+    ],
     beat: "Isadora's wind-up funfair horses are frozen mid-race.",
-    start: ['Cinder', 'The funfair horses froze mid-race. Ride them home, apprentice!'],
+    start: ['Cinder', 'The funfair horses froze mid-race. Wind them up: spin the astrolabe!'],
     win: ['Cinder', 'First past the post! The rosette holds a page.'],
     page: 'I took the wind-up horses to the fair today. The crowd cheered so loudly that the Stopclock jumped in its jar. It wants to run. That should have warned me.',
   },
   {
-    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'UP THE LIFT · 3 RUNES IN ORDER', reward: 300000, time: 110, order: true,
-    steps: [{ need: 'rune', count: 3, label: 'RUNES', how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' }],
+    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'THE INKWELL · 3 RUNES IN ORDER · SEAL THE PAGE', reward: 300000, time: 270, order: true,
+    steps: [
+      { need: 'drop', count: 3, label: 'INKWELL', how: 'Knock down the three GEAR TARGETS in front of the Vault: the inkwell opens' },
+      { need: 'rune', count: 3, label: 'RUNES', hint: 'THE INKWELL IS OPEN · UP THE LIFT', line: ['Cinder', 'The ink flows! Up the lift: rewrite her runes, in order.'], how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' },
+      { need: 'vault', count: 1, label: 'SEAL', hint: 'THE STILL SMUDGES THE INK · SEAL THE PAGE AT THE VAULT', line: ['The Still', 'Ink fades. Everything fades.'], how: 'Shoot the GRIMOIRE VAULT before the clock runs out' },
+    ],
     beat: "The grimoire's runes are smudged.",
-    start: ['Cinder', 'Up the lift to the Annex. Rewrite her runes, in order!'],
+    start: ['Cinder', 'Her inkwell is shut. Knock down the gear targets!'],
     win: ['Isadora', 'If you are reading this, apprentice, the Stopclock was my mistake.'],
     page: "I wrote the spell's runes in my own ink, in the wrong order. Whoever finds this: the order matters more than the words.",
   },
   {
-    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'A CRYSTAL INTO THE VAT, THEN THE RAMP TO POUR', reward: 350000, time: 115, recipe: true,
-    steps: [{ need: 'crystal', count: 1, label: 'COLOUR', how: 'Hit a coloured CRYSTAL (top-left pocket) to add its colour to the vat' }, { need: 'ramp', count: 1, label: 'POUR', hint: 'THE RECIPE IS READY · SHOOT THE RAMP', how: 'Now pour it: shoot the ALEMBIC RAMP, just right of centre' }],
+    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'THREE COLOURS · BOIL THE VAT · INTO THE REACTOR', reward: 350000, time: 240, recipe: true,
+    steps: [
+      { need: 'crystal', count: 3, label: 'COLOURS', how: 'Hit the coloured CRYSTALS (top-left pocket): each hit pours a colour into the vat' },
+      { need: 'bumper', count: 3, label: 'BOIL', hint: 'ALL THREE COLOURS · BOIL THE VAT AT THE COILS', line: ['Cinder', 'All three colours! Now boil it: hit the coils.'], how: 'Hit the 3 COIL BUMPERS, top right: each hit heats the vat' },
+      { need: 'reactor', count: 1, label: 'POUR', hint: 'THE POTION IS READY · POUR IT INTO THE REACTOR', line: ['Cinder', 'It bubbles! Pour it into the reactor.'], how: 'Now pour it: shoot the REACTOR scoop in the centre' },
+    ],
     beat: "Isadora's diary is in invisible ink.",
-    start: ['Cinder', 'A crystal for the vat, then pour it up the ramp!'],
+    start: ['Cinder', 'Her ink is invisible. Brew the Potion of Seeing: the crystals!'],
     win: ['Isadora', 'The ink shows what I hid. Look to the reactor.'],
     page: 'The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread.',
   },
   {
-    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "HIT 2 SHOTS CINDER'S FLAME LIGHTS", reward: 400000, time: 85, dark: true, flame: true,
-    steps: [{ need: 'flame', count: 2, label: 'LIT SHOTS', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one (after 10 s he lights another)" }],
+    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, time: 200, dark: true, flame: true,
+    steps: [
+      { need: 'flame', count: 1, label: 'LIT SHOT', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one (after 10 s he lights another)" },
+      { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'RELIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns, one by one!'], how: 'Each lantern is lit again by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT' },
+      { need: 'shadow', count: 1, label: 'SHADOW', hint: "THE STILL'S SHADOW · DRIVE IT OFF", line: ['The Still', 'I am still here.'], how: "The Still's shadow sits over one shot (it moves after 12 s): hit that shot" },
+    ],
     beat: 'The Still steals the light.',
     start: ['The Still', 'Let it all… stop.'],
     win: ['Cinder', 'The lanterns are ours again.'],
     page: 'The lanterns went out first, then the clocks. I hid the last page in the reactor, where the Still cannot reach.',
   },
   {
-    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'A LOCK FOR OVERLOAD, THEN 2 JACKPOTS', reward: 500000, time: 100, overloadTime: 20,
-    steps: [{ need: 'lock', count: 1, label: 'LOCK', how: 'Shoot the REACTOR scoop in the centre to start multiball' }, { need: 'jackpot', count: 2, label: 'JACKPOTS', hint: 'THE REACTOR ROARS · 2 JACKPOTS', how: 'Multiball! Shoot the REACTOR scoop in the centre: each one is a jackpot' }],
+    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, time: 200, overloadTime: 20,
+    steps: [
+      { need: 'charged', count: 1, label: 'CHARGE', how: 'Charge the reactor: the RAMP, the ORBITS and the COILS fill it until its Containment opens' },
+      { need: 'lock', count: 1, label: 'LOCK', hint: 'CONTAINMENT OPEN · LOCK THE REACTOR', line: ['Cinder', 'It is charged! Lock the reactor!'], how: 'Shoot the REACTOR scoop in the centre to start multiball' },
+      { need: 'jackpot', count: 2, label: 'JACKPOTS', hint: 'THE REACTOR ROARS · 2 JACKPOTS', how: 'Multiball! Shoot the REACTOR scoop in the centre: each one is a jackpot' },
+      { need: 'vault', count: 1, label: 'HEART', hint: 'ITS HEART BEATS · CARRY THE SPARK TO THE VAULT', line: ['Cinder', 'One more: carry its spark to the Vault!'], how: 'Shoot the GRIMOIRE VAULT' },
+    ],
     beat: "The reactor's heart is cold.",
-    start: ['Cinder', 'Lock the reactor, then let it roar!'],
+    start: ['Cinder', 'Charge the reactor, then let it roar!'],
     win: ['Cinder', 'Its heart beats. So does mine.'],
     page: 'With all eight pages you can open the grimoire from the inside. Strike the storm\'s heart, then the Vault. And tell Cinder he was a good guard.',
   },
@@ -108,6 +130,8 @@ export const FINALE = {
 // Lights Out: the six shots Cinder's flame can light; Potion of Seeing: the three crystal colours
 export const FLAME_SHOTS = ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault', 'crystals'];
 export const FLAME_HOP = 10;   // a lit shot not made in this long: Cinder lights another
+export const SHADOW_HOP = 12;   // Lights Out: the Still's shadow moves to another shot
+export const HEAD_SPINS = 10, HEAD_MAX = 5;   // the Derby: spins for a step's head start, and the most
 export const POTION_COLOURS = [{ name: 'RUBY', hex: 0xff3048 }, { name: 'EMERALD', hex: 0x2cff78 }, { name: 'SAPPHIRE', hex: 0x3c9cff }];
 // the finale: the shots the storm's heart hops between; Cinder's wing ball save
 export const HEART_SHOTS = ['ramp', 'orbitL', 'orbitR', 'reactor', 'crystals'];

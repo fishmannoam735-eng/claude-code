@@ -1,7 +1,7 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, SHADOW_HOP, HEAD_SPINS, HEAD_MAX, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 5;   // (Noam 2026-12-12: five balls, to make the story easier)
 const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
 export const AUTO_START = 8;
@@ -112,7 +112,7 @@ export class Game {
     const ch = this.current(), s = ch.steps[0];
     this.spellLit = false;
     this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time ? ch.time * this.clock : Infinity };
-    this.beginTour(this.mission, s);
+    const ready = this.beginStep(this.mission, s, b);
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     const shuffle = () => { const a = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order
@@ -125,12 +125,9 @@ export class Game {
     this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
     this.out('story', { head: ch.beat, who: ch.start[0], text: ch.start[1] });
     this.out('missionStart', { m: this.mission });
-    if (ch.derby) {   // the ball waits in the Vault until the race is over (derbyResult)
-      this.derbyBall = b ?? null;
-      if (b) this.t.hold(b, 1e9);
-      this.out('derbyStart', {});
-    } else if (b) this.t.hold(b, 0.6);   // (the table already stood still for the introduction)
+    if (b) this.t.hold(b, 0.6);   // (the table already stood still for the introduction)
     this.stat('missionStart'); this.stat('chStart' + ch.n);
+    if (ready) this.stepDone(this.mission, null);
   }
 
   // Lights Out: Cinder's flame moves to another of the six shots
@@ -159,16 +156,35 @@ export class Game {
       return;
     }
     this.tourShot(name, at);
+    if (m?.need === 'shadow' && m.shadow === name) { this.out('shadowHit', { at: name }); this.add(50000, "THE STILL'S SHADOW", at); this.progress('shadow', 1, at); return; }
     if (!m || m.need !== 'flame' || m.lit !== name) return;
     this.progress('flame', 1, at);
     if (this.mission === m) this.lightFlame();
   }
-  // a tour step: each of its shots once (in order when `order`). A failed chapter starts again
-  // from its first lane (chapter I included: a drained ball only pauses it, the game's end fails it)
-  beginTour(m, s) {
-    if (s.need !== 'tour') return;
-    m.shots = s.shots; m.order = !!s.order; m.each = s.each; m.save = s.save ?? 0;
-    m.done = []; m.got = 0;
+  // a step begins (b: the ball that made the last shot, when known). True when it is already done
+  // (Reactor Restart's charge, when the Containment is open already).
+  //   tour: each of its shots once (in order when `order`); a failed chapter starts again from its first
+  //   drop: the gear targets come back up; rune: the lift lights; shadow: the Still's shadow settles on a shot;
+  //   derby: the ball waits in the Vault while the race is run, the horse as far ahead as it was wound
+  beginStep(m, s, b) {
+    if (s.need === 'tour') { m.shots = s.shots; m.order = !!s.order; m.each = s.each; m.save = s.save ?? 0; m.done = []; m.got = 0; }
+    if (s.need === 'drop') { if (this.t.dropsDown?.() || this.t.main.drops.some((d) => !d.up)) this.dropReset = 0.05; }
+    if (s.need === 'rune') this.t.liftLit = true;
+    if (s.need === 'shadow') this.moveShadow();
+    if (s.need === 'derby') {
+      this.derbyBall = b ?? null;
+      if (b) this.t.hold(b, 1e9);
+      m.head = Math.min(HEAD_MAX, Math.floor((m.spins ?? 0) / HEAD_SPINS));
+      this.out('derbyStart', { head: m.head });
+    }
+    return s.need === 'charged' && this.lockLit;
+  }
+  // Lights Out: the Still's shadow moves to another of the six shots
+  moveShadow() {
+    const m = this.mission; if (!m) return;
+    const free = FLAME_SHOTS.filter((s) => s !== m.shadow && s !== m.lit);
+    m.shadow = free[Math.floor(this.rng() * free.length)]; m.flameT = SHADOW_HOP;
+    this.out('shadow', { at: m.shadow });
   }
   tourShot(name, at) {
     const m = this.mission;
@@ -200,11 +216,12 @@ export class Game {
     const next = m.steps[m.stepI + 1];
     if (next) {
       m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
-      this.beginTour(m, next);
+      const ready = this.beginStep(m, next, this.vaultBall);
       if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
       if (next.line) this.out('story', { head: '', who: next.line[0], text: next.line[1] });
       this.out('act', { m });
       if (m.need === 'heart') this.moveHeart();
+      if (ready) this.stepDone(m, at);
       return;
     }
     this.chapterWon(at);
@@ -243,7 +260,7 @@ export class Game {
   // the Midway Derby has finished (place 1-6): the Vault lets the ball go with a short ball save
   derbyResult(place) {
     const m = this.mission;
-    if (!m?.derby) return;
+    if (m?.need !== 'derby') return;
     const at = { x: 90, y: 650 };   // (the Vault scoop)
     const b = this.derbyBall; this.derbyBall = null;
     if (b) this.t.hold(b, 0.6);
@@ -279,17 +296,19 @@ export class Game {
     if (this.charge >= 1 && !this.lockLit && !this.multiball) {
       this.lockLit = true; this.stat('lockOpen');
       this.out('banner', { title: 'CONTAINMENT OPEN', sub: 'SHOOT THE REACTOR TO LOCK' });
+      this.progress('charged', 1);
     }
   }
 
   update(dt) {
     if (this.ballSave > 0) this.ballSave -= dt;
     if (this.tiltMeter > 0) this.tiltMeter = Math.max(0, this.tiltMeter - 0.4 * dt);
-    if (this.mission && !this.mission.derby) {
+    if (this.mission && this.mission.need !== 'derby') {
       const m = this.mission;
       if (!m.paused) {
         if (m.need === 'heart' && (m.hopT -= dt) <= 0) this.moveHeart();
         if (m.need === 'flame' && (m.flameT -= dt) <= 0) this.lightFlame();   // Cinder breathes again elsewhere
+        if (m.need === 'shadow' && (m.flameT -= dt) <= 0) this.moveShadow();
         m.left -= dt;
       }
       if (m.need === 'tour' && m.shots.includes('lift') && !m.done.includes('lift')) this.t.liftLit = true;   // (the lesson needs the lift)
@@ -297,7 +316,7 @@ export class Game {
     }
     // Story: a lit chapter does not wait for the Vault shot for long; it opens by itself after
     // AUTO_START s of play (not the Derby, which needs the ball held in the Vault)
-    const autoOk = this.playMode === 'story' && this.spellLit && !this.mission && !this.current().derby
+    const autoOk = this.playMode === 'story' && this.spellLit && !this.mission
       && !(this.chapter === 8 && this.finaleTries >= 2) && this.t.balls.some((b) => b.mode === 'play');
     this.litT = autoOk ? (this.litT ?? 0) + dt : 0;
     if (this.litT >= AUTO_START) { this.litT = 0; this.startChapter(null); }
@@ -367,18 +386,23 @@ export class Game {
         this.chargeUp(CHARGE.bumper);
         break;
       case 'sling': this.add(110, '', at); this.stat('sling'); break;
-      case 'spinner': this.add(150 * e.spins, '', at); this.bonus.spins += e.spins; this.stat('spins', e.spins); this.progress('spin', e.spins, at); break;
+      case 'spinner': {
+        this.add(150 * e.spins, '', at); this.bonus.spins += e.spins; this.stat('spins', e.spins);
+        const m = this.mission;   // (the Derby: every turn before the race winds the horse)
+        if (m?.derby && m.need !== 'derby') { const h0 = Math.floor((m.spins ?? 0) / HEAD_SPINS); m.spins = Math.min(HEAD_SPINS * HEAD_MAX, (m.spins ?? 0) + e.spins); const h1 = Math.floor(m.spins / HEAD_SPINS); if (h1 > h0) this.out('wound', { head: h1 }); }
+        this.progress('spin', e.spins, at);
+        break;
+      }
       case 'standup': {
         if (e.world === 'deck') { this.rune(Number(e.id.slice(4)), at); break; }
         const i = Number(e.id.slice(7));
         this.add(5000, '', at);
         this.stat('crystal');
         this.flameShot('crystals', at);
+        // Potion: each crystal pours its own colour into the vat; one already in it pours a colour still missing
         const miss = this.missingColours();
-        if (miss.length && !miss.includes(i)) {   // Potion: a colour already in the vat does not count
-          this.out('banner', { title: 'ALREADY IN THE VAT', sub: 'IT WANTS ' + miss.map((k) => POTION_COLOURS[k].name).join(' · ') });
-          this.out('sound', { name: 'wrong' }); this.stat('potionWrong');
-        } else { if (miss.length) this.mission.recipe.push(i); this.progress('crystal', 1, at); }
+        if (miss.length) this.mission.recipe.push(miss.includes(i) ? i : miss[0]);
+        this.progress('crystal', 1, at);
         if (!this.crystals[i]) { this.crystals[i] = true; this.out('light', { id: e.id, on: true }); }
         if (this.crystals.every(Boolean)) {
           this.crystals = [false, false, false];
@@ -390,7 +414,7 @@ export class Game {
         break;
       }
       case 'drop':
-        this.add(3000, '', at); this.stat('drop');
+        this.add(3000, '', at); this.stat('drop'); this.progress('drop', 1, at);
         if (this.t.dropsDown()) { this.add(10000, 'VAULT OPEN', at); if (!this.mission) this.spellLit = true; this.out('banner', { title: 'VAULT OPEN', sub: this.mission ? 'THE GRIMOIRE AWAITS' : 'SHOOT THE VAULT TO BEGIN' }); }
         break;
       case 'sensor': this.sensor(e, at); break;
@@ -515,7 +539,7 @@ export class Game {
       return;
     }
     if (e.id === 'vault') {
-      this.stat('vault');
+      this.stat('vault'); this.vaultBall = b;
       this.shot('vault', at);
       const flameHere = this.mission?.need === 'flame';
       this.flameShot('vault', at);
@@ -588,7 +612,7 @@ export class Game {
     // a drained ball does not end the chapter: its clock waits and it goes on with the next ball
     // (only the last ball of the game ends it)
     const m = this.mission;
-    if (m && (this.ball >= this.ballsTotal || m.derby)) this.chapterLost();
+    if (m && (this.ball >= this.ballsTotal || m.need === 'derby')) this.chapterLost();
     else if (m) { m.paused = true; this.out('banner', { title: 'THE CHAPTER WAITS', sub: 'IT GOES ON WITH THE NEXT BALL' + (isFinite(m.left) ? ' · ' + Math.ceil(m.left) + 's LEFT' : '') }); }
     this.t.deckTime = 0;
     if (!this.t.tilted) {

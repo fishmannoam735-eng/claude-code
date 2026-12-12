@@ -52,7 +52,6 @@ if (mode === 'attempt') {
       g.update(24 * DT);
       if (!started && t.balls.some((q) => q.mode === 'play')) {
         started = true; t0 = t.time; g.spellLit = true; g.startChapter(null); g.mission.left = 600;
-        if (c <= 3 || c === 5 || c === 7) g.mission.count *= 4;   // single-step chapters: see past the count
       }
       const m = g.mission;
       if (started && m) {
@@ -88,16 +87,19 @@ if (mode === 'try') {
     (o.counts ?? []).forEach((k, i) => { if (k) ch.steps[i].count = k; });
     (o.needs ?? []).forEach((k, i) => { if (k) ch.steps[i].need = k; });
   }
-  const c = +a, N = +b || 60; let won = 0, time = 0;
+  const c = +a, N = +b || 60; let won = 0, time = 0; const setTimeout0 = [];
   for (let i = 0; i < N; i++) {
     const rng = mulberry32(51000 + c * 1000 + i), t = new Table({ rng }), g = new Game(t, { rng });
     const bot = new Bot(t, rng, AVERAGE); bot.want = () => wanted(g, t); bot.aimFor = aimFor;
     g.start({ mode: 'story', chapter: c - 1, pages: Array.from({ length: c - 1 }, () => true) });
     if (ovr[c]?.hop) g.heartHop = ovr[c].hop;
+    // the Derby race is not simulated: a place is drawn, first more often with a longer head start
+    g.onUi((u) => { if (u.type === 'derbyStart') setTimeout0.push(() => { const r = rng(); g.derbyResult(r < 0.5 + 0.06 * (u.head ?? 0) ? 1 : r < 0.75 ? 2 : 3); }); });
     let started = false, t0 = 0;
     while (!g.over && t.time < 900) {
       for (let k = 0; k < 24; k++) { bot.tick(DT); t.step(); }
       g.update(24 * DT);
+      while (setTimeout0.length) setTimeout0.shift()();
       if (!started && t.balls.some((q) => q.mode === 'play')) { started = true; t0 = t.time; g.spellLit = true; g.startChapter(null); }
       if (started && !g.mission) break;
     }

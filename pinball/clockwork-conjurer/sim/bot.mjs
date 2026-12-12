@@ -22,9 +22,11 @@ export function wanted(g, t) {
     if (m.need === 'flame') return [m.lit];
     if (m.need === 'heart') return [m.heart];
     if (m.need === 'rune') return t.balls.some((b) => b.mode === 'deck') ? [] : ['lift'];
+    if (m.need === 'shadow') return m.shadow ? [m.shadow === 'orbitL' ? 'spin' : m.shadow] : [];
+    if (m.need === 'derby') return [];
     if (m.need === 'tour') { const left = m.shots.filter((s) => !m.done.includes(s)); return [...lock, ...(m.order ? left.slice(0, 1) : left).map((s) => (s === 'orbitL' ? 'spin' : s))]; }
     return [...lock, ...({ spin: ['spin'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR', 'spin'], lane: ['lanes'], crystal: ['crystals'], major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'],
-      lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'] }[m.need] ?? [])];
+      lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'], reactor: ['reactor'], drop: ['drops'], charged: ['ramp', 'orbitL', 'orbitR', 'bumper'] }[m.need] ?? [])];
   }
   return [...lock, ...(g.spellLit ? ['vault'] : ['crystals', 'drops'])];
 }
@@ -58,13 +60,13 @@ export function runGame(seed, opts = {}) {
   });
   // the Midway Derby video mode (chapter 4) is not simulated: a place is drawn (1st about half the time)
   let derbyDue = false;
-  g.onUi((u) => { if (u.type === 'stuck') stuck.push([Math.round(u.x), Math.round(u.y), u.world]); if (u.type === 'derbyStart') derbyDue = true; });
+  g.onUi((u) => { if (u.type === 'stuck') stuck.push([Math.round(u.x), Math.round(u.y), u.world]); if (u.type === 'derbyStart') derbyDue = u.head ?? 0; });
   g.start(opts.story);
   const maxT = opts.maxT ?? 1200;
   while (!g.over && t.time < maxT) {
     for (let i = 0; i < 24; i++) { bot.tick(DT); t.step(); }
     g.update(24 * DT);
-    if (derbyDue) { derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
+    if (derbyDue !== false) { const head = derbyDue; derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) + 0.06 * head ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
   }
   return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice() };
 }

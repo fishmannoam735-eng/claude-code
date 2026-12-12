@@ -1050,6 +1050,7 @@ export class World {
     this.catchFrom = V(vault.x, vault.y, 13.5);
     this.flash(new THREE.Vector3(262, 250, -980), 0xffffff, 520, 1.2);
     this.snort(true);
+    this.strikes = 0;   // the great clock strikes twelve (see updateEnding)
   }
   updateEnding(dt, time) {
     if (this.endT == null) { this.clockSpin = Math.max(0, (this.clockSpin ?? 0) - dt * 2); return; }
@@ -1073,6 +1074,15 @@ export class World {
     if (t > 1 && t < 8 && Math.random() < dt * 30) {
       const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 30;
       this.fx.emit(new THREE.Vector3(bp.x + Math.cos(a) * r, bp.y + Math.random() * 60, bp.z + Math.sin(a) * r), { n: 1, color: Math.random() < 0.5 ? 0xfff0c0 : 0xffc860, speed: 30, up: 1, life: 1.6, gravity: -30, size: 6, drag: 0.6, alpha: 0.9 });
+    }
+    // twelve strikes of the great clock, one every 0.45 s: a gold ring and a flash at its face each time
+    if (this.strikes < 12 && t > 0.6 + this.strikes * 0.45) {
+      this.strikes++;
+      const cp = this.tg.worldToLocal(this.clock.getWorldPosition(new THREE.Vector3()));
+      this.flash(cp, 0xffd890, 200 + this.strikes * 12, 0.35);
+      this.fx.shockwave(cp.clone(), 0xffd070, 140, 0.6);
+      if (this.strikes === 12) this.fx.emit(cp, { n: 90, color: 0xffe0a0, speed: 260, up: 0.4, life: 1.6, gravity: 60, size: 7, drag: 0.6, alpha: 1 });
+      this.onStrike?.(this.strikes);
     }
     if (t > 3.6 && !this.endRoar) { this.endRoar = true; this.snort(true); this.snort(true); }
     if (t > 11) { this.endT = null; this.endRoar = false; this.isadora.material.opacity = 0; this.isadoraHalo.material.opacity = 0; this.lightCol.material.opacity = 0; this.caught.visible = false; }
@@ -1363,10 +1373,12 @@ export class World {
     const sput = Math.sin(time * 1.9 + Math.sin(time * 5.3) * 2) > 0.9 ? 0.1 : 0.45 + 0.2 * Math.sin(time * 11.3) * Math.sin(time * 3.7);
     // the lanterns burn steady once lit: by the shots beside them in chapter II, for good
     // with page II, and again with page VII after the Still has put them out
-    const lit = fire && g.mission.need === 'tour' ? g.mission.done.map((s) => LANTERN_OF[s]) : [];
+    // (chapter VII: the Still has put them all out, down to a faint ember, until the lantern step)
+    const dark = this.act(g, 'dark');
+    const lit = (fire || dark) && g.mission.need === 'tour' ? g.mission.done.map((s) => LANTERN_OF[s]) : dark && dark(1) === 1 ? [0, 1, 2] : [];
     for (let i = 0; i < 3; i++) {
-      const sp = Math.sin(time * (1.9 + i * 0.3) + i * 1.7 + Math.sin(time * 5.3 + i) * 2) > 0.9 ? 0.1 : 0.45 + 0.2 * Math.sin(time * (11.3 - i)) * Math.sin(time * 3.7 + i);
-      const steady = Math.max(k7, k2, lit.includes(i) ? 1 : 0);
+      const sp = (dark ? 0.25 : 1) * (Math.sin(time * (1.9 + i * 0.3) + i * 1.7 + Math.sin(time * 5.3 + i) * 2) > 0.9 ? 0.1 : 0.45 + 0.2 * Math.sin(time * (11.3 - i)) * Math.sin(time * 3.7 + i));
+      const steady = dark ? (lit.includes(i) ? 1 : 0) : Math.max(k7, k2, lit.includes(i) ? 1 : 0);
       this.lanternPop[i] = Math.max(0, this.lanternPop[i] - dt * 0.8);
       this.lanternKs[i] = steady + (1 - steady) * sp + W.pop[6] + this.lanternPop[i] * 1.5;
     }
@@ -1562,9 +1574,12 @@ export class World {
       if (m.need === 'crystal' && g.missingColours().length) return [g.missingColours().map((n) => 'crystal' + n), col, true];
       if (m.need === 'rune' && onDeck && g.nextRune() >= 0) return [['rune' + g.nextRune()], col, true];
       if (m.need === 'tour') return [[...this.tourWants(g)], col, true];
+      if (m.need === 'shadow') return [m.shadow ? [m.shadow] : [], 0xb060ff, true];
+      if (m.need === 'derby') return [[], col, false];
       const spots = {
         spin: ['orbitL'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR'], lane: ['lanes'], crystal: ['crystals'],
         major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'], lock: ['reactor'], jackpot: ['reactor'], bumper: ['coils'], vault: ['vault'],
+        reactor: ['reactor'], drop: ['drops'], charged: ['ramp', 'orbitL', 'orbitR', 'coils'],
         rune: onDeck ? [0, 1, 2].filter((i) => !g.runes[i]).map((i) => 'rune' + i) : ['lift'],
       }[m.need] ?? [];
       return [spots, col, true];
@@ -1906,8 +1921,10 @@ export class World {
       c.m.emissiveIntensity = (g?.crystals[i] ? 2.2 : 0.35) + c.flash * 4 + (g?.crystals[i] ? Math.sin(time * 4) * 0.4 : 0);
     });
     const runeBase = 0.15 + this.wake.k[4] * 1.0;
+    const smudge = mi?.id === 'ink' && mi.stepI === 2;   // Ink Trial, act 3: the Still smudges the new runes
     this.runeTabs.forEach((r, i) => {
       r.flash = Math.max(0, r.flash - dt * 3);
+      if (smudge) { r.m.emissiveIntensity = 0.4 + 1.6 * Math.max(0, Math.sin(time * (2.3 + i * 0.7) + i * 2) * Math.sin(time * 7.1 + i)) + r.flash * 4; return; }
       if (order) {   // the Ink Trial: runes made stay lit, the one to hit next blinks
         const done = order.indexOf(i) < mi.got, next = g.nextRune() === i;
         r.m.emissiveIntensity = (done ? 2.5 : next ? 0.3 + 3 * blink : runeBase) + r.flash * 4;
@@ -1928,6 +1945,7 @@ export class World {
     this.updateCinder(dt, g, time);
     this.updateHeart(dt, g, time);
     this.updateComets(dt);
+    this.updateShadow(dt, g, time);
     this.updateEnding(dt, time);
     const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5) * orr;
@@ -1967,7 +1985,8 @@ export class World {
     if (recipe) vt.setHex(missC.length ? POTION_COLOURS[missC[Math.floor(time / 1.2) % missC.length]].hex : 0xffc040);
     else if (this.pages[5]) vt.setHex(0x9a5cff); else vt.setRGB(0.27, 0.92, 0.33);
     this.vatCol.lerp(vt, Math.min(1, dt * 3)); this.liquidU.col.value.copy(this.vatCol);
-    const boil = recipe ? 1 : this.wake.k[5];
+    const potion = this.act(g, 'potion');
+    const boil = potion ? 0.15 + 0.35 * potion(0) + 0.5 * potion(1) : this.wake.k[5];
     if (Math.random() < dt * (6 + 12 * boil)) this.fx.emit(V(92 + (Math.random() - 0.5) * 2 * (this.vatR ?? 22), 92 + (Math.random() - 0.5) * 2 * (this.vatR ?? 20), this.vatLevel ?? 32), { n: 1, color: this.vatCol.getHex(), speed: 20 + 20 * boil, up: 1, life: 1.4, gravity: 30, size: 4 + 2 * boil, drag: 0.5, alpha: 0.7 });
     this.updateFlame(dt, g, time);
     if (Math.random() < dt * 2) this.fx.emit(this.boilerTop, { n: 1, color: 0x6a645c, speed: 20, up: 1, life: 1.4, gravity: 10, size: 8, grow: 10, drag: 0.8, alpha: 0.12 });
@@ -2043,8 +2062,8 @@ export class World {
     const idle = 0.12, on = (c) => (c ? 1 : idle);
     const tilted = this.t.tilted, k = tilted ? 0 : this.gi;
     const need = g?.mission?.need, major = need === 'major', tw = this.tourWants(g);
-    const orbit = need === 'orbit' || major || tw.has('orbitL') || tw.has('orbitR');
-    const lit = [orbit || need === 'spin', g?.spellLit || need === 'vault' || major, g?.lockLit || g?.multiball || need === 'lock' || need === 'jackpot' || major || tw.has('reactor'), need === 'ramp' || major || tw.has('ramp'), this.t.liftLit || need === 'rune', orbit];
+    const orbit = need === 'orbit' || need === 'charged' || major || tw.has('orbitL') || tw.has('orbitR');
+    const lit = [orbit || need === 'spin', g?.spellLit || need === 'vault' || major, g?.lockLit || g?.multiball || need === 'lock' || need === 'jackpot' || need === 'reactor' || major || tw.has('reactor'), need === 'ramp' || need === 'charged' || major || tw.has('ramp'), this.t.liftLit || need === 'rune', orbit];
     this.flowU.uLitA.value.set(on(lit[0]) * k, on(lit[1]) * k, on(lit[2]) * k);
     this.flowU.uLitB.value.set(on(lit[3]) * k, on(lit[4]) * k, on(lit[5]) * k);
   }
@@ -2197,7 +2216,7 @@ export class World {
       this.launchComet(p, this.dragonMesh ? this.cinderPoint(-0.35, 0, 0.05) : V(-120, 700, 200));
     }
     const i = LANTERN_OF[u.shot];
-    if (u.id === 'fire' && i != null) { this.lanternPop[i] = 1; this.fx.emit(this.lanternPos[i], { n: 24, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 }); }
+    if ((u.id === 'fire' || u.id === 'dark') && i != null) { this.lanternPop[i] = 1; this.fx.emit(this.lanternPos[i], { n: 24, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 }); }
     if (u.id === 'frost') {
       const p = this.frostOrr.position.clone();
       this.fx.emit(p, { n: u.n === u.of ? 50 : 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });
@@ -2205,14 +2224,15 @@ export class World {
     }
   }
   // a spark that flies in an arc from a = (table units) to b, trailing gold, and wakes Cinder a little on arrival
-  launchComet(a, b) {
+  launchComet(a, b, color = null, onArrive = null) {
     if (!this.cometM) {
       this.cometM = new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffe0a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
       this.comets = [];
     }
-    const s = new THREE.Sprite(this.cometM); s.scale.setScalar(46); s.userData.noShadow = true; this.tg.add(s);
-    const c = a.clone().lerp(b, 0.5); c.y = Math.max(a.y, b.y) + 160;
-    this.comets.push({ s, a: a.clone(), b: b.clone(), c, t: 0 });
+    const s = new THREE.Sprite(color == null ? this.cometM : this.cometM.clone()); s.scale.setScalar(46); s.userData.noShadow = true; this.tg.add(s);
+    if (color != null) s.material.color.setHex(color);
+    const c = a.clone().lerp(b, 0.5); c.y = Math.max(a.y, b.y) + (color == null ? 160 : 90);
+    this.comets.push({ s, a: a.clone(), b: b.clone(), c, t: 0, color, onArrive });
   }
   updateComets(dt) {
     if (!this.comets) return;
@@ -2220,7 +2240,8 @@ export class World {
       k.t = Math.min(1, k.t + dt / 1.1);
       const u = k.t * k.t * (3 - 2 * k.t), v = 1 - u;
       k.s.position.set(v * v * k.a.x + 2 * v * u * k.c.x + u * u * k.b.x, v * v * k.a.y + 2 * v * u * k.c.y + u * u * k.b.y, v * v * k.a.z + 2 * v * u * k.c.z + u * u * k.b.z);
-      this.fx.emit(k.s.position, { n: 2, color: Math.random() < 0.5 ? 0xffc040 : 0xfff0c0, speed: 30, up: 0.3, life: 0.5, gravity: 60, size: 5, alpha: 0.9 });
+      this.fx.emit(k.s.position, { n: 2, color: k.color ?? (Math.random() < 0.5 ? 0xffc040 : 0xfff0c0), speed: 30, up: 0.3, life: 0.5, gravity: 60, size: 5, alpha: 0.9 });
+      if (k.t >= 1 && k.onArrive) { this.tg.remove(k.s); if (k.color != null) k.s.material.dispose(); k.onArrive(); continue; }
       if (k.t >= 1) {
         this.tg.remove(k.s);
         this.fx.emit(k.b, { n: 40, color: 0xffb040, speed: 200, up: 0.5, life: 0.8, gravity: 120, size: 7, alpha: 1 });
@@ -2241,7 +2262,79 @@ export class World {
       this.tubeFlare = 1;
       for (let k = 0; k < this.rampPts.length; k += 3) this.fx.emit(this.rampPts[k], { n: 3, color: k % 2 ? 0xffa040 : 0xff6020, speed: 40, up: 1, life: 0.8, gravity: -30, size: 5, alpha: 0.9 });
     }
+    if (m.id === 'ink' && m.need === 'drop') {   // each gear target knocked down: the inkwell's lid jolts, ink spits
+      this.wake.pop[4] = Math.max(this.wake.pop[4], 0.3);
+      this.fx.emit(this.inkwellPos, { n: 12 + 10 * m.got, color: 0x3a70ff, speed: 90 + 30 * m.got, up: 1, life: 1, gravity: 80, size: 6, alpha: 0.9 });
+    }
+    if (m.id === 'potion' && m.need === 'crystal' && m.recipe?.length) {   // the colour flies from its crystal into the vat
+      const i = m.recipe[m.recipe.length - 1], hex = POTION_COLOURS[i].hex, sp = this.beaconSpots['crystal' + i] ?? this.beaconSpots.crystals;
+      this.launchComet(V(sp[0], sp[1], 24), V(92, 92, 40), hex, () => {
+        this.liquidU.splash.value = 1;
+        this.fx.emit(V(92, 92, 40), { n: 30, color: hex, speed: 110, up: 1, life: 1.1, gravity: 90, size: 6, alpha: 0.95 });
+      });
+    }
+    if (m.id === 'potion' && m.need === 'reactor') {   // the potion is poured: it arcs from the vat into the reactor
+      const hex = this.vatCol.getHex();
+      this.liquidU.splash.value = 1;
+      this.launchComet(V(92, 92, 44), V(L.REACTOR.x, L.REACTOR.y, 40), hex, () => { this.plasmaU.flash.value = 1; this.flash(V(L.REACTOR.x, L.REACTOR.y, 40), hex, 200, 0.6); });
+    }
+    if (m.id === 'potion' && m.need === 'bumper') {   // the coils heat the vat: it spits and steams
+      this.liquidU.splash.value = Math.max(this.liquidU.splash.value, 0.6);
+      this.fx.emit(V(92, 92, 44), { n: 10, color: 0xd8d0e8, speed: 40, up: 1, life: 1.6, gravity: -10, size: 10, grow: 16, drag: 0.8, alpha: 0.12 });
+    }
     if (m.id === 'frost' && m.need === 'orbit') this.fx.emit(this.frostOrr.position.clone(), { n: 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });   // the orrery's ice cracks
+  }
+  // the Derby: the horses are wound one step further ahead: the astrolabe flares, the gear wall turns a notch
+  wound(head) {
+    this.wake.pop[0] = 1; this.gearKick = (this.gearKick ?? 0) + 1;
+    const sp = this.beaconSpots.orbitL, p = V(sp[0], sp[1], 30);
+    this.flash(p, 0xffc860, 120 + head * 20, 0.4);
+    this.fx.emit(p, { n: 20 + head * 6, color: 0xffd070, speed: 160, up: 0.8, life: 0.8, gravity: 200, size: 5, alpha: 1 });
+  }
+  // Lights Out, act 3: the Still's shadow, a slow violet-black smoke over one shot
+  shadowAt(at) {
+    if (!this.shadowSp) {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d');
+      for (let k = 0; k < 14; k++) {   // a lumpy cloud: overlapping soft blots
+        const a = (k / 14) * Math.PI * 2, r = k ? 22 + (k % 3) * 8 : 0, cx = 64 + Math.cos(a) * r, cy = 64 + Math.sin(a) * r * 0.8, rr = k ? 26 : 44;
+        const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      const mk = (col, blend, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: 0, depthWrite: false, blending: blend, toneMapped: false })); s.userData.noShadow = true; s.renderOrder = 6; this.tg.add(s); return s; };
+      this.shadowRim = mk(0x9a50ff, THREE.AdditiveBlending, 0);   // a violet rim so it reads in the dark
+      this.shadowSp = mk(0x08020e, THREE.NormalBlending, 0);
+      this.shadowK = 0;
+    }
+    const sp = this.beaconSpots[at];
+    if (!sp) return;
+    const p = V(sp[0], sp[1], (sp[2] ?? 0) + 34);
+    if (this.shadowK > 0.3 && this.shadowSp.position.distanceTo(p) > 1) for (let i = 0; i < 3; i++) this.fx.arc(this.shadowSp.position.clone(), p.clone(), 0x9a50ff, 0.5, 10);
+    this.shadowSp.position.copy(p); this.shadowRim.position.copy(p);
+    this.fx.emit(p, { n: 26, color: 0x7a40c0, speed: 70, up: 0.6, life: 1.2, gravity: -10, size: 9, grow: 10, drag: 0.8, alpha: 0.5 });
+  }
+  shadowHit(at) {
+    const sp = this.beaconSpots[at] ?? [244, 500, 0], p = V(sp[0], sp[1], (sp[2] ?? 0) + 30);
+    this.flash(p, 0xffe0a0, 260, 0.7); this.fx.shockwave(p.clone(), 0xffe0a0, 120, 0.7);
+    this.fx.emit(p, { n: 60, color: 0xc890ff, speed: 260, up: 0.7, life: 1, gravity: 80, size: 7, drag: 1, alpha: 1 });
+    this.shadowBurst = 1;
+  }
+  updateShadow(dt, g, time) {
+    if (!this.shadowSp) return;
+    const m = g?.mission, on = m?.need === 'shadow' && !!m.shadow && !this.t.tilted;
+    this.shadowBurst = Math.max(0, (this.shadowBurst ?? 0) - dt * 1.5);
+    this.shadowK += ((on ? 1 : 0) - this.shadowK) * Math.min(1, dt * (on ? 1.5 : 4));
+    const k = this.shadowK, s = (110 + 14 * Math.sin(time * 1.7)) * (1 + this.shadowBurst * 1.5);
+    this.shadowSp.scale.set(s, s * 0.9, 1); this.shadowRim.scale.set(s * 1.25, s * 1.15, 1);
+    this.shadowSp.material.rotation = time * 0.3; this.shadowRim.material.rotation = -time * 0.2;
+    this.shadowSp.material.opacity = k * 0.9; this.shadowRim.material.opacity = k * (0.35 + 0.15 * Math.sin(time * 3.1));
+    this.shadowSp.visible = this.shadowRim.visible = k > 0.01;
+    if (k > 0.3 && Math.random() < dt * 14) {
+      const q = this.shadowSp.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 70, (Math.random() - 0.3) * 30, (Math.random() - 0.5) * 70));
+      this.fx.emit(q, { n: 1, color: 0x6a30b0, speed: 14, up: 1, life: 1.4, gravity: -12, size: 8, grow: 10, drag: 0.6, alpha: 0.35 });
+    }
   }
   pageFound(i) { if (this.pageTags[i]) this.pageTags[i].pop = 1; if (i < 8) this.wakeFx(i); }
   missionStart() { this.bookSlam = 2.2; this.plasmaU.flash.value = 1; }

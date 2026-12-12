@@ -14,7 +14,7 @@ import { Sound, LINE_OF } from './sound.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
-import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS, SHOT_NAMES } from './story.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS, SHOT_NAMES, HEAD_SPINS } from './story.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -221,7 +221,7 @@ function derbyCut(dt) {   // the moment between the Vault and the race
   derby = getDerby(renderer);
   derbyOn = true; document.body.classList.add('derby');
   sound.setMusic(null, 'quiet');
-  derby.open({ muted: audio.muted, onFinish: derbyDone });
+  derby.open({ muted: audio.muted, onFinish: derbyDone, head: game.mission?.head ?? 0 });
   requestAnimationFrame(() => { cut.style.opacity = '0'; });
 }
 function derbyDone(place) {
@@ -236,7 +236,7 @@ const derbyPress = (side) => { derby?.press(side); };
 // ------------------------------------------------------------------ voices, effects and music (sound.js)
 const CALLOUT = { 'SKILL SHOT': 'skill', JACKPOT: 'jackpot', 'ENCHANTMENT COMPLETE': 'enchant', HEART: 'ch9strike' };   // banners Cinder or the narrator call out
 const PAGE_FX = { wind: 'windKey', fire: 'furnace', frost: 'ice', ink: 'quill', potion: 'potion', dark: 'lanterns', reactor: 'heartbeat' };   // the machine a won page wakes
-const ACT_FX = { fire: [null, 'furnace'], frost: [null, 'ice'] };   // a chapter's act begins (its index): the machine answers
+const ACT_FX = { fire: [null, 'furnace'], frost: [null, 'ice'], ink: [null, 'quill'], potion: [null, null, 'potion'], dark: [null, 'lanterns'] };   // a chapter's act begins (its index): the machine answers
 let endMusicT = 0, snortT = 10, shooterT = 0;
 // a chapter's count moved: a rune is written, and "one more!" when one shot is left to win
 // ("now! strike the heart!" when the storm's heart needs one more strike)
@@ -256,7 +256,7 @@ function soundNow(dt) {
   let track = sound.ctx && mode !== 'play' ? 'workshop' : null, level = 'quiet', short = false;
   if (endMusicT > 0) { endMusicT -= dt; track = 'ending'; level = 'play'; }
   else if (mode === 'play' && !m) { track = 'workshop'; if (game.ball > 1 && game.ball >= game.ballsTotal) level = 'play'; }   // (the last ball: a little more tension)
-  else if (mode === 'play' && !m.derby) {
+  else if (mode === 'play' && m.need !== 'derby') {
     const oneLeft = m.count - m.got === 1 && m.count > 1 && (m.need === 'heart' || m.stepI === m.steps.length - 1);
     const urgent = !m.paused && (m.left <= 15 || oneLeft || m.need === 'heart');
     short = !m.paused && m.left <= 10;
@@ -292,10 +292,13 @@ game.onUi((u) => {
       world.missionStart(); world.roar(); if (!sound.sfx('chapterStart')) audio.roar();
       if (u.m.finale) sound.sfx('storm', 0.8, 1.2);
       if (u.m.dark) sound.say('ch7flame');   // (after the Still's line)
-      hud.setPages(game.pages, game.chapter); if (!u.m.derby) { rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; } hud.holdStory(2.4);
+      hud.setPages(game.pages, game.chapter); rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; hud.holdStory(2.4);
       break;
     case 'mission': missionVoice(u.m); world.missionMoved(u.m); break;
-    case 'tourHit': world.tourHit(u); sound.sfx(u.id === 'fire' ? 'lanterns' : 'windKey', 0.55); break;
+    case 'wound': hud.banner('HEAD START ' + u.head, u.head >= 5 ? 'FULLY WOUND · SHOOT THE VAULT' : 'KEEP SPINNING'); sound.sfx('windKey', 0.5); world.wound(u.head); break;
+    case 'shadow': world.shadowAt(u.at); break;
+    case 'shadowHit': world.shadowHit(u.at); sound.sfx('lanterns', 0.7); break;
+    case 'tourHit': world.tourHit(u); sound.sfx(u.id === 'fire' || u.id === 'dark' ? 'lanterns' : 'windKey', 0.55); break;
     case 'act': if (ACT_FX[u.m.id]?.[u.m.stepI]) sound.sfx(ACT_FX[u.m.id][u.m.stepI], 0.7); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;
@@ -319,7 +322,7 @@ game.onUi((u) => {
     case 'storyDone':   // the ending: the table stands still while Isadora steps out of the grimoire
       hud.story('', DONE_LINE[0], DONE_LINE[1]); sound.say('done'); endMusicT = 34;
       hud.banner('A NEW CONJURER', 'ISADORA NAMES YOU THE CLOCKWORK CONJURER');
-      endT = 11; world.ending(); if (!sound.sfx('stormBreak')) audio.stormBreak(); setTimeout(() => { if (!sound.sfx('roar')) audio.roar(); }, 3600);
+      endT = 11; world.onStrike = (n) => audio.bell(n === 12); world.ending(); if (!sound.sfx('stormBreak')) audio.stormBreak(); setTimeout(() => { if (!sound.sfx('roar')) audio.roar(); }, 3600);
       rig.aimAt([world.book.getWorldPosition(new THREE.Vector3()), world.toWorld(150, 760, 160)], 10.5);
       break;
     case 'overload': world.overload(); audio.overload(); sound.say('overload', 'call'); break;
@@ -524,7 +527,7 @@ function testWin() {
   if (derbyOn) { derby.win(); return; }
   if (!game.mission) testStart();
   const m = game.mission; if (!m) return;
-  if (m.derby) { derbyT = -1; cut.style.opacity = '0'; game.derbyResult(1); return; }
+  if (m.need === 'derby') { derbyT = -1; cut.style.opacity = '0'; game.derbyResult(1); return; }
   game.chapterWon({ x: 244, y: 420 });
 }
 for (const [id, fn] of [['testStart', testStart], ['testWin', testWin]]) {
@@ -569,13 +572,14 @@ const between = () => mode !== 'play' || !table.balls.some((b) => b.mode !== 'sh
 function progressNow() {
   if (mode !== 'play') return [''];
   const m = game.mission;
-  if (m?.derby) return ['THE MIDWAY DERBY'];
+  if (m?.need === 'derby') return ['THE MIDWAY DERBY'];
+  if (m?.derby) return [m.need === 'spin' ? `WIND ${m.got} / ${m.count} · HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)}` : `HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)} · TO THE VAULT`, Math.ceil(Math.max(0, m.left))];
   const miss = game.missingColours();   // the colours the vat can still take: "or" while it needs fewer than that
   if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), Math.ceil(Math.max(0, m.left))];
   if (m?.need === 'tour' && m.order && m.each) return [`${SHOT_NAMES[m.shots[m.got]] ?? m.label} · ${m.got + 1} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];   // (the lane lit now)
   if (m) return [`${m.label} ${m.got} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
-  if (game.spellLit) return game.playMode === 'story' && game.litT > 0 && !game.current().derby ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];
+  if (game.spellLit) return game.playMode === 'story' && game.litT > 0 ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];
   const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
   return [c >= d ? `CRYSTALS ${c} / 3` : `GEARS ${d} / 3`];
 }
@@ -614,7 +618,8 @@ function frame(now) {
   if (mode === 'over') { overT += dt; if (overT > 8) { hud.card('overCard', false); attract(); } }
 
   // lighting states
-  world.dim = table.tilted ? 0.12 : game.mission?.dark ? 0.06 : game.mission ? 0.16 : 1;   // chapters are dark scenes (Lights Out darker still): ball + flippers lit
+  const mi = game.mission, relit = mi?.id === 'dark' ? (mi.stepI > 1 ? 3 : mi.need === 'tour' ? mi.done.length : 0) : 0;   // Lights Out: each lantern relit brings some light back
+  world.dim = table.tilted ? 0.12 : mi?.dark ? 0.06 + 0.035 * relit : mi ? 0.16 : 1;   // chapters are dark scenes (Lights Out darker still): ball + flippers lit
   if (mode === 'play') { world.pages = game.pages; world.pageCur = game.chapter < 8 ? game.chapter : -1; }
   world.tg.position.multiplyScalar(Math.exp(-dt * 14));
 

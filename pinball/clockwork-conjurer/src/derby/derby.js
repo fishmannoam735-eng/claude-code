@@ -762,13 +762,14 @@ function stepRivals(dt) {
 // ---- the screen opens and closes (the table calls these)
 let active = false, onFinish = null, endT = 0, place0 = 6;
 function sizeAll() { fitCamera(); }
-function open({ muted = false, onFinish: cb } = {}) {
+function open({ muted = false, onFinish: cb, head = 0 } = {}) {   // head: steps the player's horse starts ahead (the table's chapter IV winds it)
   onFinish = cb; active = true; endT = 0;
   root.classList.add('on'); $('result').classList.remove('show');
   sizeAll();
   A.unlockAll(); A.setSound(!muted); A.setActive(true);
   seedStr = 'race:' + Date.now(); paused = false; drag = null; hint(false); hideAim();
   newRace(); A.bugle();
+  if (head > 0) { horses[0].steps = horses[0].shown = Math.min(STEPS - 1, head); updateHud(); }
 }
 function close() {
   active = false; root.classList.remove('on'); drag = null; hint(false); hideAim();
