@@ -1,0 +1,7 @@
+{"model":"hunyuan3d_v3_image_to_3d","settings":"Normal, face_count 40000, PBR, 19 credits each","jobs":{
+"c1-dragon":"2ebb32d8-6cc2-4305-9acd-8e28ff23a8cb",
+"c2-grimoire":"0581fd36-1fbe-484b-ac3a-0cedad66565c",
+"c3-reactor":"83e1b32f-098a-443d-9182-dbace4d55048",
+"c4-coil":"6657ac06-56be-4005-beb3-ff35b43f70fd",
+"c5-boiler":"bb2663de-9153-453f-b2e8-0fc4afab0ac0",
+"c6-orrery":"d3e00276-8448-431c-9212-f7727a1fbd49"}}

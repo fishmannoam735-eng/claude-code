@@ -1,0 +1,207 @@
+[
+ {
+  "k": "first",
+  "who": "Narrator",
+  "t": "The workshop is silent. Somewhere in the dark, a key waits to be turned."
+ },
+ {
+  "k": "ch1start",
+  "who": "Narrator",
+  "t": "Wind the dragon. Spin the astrolabe!"
+ },
+ {
+  "k": "ch1win",
+  "who": "Cinder",
+  "t": "Ahh, warm gears. You write like Isadora, apprentice."
+ },
+ {
+  "k": "ch2start",
+  "who": "Cinder",
+  "t": "The alembic is cold. Carry the fire up the ramp!"
+ },
+ {
+  "k": "ch2win",
+  "who": "Cinder",
+  "t": "Fire at last. Her furnace remembers you."
+ },
+ {
+  "k": "ch3start",
+  "who": "Cinder",
+  "t": "The orbits are frozen. Send the ball around!"
+ },
+ {
+  "k": "ch3win",
+  "who": "Cinder",
+  "t": "The stars turn again."
+ },
+ {
+  "k": "ch4start",
+  "who": "Cinder",
+  "t": "The funfair horses froze mid-race. Ride them home, apprentice!"
+ },
+ {
+  "k": "ch4win",
+  "who": "Cinder",
+  "t": "First past the post! The rosette holds a page."
+ },
+ {
+  "k": "ch5start",
+  "who": "Cinder",
+  "t": "Up the lift to the Annex. Rewrite her runes, in order!"
+ },
+ {
+  "k": "ch5win",
+  "who": "Isadora",
+  "t": "If you are reading this, apprentice, the Stopclock was my mistake."
+ },
+ {
+  "k": "ch6start",
+  "who": "Cinder",
+  "t": "A crystal for the vat, then pour it up the ramp!"
+ },
+ {
+  "k": "ch6win",
+  "who": "Isadora",
+  "t": "The ink shows what I hid. Look to the reactor."
+ },
+ {
+  "k": "ch7start",
+  "who": "The Still",
+  "t": "Let it all… stop."
+ },
+ {
+  "k": "ch7win",
+  "who": "Cinder",
+  "t": "The lanterns are ours again."
+ },
+ {
+  "k": "ch8start",
+  "who": "Cinder",
+  "t": "Lock the reactor, then let it roar!"
+ },
+ {
+  "k": "ch8win",
+  "who": "Cinder",
+  "t": "Its heart beats. So does mine."
+ },
+ {
+  "k": "ch7flame",
+  "who": "Cinder",
+  "t": "Stay close to my flame!"
+ },
+ {
+  "k": "ch9start",
+  "who": "The Still",
+  "t": "Every clock stops in the end."
+ },
+ {
+  "k": "ch9strike",
+  "who": "Cinder",
+  "t": "Not tonight. Strike its heart, apprentice!"
+ },
+ {
+  "k": "ch9win",
+  "who": "Isadora",
+  "t": "You found every page. Thank you, Conjurer."
+ },
+ {
+  "k": "done",
+  "who": "Narrator",
+  "t": "The clocks run again. A new Conjurer has come."
+ },
+ {
+  "k": "wing",
+  "who": "Cinder",
+  "t": "Got you!"
+ },
+ {
+  "k": "derbyLose",
+  "who": "Cinder",
+  "t": "So close! The horses will race again."
+ },
+ {
+  "k": "lose",
+  "who": "Cinder",
+  "t": "The page fades. We will try again."
+ },
+ {
+  "k": "skill",
+  "who": "Narrator",
+  "t": "Skill shot!"
+ },
+ {
+  "k": "jackpot",
+  "who": "Narrator",
+  "t": "Jackpot!"
+ },
+ {
+  "k": "overload",
+  "who": "Narrator",
+  "t": "Overload!"
+ },
+ {
+  "k": "enchant",
+  "who": "Narrator",
+  "t": "Enchantment complete!"
+ },
+ {
+  "k": "tiltWarn",
+  "who": "Cinder",
+  "t": "Careful, apprentice."
+ },
+ {
+  "k": "tilt",
+  "who": "Narrator",
+  "t": "Tilt."
+ },
+ {
+  "k": "lastBall",
+  "who": "Cinder",
+  "t": "One ball left. Make it count."
+ },
+ {
+  "k": "gameOver",
+  "who": "Narrator",
+  "t": "The workshop sleeps, until next time."
+ },
+ {
+  "k": "page1",
+  "who": "Isadora",
+  "t": "I built Cinder to guard the lab while I work. He snores steam, and he will wake for anyone who carries my letter."
+ },
+ {
+  "k": "page2",
+  "who": "Isadora",
+  "t": "The alembic must burn hot enough to melt a single second. Fire alone will not hold it; I need the orbits to count the time."
+ },
+ {
+  "k": "page3",
+  "who": "Isadora",
+  "t": "The orrery keeps this workshop's time. Stop the orrery and the clock stops too, but only inside these walls. I think."
+ },
+ {
+  "k": "page4",
+  "who": "Isadora",
+  "t": "I took the wind-up horses to the fair today. The crowd cheered so loudly that the Stopclock jumped in its jar. It wants to run. That should have warned me."
+ },
+ {
+  "k": "page5",
+  "who": "Isadora",
+  "t": "I wrote the spell's runes in my own ink, in the wrong order. Whoever finds this: the order matters more than the words."
+ },
+ {
+  "k": "page6",
+  "who": "Isadora",
+  "t": "The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread."
+ },
+ {
+  "k": "page7",
+  "who": "Isadora",
+  "t": "The lanterns went out first, then the clocks. I hid the last page in the reactor, where the Still cannot reach."
+ },
+ {
+  "k": "page8",
+  "who": "Isadora",
+  "t": "With all eight pages you can open the grimoire from the inside. Strike the storm's heart, then the Vault. And tell Cinder he was a good guard."
+ }
+]
