@@ -167,7 +167,7 @@ export class Game {
   // from its first lane (chapter I included: a drained ball only pauses it, the game's end fails it)
   beginTour(m, s) {
     if (s.need !== 'tour') return;
-    m.shots = s.shots; m.order = !!s.order; m.each = s.each;
+    m.shots = s.shots; m.order = !!s.order; m.each = s.each; m.save = s.save ?? 0;
     m.done = []; m.got = 0;
   }
   tourShot(name, at) {
@@ -177,8 +177,9 @@ export class Game {
     m.done.push(name);
     this.add(10000, SHOT_NAMES[name] ?? '', at);
     this.out('tourHit', { shot: name, n: m.done.length, of: m.count, id: m.id });
+    if (m.save) this.ballSave = Math.max(this.ballSave, m.save);   // (chapter I: each lane found is 30 s of ball save)
     const next = m.order && m.shots[m.done.length];
-    if (next && m.each) this.out('banner', { title: m.each + ' ' + m.done.length + ' OF ' + m.count, sub: 'NEXT · ' + SHOT_NAMES[next] });
+    if (next && m.each) this.out('banner', { title: m.each + ' ' + m.done.length + ' OF ' + m.count, sub: 'NEXT · ' + SHOT_NAMES[next] + (m.save ? ' · BALL SAVE ' + m.save + 's' : '') });
     this.progress('tour', 1, at);
   }
   // the next rune of the Ink Trial (index into the Annex runes), or -1

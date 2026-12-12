@@ -16,11 +16,12 @@
 
 export const CHAPTERS = [
   {
-    // the lesson: one lane lit at a time, each hit once, with no clock; then the Vault turns the key.
+    // the lesson: one lane lit at a time (the four main shots), each hit once, with no clock and 30 s of
+    // ball save after each (about 43% for the average-player bot in one game); then the Vault turns the key.
     // No multiball in this chapter (rules.js: the reactor does not open its Containment)
     n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'HIT EVERY LANE · THEN TURN THE KEY', reward: 100000, time: 0,
     steps: [
-      { need: 'tour', order: true, each: 'LANE', shots: ['orbitL', 'ramp', 'orbitR', 'crystals', 'reactor', 'lift'], count: 6, label: 'LANES', how: 'One lane is lit at a time: hit it and the next one lights. There is no clock' },
+      { need: 'tour', order: true, each: 'LANE', save: 30, shots: ['orbitL', 'ramp', 'orbitR', 'reactor'], count: 4, label: 'LANES', how: 'One lane is lit at a time: hit it and the next one lights, with 30 s of ball save. There is no clock' },
       { need: 'vault', count: 1, label: 'THE KEY', hint: 'THE DRAGON IS WOUND · TURN THE KEY AT THE VAULT', line: ['Narrator', 'The gears are wound. Turn the key in the Vault!'], how: 'Shoot the GRIMOIRE VAULT on the left' },
     ],
     beat: 'Cinder has wound down mid-breath.',
