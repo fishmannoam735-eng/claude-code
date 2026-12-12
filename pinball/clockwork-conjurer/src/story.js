@@ -7,7 +7,7 @@
 // balance pass (Stage C step 5, sim/balance.mjs try): the average-player bot wins about half of
 // its tries at each chapter (chapter 1 is kept easier, about 85%: it teaches the table).
 // Story pass 2026-12-12 (sim/balance.mjs try, 80 tries): II 40% (wins at about 126 s), III 54% (about
-// 103 s); chapter I has no clock and keeps its lanes from game to game (about 3 games for the bot).
+// 103 s); chapter I has no clock; failed (the game ends), it starts again from its first lane.
 //
 // The finale, the Stillstorm: 6 coil hits call out the storm's heart, which hops to another of
 // five shots every 8 s; strike it twice, then the Vault for the final blow.

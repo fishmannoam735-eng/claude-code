@@ -123,7 +123,7 @@ function startGame(m = playMode) {
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
   table.deckTime = 0;
-  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages, tour: story.tour } : { mode: 'arcade' });
+  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages } : { mode: 'arcade' });
   hud.setPages(game.pages, game.chapter);
   const ch = game.current();
   hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE' : ch.title);
@@ -295,8 +295,7 @@ game.onUi((u) => {
       hud.setPages(game.pages, game.chapter); if (!u.m.derby) { rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; } hud.holdStory(2.4);
       break;
     case 'mission': missionVoice(u.m); world.missionMoved(u.m); break;
-    case 'tourHit': if (u.id === 'wind' && game.playMode === 'story') { story.tour = game.tourKeep?.done.slice(); saveStory(); }   // (the lesson's lanes are kept)
-      world.tourHit(u); sound.sfx(u.id === 'fire' ? 'lanterns' : 'windKey', 0.55); break;
+    case 'tourHit': world.tourHit(u); sound.sfx(u.id === 'fire' ? 'lanterns' : 'windKey', 0.55); break;
     case 'act': if (ACT_FX[u.m.id]?.[u.m.stepI]) sound.sfx(ACT_FX[u.m.id][u.m.stepI], 0.7); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;

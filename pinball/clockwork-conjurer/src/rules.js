@@ -24,14 +24,12 @@ export class Game {
   }
   // Story mode carries on from the saved chapter with the pages already found; Arcade
   // starts at chapter 1 every game, and after the finale goes round again at double value.
-  setStory({ mode = 'arcade', chapter = 0, pages = [], tour = null }) {
+  setStory({ mode = 'arcade', chapter = 0, pages = [] }) {
     this.playMode = mode;
     this.chapter = Math.max(0, Math.min(8, chapter | 0));   // 0-7 = chapters 1-8, 8 = the finale
     this.pages = Array.from({ length: 8 }, (_, i) => !!pages[i]);
     this.lap = 0;
     this.finaleTries = 0;
-    // Story: chapter I's lanes already found (saved with the story) stay found
-    if (this.chapter === 0 && Array.isArray(tour)) this.tourKeep = { n: 1, stepI: 0, done: tour.filter((s) => CHAPTERS[0].steps[0].shots.includes(s)) };
   }
   current() { return this.chapter < 8 ? CHAPTERS[this.chapter] : FINALE; }
   onUi(fn) { this.ui.push(fn); }
@@ -115,7 +113,6 @@ export class Game {
     this.spellLit = false;
     this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time ? ch.time * this.clock : Infinity };
     this.beginTour(this.mission, s);
-    const kept = this.mission.need === 'tour' && this.mission.got >= this.mission.count;   // (the lesson's lanes were all found last game)
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     const shuffle = () => { const a = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order
@@ -134,7 +131,6 @@ export class Game {
       this.out('derbyStart', {});
     } else if (b) this.t.hold(b, 0.6);   // (the table already stood still for the introduction)
     this.stat('missionStart'); this.stat('chStart' + ch.n);
-    if (kept) this.stepDone(this.mission, null);
   }
 
   // Lights Out: Cinder's flame moves to another of the six shots
@@ -167,14 +163,12 @@ export class Game {
     this.progress('flame', 1, at);
     if (this.mission === m) this.lightFlame();
   }
-  // a tour step: each of its shots once, in any order. Chapter I's lanes found stay found until
-  // the page is won (a game that ends mid-lesson picks it up again)
+  // a tour step: each of its shots once (in order when `order`). A failed chapter starts again
+  // from its first lane (chapter I included: a drained ball only pauses it, the game's end fails it)
   beginTour(m, s) {
     if (s.need !== 'tour') return;
     m.shots = s.shots; m.order = !!s.order; m.each = s.each;
-    m.done = this.tourKeep?.n === m.n && this.tourKeep.stepI === m.stepI ? this.tourKeep.done : [];
-    if (m.n === 1) this.tourKeep = { n: m.n, stepI: m.stepI, done: m.done };
-    m.got = m.done.length;
+    m.done = []; m.got = 0;
   }
   tourShot(name, at) {
     const m = this.mission;
@@ -231,7 +225,6 @@ export class Game {
       return;
     }
     const i = m.n - 1;
-    if (this.tourKeep?.n === m.n) this.tourKeep = null;
     this.pages[i] = true;
     this.chapter = m.n;
     const extra = this.playMode === 'story' && this.ballsTotal < BALLS_PER_GAME + EXTRA_MAX;   // Story: a page won is an extra ball, one a game

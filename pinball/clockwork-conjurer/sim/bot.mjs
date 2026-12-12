@@ -66,7 +66,7 @@ export function runGame(seed, opts = {}) {
     g.update(24 * DT);
     if (derbyDue) { derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
   }
-  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice(), tour: g.tourKeep?.done.slice() };
+  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice() };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
