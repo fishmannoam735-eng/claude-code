@@ -22,7 +22,7 @@ if (mode === 'chapter') {
       const r = runGame(90000 + s * 100 + n, { average: true, story });
       for (const [k, v] of Object.entries(r.stats)) if (/^ch(Start|Won)/.test(k)) per[k] = (per[k] ?? 0) + v;
       done = (r.stats.chWon9 ?? 0) > 0;
-      story = { mode: 'story', chapter: r.chapter, pages: r.pages };
+      story = { mode: 'story', chapter: r.chapter, pages: r.pages, tour: r.tour };
     }
     games.push(done ? n : 99);
     console.log(`story ${s + 1}: ${done ? 'finished in ' + n + ' games' : 'not finished in 12 games, reached chapter ' + (story.chapter + 1)}  ` + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => `${c}:${per['chWon' + c] ?? 0}/${per['chStart' + c] ?? 0}`).join(' '));

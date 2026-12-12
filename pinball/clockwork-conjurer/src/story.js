@@ -1,9 +1,13 @@
 // The story of THE CLOCKWORK CONJURER (Stage B doc, approved 2026-12-07): eight chapters and
 // a finale. Each chapter is a timed minigame started at the Grimoire Vault; winning it returns
-// one page of Isadora Gearhart's diary. A chapter is a list of steps, each a shot to make
-// `count` times (`need` names the shot, as rules.js counts it). Times and counts come from the
+// one page of Isadora Gearhart's diary. A chapter is a list of steps, its acts (three a chapter
+// since the story pass of 2026-12-12), each a shot to make `count` times (`need` names the shot,
+// as rules.js counts it; a 'tour' step asks for each of its `shots` once, in any order). A step's
+// `line` is said as it begins; an `order` tour takes its shots in the order given. Chapter I has no clock (time 0): it teaches every lane. Times and counts come from the
 // balance pass (Stage C step 5, sim/balance.mjs try): the average-player bot wins about half of
 // its tries at each chapter (chapter 1 is kept easier, about 85%: it teaches the table).
+// Story pass 2026-12-12 (sim/balance.mjs try, 80 tries): II 40% (wins at about 126 s), III 54% (about
+// 103 s); chapter I has no clock and keeps its lanes from game to game (about 3 games for the bot).
 //
 // The finale, the Stillstorm: 6 coil hits call out the storm's heart, which hops to another of
 // five shots every 8 s; strike it twice, then the Vault for the final blow.
@@ -12,26 +16,38 @@
 
 export const CHAPTERS = [
   {
-    n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'SPIN THE ASTROLABE ×120', reward: 100000, time: 60,
-    steps: [{ need: 'spin', count: 120, label: 'SPINS', how: 'Shoot the LEFT ORBIT: every turn of the spinner at its mouth counts' }],
+    // the lesson: every lane on the table once, in any order, with no clock; then the Vault turns the key
+    n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'HIT EVERY LANE · THEN TURN THE KEY', reward: 100000, time: 0,
+    steps: [
+      { need: 'tour', shots: ['orbitL', 'orbitR', 'ramp', 'reactor', 'crystals', 'lift'], count: 6, label: 'LANES', how: 'Every lane on the table is lit: hit each one once, in any order. There is no clock' },
+      { need: 'vault', count: 1, label: 'THE KEY', hint: 'THE DRAGON IS WOUND · TURN THE KEY AT THE VAULT', line: ['Narrator', 'The gears are wound. Turn the key in the Vault!'], how: 'Shoot the GRIMOIRE VAULT on the left' },
+    ],
     beat: 'Cinder has wound down mid-breath.',
-    start: ['Narrator', 'Wind the dragon. Spin the astrolabe!'],
+    start: ['Narrator', 'Wind the dragon: find every lane on the table!'],
     win: ['Cinder', 'Ahh, warm gears. You write like Isadora, apprentice.'],
     page: 'I built Cinder to guard the lab while I work. He snores steam, and he will wake for anyone who carries my letter.',
   },
   {
-    n: 2, id: 'fire', title: 'FIRE IN THE ALEMBIC', goal: 'CARRY THE FIRE UP THE ALEMBIC RAMP', reward: 150000, time: 60,
-    steps: [{ need: 'ramp', count: 1, label: 'RAMP', how: 'Shoot the glass ALEMBIC RAMP, just right of centre' }],
+    n: 2, id: 'fire', title: 'FIRE IN THE ALEMBIC', goal: 'BELLOWS · FIRE UP THE RAMP · THE LANTERNS', reward: 150000, time: 200,
+    steps: [
+      { need: 'bumper', count: 3, label: 'BELLOWS', how: 'Hit the 3 COIL BUMPERS, top right: each hit works the furnace bellows' },
+      { need: 'ramp', count: 1, label: 'FIRE', hint: 'THE FURNACE ROARS · CARRY THE FIRE UP THE RAMP', line: ['Cinder', 'The furnace roars! Carry the fire up the ramp.'], how: 'Shoot the glass ALEMBIC RAMP, just right of centre' },
+      { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'LIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns. Carry the fire to each one!'], how: 'Each lantern is lit by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT (the small right flipper)' },
+    ],
     beat: 'The furnace is cold.',
-    start: ['Cinder', 'The alembic is cold. Carry the fire up the ramp!'],
+    start: ['Cinder', 'The furnace is cold. Work the bellows: hit the coils!'],
     win: ['Cinder', 'Fire at last. Her furnace remembers you.'],
     page: 'The alembic must burn hot enough to melt a single second. Fire alone will not hold it; I need the orbits to count the time.',
   },
   {
-    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'ORBITS ×3 · LEFT THEN RIGHT COUNTS DOUBLE', reward: 200000, time: 70,
-    steps: [{ need: 'orbit', count: 3, label: 'ORBITS', how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' }],
+    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'THAW · ORBITS ×3 · ALIGN THE PLANETS', reward: 200000, time: 160,
+    steps: [
+      { need: 'spin', count: 40, label: 'THAW', how: 'Shoot the LEFT ORBIT: every turn of the astrolabe spinner melts the frost' },
+      { need: 'orbit', count: 3, label: 'ORBITS', hint: 'THE ICE CRACKS · SEND THE BALL AROUND', line: ['Cinder', 'The ice cracks! Send the ball around the orbits.'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
+      { need: 'tour', order: true, shots: ['orbitL', 'orbitR'], count: 2, label: 'ALIGN', hint: 'ALIGN THE PLANETS · LEFT ORBIT, THEN RIGHT', line: ['Cinder', 'Line up the planets: the left orbit, then the right!'], how: 'Shoot the LEFT ORBIT, then the RIGHT ORBIT' },
+    ],
     beat: 'Frost of stopped time holds the orrery.',
-    start: ['Cinder', 'The orbits are frozen. Send the ball around!'],
+    start: ['Cinder', 'Frost on the orbits! Spin the astrolabe to thaw them.'],
     win: ['Cinder', 'The stars turn again.'],
     page: "The orrery keeps this workshop's time. Stop the orrery and the clock stops too, but only inside these walls. I think.",
   },
@@ -100,4 +116,8 @@ export const DERBY_LOSE_LINE = ['Cinder', 'So close! The horses will race again.
 export const LOSE_LINE = ['Cinder', 'The page fades. We will try again.'];
 export const FIRST_LINE = ['Narrator', 'The workshop is silent. Somewhere in the dark, a key waits to be turned.'];
 export const DONE_LINE = ['Narrator', 'The clocks run again. A new Conjurer has come.'];
+// the names of the lanes a tour step asks for (shown as each one is found)
+export const SHOT_NAMES = { orbitL: 'LEFT ORBIT', orbitR: 'RIGHT ORBIT', ramp: 'ALEMBIC RAMP', reactor: 'REACTOR', crystals: 'CRYSTALS', lift: 'ANNEX LIFT' };
+// chapter II: the lantern each shot lights (world.lanternGroups: left, right low, right high)
+export const LANTERN_OF = { orbitL: 0, orbitR: 1, lift: 2 };
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];

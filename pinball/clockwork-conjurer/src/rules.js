@@ -1,7 +1,7 @@
 // Game rules for THE CLOCKWORK CONJURER. Listens to Table events, keeps score and
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
-import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
+import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 3;
 const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
 export const AUTO_START = 8;
@@ -24,12 +24,14 @@ export class Game {
   }
   // Story mode carries on from the saved chapter with the pages already found; Arcade
   // starts at chapter 1 every game, and after the finale goes round again at double value.
-  setStory({ mode = 'arcade', chapter = 0, pages = [] }) {
+  setStory({ mode = 'arcade', chapter = 0, pages = [], tour = null }) {
     this.playMode = mode;
     this.chapter = Math.max(0, Math.min(8, chapter | 0));   // 0-7 = chapters 1-8, 8 = the finale
     this.pages = Array.from({ length: 8 }, (_, i) => !!pages[i]);
     this.lap = 0;
     this.finaleTries = 0;
+    // Story: chapter I's lanes already found (saved with the story) stay found
+    if (this.chapter === 0 && Array.isArray(tour)) this.tourKeep = { n: 1, stepI: 0, done: tour.filter((s) => CHAPTERS[0].steps[0].shots.includes(s)) };
   }
   current() { return this.chapter < 8 ? CHAPTERS[this.chapter] : FINALE; }
   onUi(fn) { this.ui.push(fn); }
@@ -111,7 +113,9 @@ export class Game {
   startChapter(b) {
     const ch = this.current(), s = ch.steps[0];
     this.spellLit = false;
-    this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time * this.clock };
+    this.mission = { ...ch, stepI: 0, need: s.need, count: s.count, label: s.label, got: 0, left: ch.time ? ch.time * this.clock : Infinity };
+    this.beginTour(this.mission, s);
+    const kept = this.mission.need === 'tour' && this.mission.got >= this.mission.count;   // (the lesson's lanes were all found last game)
     if (ch.steps.some((s) => s.need === 'rune')) this.t.liftLit = true;   // the Ink Trial needs the lift
     const shuffle = () => { const a = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     if (ch.order) this.mission.order = shuffle();      // Ink Trial: the rune order
@@ -129,6 +133,7 @@ export class Game {
       this.out('derbyStart', {});
     } else if (b) this.t.hold(b, 0.6);   // (the table already stood still for the introduction)
     this.stat('missionStart'); this.stat('chStart' + ch.n);
+    if (kept) this.stepDone(this.mission, null);
   }
 
   // Lights Out: Cinder's flame moves to another of the six shots
@@ -156,9 +161,28 @@ export class Game {
       if (this.mission === m && m.need === 'heart') this.moveHeart();
       return;
     }
+    this.tourShot(name, at);
     if (!m || m.need !== 'flame' || m.lit !== name) return;
     this.progress('flame', 1, at);
     if (this.mission === m) this.lightFlame();
+  }
+  // a tour step: each of its shots once, in any order. Chapter I's lanes found stay found until
+  // the page is won (a game that ends mid-lesson picks it up again)
+  beginTour(m, s) {
+    if (s.need !== 'tour') return;
+    m.shots = s.shots; m.order = !!s.order;
+    m.done = this.tourKeep?.n === m.n && this.tourKeep.stepI === m.stepI ? this.tourKeep.done : [];
+    if (m.n === 1) this.tourKeep = { n: m.n, stepI: m.stepI, done: m.done };
+    m.got = m.done.length;
+  }
+  tourShot(name, at) {
+    const m = this.mission;
+    if (m?.need !== 'tour' || !m.shots.includes(name) || m.done.includes(name) || this.t.tilted) return;
+    if (m.order && m.shots[m.done.length] !== name) return;   // (in order: only the next one counts)
+    m.done.push(name);
+    this.add(10000, SHOT_NAMES[name] ?? '', at);
+    this.out('tourHit', { shot: name, n: m.done.length, of: m.count, id: m.id });
+    this.progress('tour', 1, at);
   }
   // the next rune of the Ink Trial (index into the Annex runes), or -1
   nextRune() { const m = this.mission; return m?.order && m.need === 'rune' ? m.order[m.got] ?? -1 : -1; }
@@ -171,11 +195,17 @@ export class Game {
     if (!m || m.need !== need || this.t.tilted || this.over) return;
     m.got = Math.min(m.count, m.got + n);
     this.out('mission', { m });
-    if (m.got < m.count) return;
+    if (m.got >= m.count) this.stepDone(m, at);
+  }
+  // a step is complete: the next one begins (with its banner and line), or the chapter is won
+  stepDone(m, at) {
     const next = m.steps[m.stepI + 1];
     if (next) {
       m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
+      this.beginTour(m, next);
       if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
+      if (next.line) this.out('story', { head: '', who: next.line[0], text: next.line[1] });
+      this.out('act', { m });
       if (m.need === 'heart') this.moveHeart();
       return;
     }
@@ -198,6 +228,7 @@ export class Game {
       return;
     }
     const i = m.n - 1;
+    if (this.tourKeep?.n === m.n) this.tourKeep = null;
     this.pages[i] = true;
     this.chapter = m.n;
     const extra = this.playMode === 'story' && this.ballsTotal < BALLS_PER_GAME + EXTRA_MAX;   // Story: a page won is an extra ball, one a game
@@ -263,6 +294,7 @@ export class Game {
         if (m.need === 'flame' && (m.flameT -= dt) <= 0) this.lightFlame();   // Cinder breathes again elsewhere
         m.left -= dt;
       }
+      if (m.need === 'tour' && m.shots.includes('lift') && !m.done.includes('lift')) this.t.liftLit = true;   // (the lesson needs the lift)
       if (m.left <= 0) this.chapterLost();
     }
     // Story: a lit chapter does not wait for the Vault shot for long; it opens by itself after
@@ -376,7 +408,7 @@ export class Game {
         if (e.id === 'vault') { for (const d of this.t.main.drops) d.up = false; this.dropReset = 1.0; }
         break;
       case 'liftStart':
-        this.stat('lift');
+        this.stat('lift'); this.tourShot('lift', at);
         this.out('banner', { title: "THE ENCHANTER'S ANNEX", sub: 'INSCRIBE THE RUNES · 30 SECONDS' });
         break;
       case 'deckEnter': this.add(10000, '', at); this.deckStart = this.t.time; break;
@@ -558,7 +590,7 @@ export class Game {
     // (only the last ball of the game ends it)
     const m = this.mission;
     if (m && (this.ball >= this.ballsTotal || m.derby)) this.chapterLost();
-    else if (m) { m.paused = true; this.out('banner', { title: 'THE CHAPTER WAITS', sub: 'IT GOES ON WITH THE NEXT BALL · ' + Math.ceil(m.left) + 's LEFT' }); }
+    else if (m) { m.paused = true; this.out('banner', { title: 'THE CHAPTER WAITS', sub: 'IT GOES ON WITH THE NEXT BALL' + (isFinite(m.left) ? ' · ' + Math.ceil(m.left) + 's LEFT' : '') }); }
     this.t.deckTime = 0;
     if (!this.t.tilted) {
       const bo = this.bonus;

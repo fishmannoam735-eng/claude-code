@@ -22,6 +22,7 @@ export function wanted(g, t) {
     if (m.need === 'flame') return [m.lit];
     if (m.need === 'heart') return [m.heart];
     if (m.need === 'rune') return t.balls.some((b) => b.mode === 'deck') ? [] : ['lift'];
+    if (m.need === 'tour') { const left = m.shots.filter((s) => !m.done.includes(s)); return [...lock, ...(m.order ? left.slice(0, 1) : left).map((s) => (s === 'orbitL' ? 'spin' : s))]; }
     return [...lock, ...({ spin: ['spin'], ramp: ['ramp'], orbit: ['orbitL', 'orbitR', 'spin'], lane: ['lanes'], crystal: ['crystals'], major: ['ramp', 'orbitL', 'orbitR', 'reactor', 'vault'],
       lock: ['reactor'], jackpot: ['reactor'], bumper: ['bumper'], vault: ['vault'] }[m.need] ?? [])];
   }
@@ -65,7 +66,7 @@ export function runGame(seed, opts = {}) {
     g.update(24 * DT);
     if (derbyDue) { derbyDue = false; const r = rng(); g.derbyResult(r < (opts.derbyWin ?? 0.5) ? 1 : r < 0.7 ? 2 : r < 0.82 ? 3 : 4 + Math.floor(rng() * 3)); }
   }
-  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice() };
+  return { score: g.score, time: t.time, stats: g.stats, ballTimes, stuck, deckVisits, timedOut: !g.over, chapter: g.chapter, pages: g.pages.slice(), tour: g.tourKeep?.done.slice() };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

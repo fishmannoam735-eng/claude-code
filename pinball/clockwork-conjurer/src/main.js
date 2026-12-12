@@ -123,7 +123,7 @@ function startGame(m = playMode) {
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
   table.deckTime = 0;
-  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages } : { mode: 'arcade' });
+  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages, tour: story.tour } : { mode: 'arcade' });
   hud.setPages(game.pages, game.chapter);
   const ch = game.current();
   hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE' : ch.title);
@@ -236,6 +236,7 @@ const derbyPress = (side) => { derby?.press(side); };
 // ------------------------------------------------------------------ voices, effects and music (sound.js)
 const CALLOUT = { 'SKILL SHOT': 'skill', JACKPOT: 'jackpot', 'ENCHANTMENT COMPLETE': 'enchant', HEART: 'ch9strike' };   // banners Cinder or the narrator call out
 const PAGE_FX = { wind: 'windKey', fire: 'furnace', frost: 'ice', ink: 'quill', potion: 'potion', dark: 'lanterns', reactor: 'heartbeat' };   // the machine a won page wakes
+const ACT_FX = { fire: [null, 'furnace'], frost: [null, 'ice'] };   // a chapter's act begins (its index): the machine answers
 let endMusicT = 0, snortT = 10, shooterT = 0;
 // a chapter's count moved: a rune is written, and "one more!" when one shot is left to win
 // ("now! strike the heart!" when the storm's heart needs one more strike)
@@ -293,7 +294,10 @@ game.onUi((u) => {
       if (u.m.dark) sound.say('ch7flame');   // (after the Still's line)
       hud.setPages(game.pages, game.chapter); if (!u.m.derby) { rig.aimAt(world.targetPoints(game), INTRO); introT = INTRO; } hud.holdStory(2.4);
       break;
-    case 'mission': missionVoice(u.m); break;
+    case 'mission': missionVoice(u.m); world.missionMoved(u.m); break;
+    case 'tourHit': if (u.id === 'wind' && game.playMode === 'story') { story.tour = game.tourKeep?.done.slice(); saveStory(); }   // (the lesson's lanes are kept)
+      world.tourHit(u); sound.sfx(u.id === 'fire' ? 'lanterns' : 'windKey', 0.55); break;
+    case 'act': if (ACT_FX[u.m.id]?.[u.m.stepI]) sound.sfx(ACT_FX[u.m.id][u.m.stepI], 0.7); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;
     case 'wingSave': world.wingSave(u.side); audio.ballSaved(); break;   // (Cinder's "Got you!" comes with the story line)
@@ -569,7 +573,7 @@ function progressNow() {
   if (m?.derby) return ['THE MIDWAY DERBY'];
   const miss = game.missingColours();   // the colours the vat can still take: "or" while it needs fewer than that
   if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), Math.ceil(Math.max(0, m.left))];
-  if (m) return [`${m.label} ${m.got} / ${m.count}`, Math.ceil(Math.max(0, m.left))];
+  if (m) return [`${m.label} ${m.got} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
   if (game.spellLit) return game.playMode === 'story' && game.litT > 0 && !game.current().derby ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];
   const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
