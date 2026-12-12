@@ -2,7 +2,7 @@
 // modes, and emits UI events (banner, score pops, sounds, lights). No DOM.
 
 import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
-const BALLS_PER_GAME = 3;
+const BALLS_PER_GAME = 5;   // (Noam 2026-12-12: five balls, to make the story easier)
 const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
 export const AUTO_START = 8;
 // The reactor's charge (its orb glows with it) opens the Containment scoop for one lock:
