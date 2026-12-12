@@ -123,6 +123,7 @@ export class Game {
     if (ch.flame) this.lightFlame();                   // Lights Out: the first shot Cinder lights
     this.wingReady = true;
     if (ch.id === 'reactor') { this.locks = 0; this.out('locks', { n: 0 }); }
+    if (ch.id === 'wind') { this.locks = 0; this.lockLit = false; this.charge = 0; this.out('locks', { n: 0 }); this.out('charge', { v: 0 }); }   // (no multiball in chapter I)
     if (ch.finale) { this.finaleTries++; this.launchMore(ch.balls - 1); this.ballSave = Math.max(this.ballSave, 10); }
     this.out('banner', { title: ch.title, sub: ch.finale ? 'THE FINALE' : 'CHAPTER ' + ROMAN[ch.n - 1] });
     this.out('story', { head: ch.beat, who: ch.start[0], text: ch.start[1] });
@@ -170,7 +171,7 @@ export class Game {
   // the page is won (a game that ends mid-lesson picks it up again)
   beginTour(m, s) {
     if (s.need !== 'tour') return;
-    m.shots = s.shots; m.order = !!s.order;
+    m.shots = s.shots; m.order = !!s.order; m.each = s.each;
     m.done = this.tourKeep?.n === m.n && this.tourKeep.stepI === m.stepI ? this.tourKeep.done : [];
     if (m.n === 1) this.tourKeep = { n: m.n, stepI: m.stepI, done: m.done };
     m.got = m.done.length;
@@ -182,6 +183,8 @@ export class Game {
     m.done.push(name);
     this.add(10000, SHOT_NAMES[name] ?? '', at);
     this.out('tourHit', { shot: name, n: m.done.length, of: m.count, id: m.id });
+    const next = m.order && m.shots[m.done.length];
+    if (next && m.each) this.out('banner', { title: m.each + ' ' + m.done.length + ' OF ' + m.count, sub: 'NEXT · ' + SHOT_NAMES[next] });
     this.progress('tour', 1, at);
   }
   // the next rune of the Ink Trial (index into the Annex runes), or -1
@@ -276,6 +279,7 @@ export class Game {
   }
 
   chargeUp(v) {
+    if (this.mission?.id === 'wind') { this.charge = Math.min(0.9, this.charge + v); this.out('charge', { v: this.charge }); return; }   // (chapter I: the Containment stays shut)
     this.charge = Math.min(1, this.charge + v);
     this.out('charge', { v: this.charge });
     if (this.charge >= 1 && !this.lockLit && !this.multiball) {
@@ -533,6 +537,7 @@ export class Game {
       this.stat('lock');
       this.shot('reactor', at);   // (a major shot; containment and jackpots count for chapter 8 below)
       this.flameShot('reactor', at);
+      if (this.mission?.id === 'wind') { this.add(5000, '', at); return; }   // (no locks, so no multiball, in chapter I)
       if (this.multiball) {
         this.add(this.jackpot, 'JACKPOT', at);
         this.out('banner', { title: 'JACKPOT', sub: (this.jackpot / 1000) + 'K' });

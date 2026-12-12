@@ -16,14 +16,15 @@
 
 export const CHAPTERS = [
   {
-    // the lesson: every lane on the table once, in any order, with no clock; then the Vault turns the key
+    // the lesson: one lane lit at a time, each hit once, with no clock; then the Vault turns the key.
+    // No multiball in this chapter (rules.js: the reactor does not open its Containment)
     n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'HIT EVERY LANE · THEN TURN THE KEY', reward: 100000, time: 0,
     steps: [
-      { need: 'tour', shots: ['orbitL', 'orbitR', 'ramp', 'reactor', 'crystals', 'lift'], count: 6, label: 'LANES', how: 'Every lane on the table is lit: hit each one once, in any order. There is no clock' },
+      { need: 'tour', order: true, each: 'LANE', shots: ['orbitL', 'ramp', 'orbitR', 'crystals', 'reactor', 'lift'], count: 6, label: 'LANES', how: 'One lane is lit at a time: hit it and the next one lights. There is no clock' },
       { need: 'vault', count: 1, label: 'THE KEY', hint: 'THE DRAGON IS WOUND · TURN THE KEY AT THE VAULT', line: ['Narrator', 'The gears are wound. Turn the key in the Vault!'], how: 'Shoot the GRIMOIRE VAULT on the left' },
     ],
     beat: 'Cinder has wound down mid-breath.',
-    start: ['Narrator', 'Wind the dragon: find every lane on the table!'],
+    start: ['Narrator', 'Wind the dragon: hit each lane as it lights!'],
     win: ['Cinder', 'Ahh, warm gears. You write like Isadora, apprentice.'],
     page: 'I built Cinder to guard the lab while I work. He snores steam, and he will wake for anyone who carries my letter.',
   },
@@ -44,7 +45,7 @@ export const CHAPTERS = [
     steps: [
       { need: 'spin', count: 40, label: 'THAW', how: 'Shoot the LEFT ORBIT: every turn of the astrolabe spinner melts the frost' },
       { need: 'orbit', count: 3, label: 'ORBITS', hint: 'THE ICE CRACKS · SEND THE BALL AROUND', line: ['Cinder', 'The ice cracks! Send the ball around the orbits.'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
-      { need: 'tour', order: true, shots: ['orbitL', 'orbitR'], count: 2, label: 'ALIGN', hint: 'ALIGN THE PLANETS · LEFT ORBIT, THEN RIGHT', line: ['Cinder', 'Line up the planets: the left orbit, then the right!'], how: 'Shoot the LEFT ORBIT, then the RIGHT ORBIT' },
+      { need: 'tour', order: true, each: 'PLANET', shots: ['orbitL', 'orbitR'], count: 2, label: 'ALIGN', hint: 'ALIGN THE PLANETS · LEFT ORBIT, THEN RIGHT', line: ['Cinder', 'Line up the planets: the left orbit, then the right!'], how: 'Shoot the LEFT ORBIT, then the RIGHT ORBIT' },
     ],
     beat: 'Frost of stopped time holds the orrery.',
     start: ['Cinder', 'Frost on the orbits! Spin the astrolabe to thaw them.'],

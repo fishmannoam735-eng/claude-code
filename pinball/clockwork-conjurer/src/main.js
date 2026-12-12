@@ -14,7 +14,7 @@ import { Sound, LINE_OF } from './sound.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { runBench } from './bench.js';
-import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS } from './story.js';
+import { CHAPTERS, ROMAN, FIRST_LINE, DONE_LINE, POTION_COLOURS, SHOT_NAMES } from './story.js';
 
 const Q = new URLSearchParams(location.search);
 const HQ = Q.has('hq');
@@ -573,6 +573,7 @@ function progressNow() {
   if (m?.derby) return ['THE MIDWAY DERBY'];
   const miss = game.missingColours();   // the colours the vat can still take: "or" while it needs fewer than that
   if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), Math.ceil(Math.max(0, m.left))];
+  if (m?.need === 'tour' && m.order && m.each) return [`${SHOT_NAMES[m.shots[m.got]] ?? m.label} · ${m.got + 1} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];   // (the lane lit now)
   if (m) return [`${m.label} ${m.got} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
   if (game.spellLit) return game.playMode === 'story' && game.litT > 0 && !game.current().derby ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];

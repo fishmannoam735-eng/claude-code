@@ -1927,6 +1927,7 @@ export class World {
     this.updateWake(dt, time, g);
     this.updateCinder(dt, g, time);
     this.updateHeart(dt, g, time);
+    this.updateComets(dt);
     this.updateEnding(dt, time);
     const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
     for (const p of this.planets) p.piv.rotation.y += dt * p.speed * (0.5 + bx * 0.5) * orr;
@@ -2189,7 +2190,12 @@ export class World {
   // a shot of a tour step found: chapter I turns the gear wall a notch and Cinder stirs; chapter II
   // lights the lantern beside it; chapter III lines up a planet (the second sends light to the orbits)
   tourHit(u) {
-    if (u.id === 'wind') { this.gearKick = (this.gearKick ?? 0) + 1; this.snort(); this.wake.pop[0] = Math.max(this.wake.pop[0], 0.45); }
+    if (u.id === 'wind') {   // a burst at the lane, then a spark of it flies into Cinder: he stirs and the gear wall turns a notch
+      const sp = this.beaconSpots[u.shot] ?? [244, 500, 0], p = V(sp[0], sp[1], (sp[2] ?? 0) + 14);
+      this.flash(p, 0xffc860, 170, 0.5); this.fx.shockwave(p.clone(), 0xffc860, 80, 0.6);
+      this.fx.emit(p, { n: 46, color: 0xffd070, speed: 230, up: 0.7, life: 0.9, gravity: 260, size: 6, drag: 1.2, alpha: 1 });
+      this.launchComet(p, this.dragonMesh ? this.cinderPoint(-0.35, 0, 0.05) : V(-120, 700, 200));
+    }
     const i = LANTERN_OF[u.shot];
     if (u.id === 'fire' && i != null) { this.lanternPop[i] = 1; this.fx.emit(this.lanternPos[i], { n: 24, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 }); }
     if (u.id === 'frost') {
@@ -2197,6 +2203,33 @@ export class World {
       this.fx.emit(p, { n: u.n === u.of ? 50 : 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });
       if (u.n === u.of) for (const f of this.frost) this.fx.arc(p.clone(), f.position.clone().setY(30), 0xbfe6ff, 0.6, 16);
     }
+  }
+  // a spark that flies in an arc from a = (table units) to b, trailing gold, and wakes Cinder a little on arrival
+  launchComet(a, b) {
+    if (!this.cometM) {
+      this.cometM = new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffe0a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+      this.comets = [];
+    }
+    const s = new THREE.Sprite(this.cometM); s.scale.setScalar(46); s.userData.noShadow = true; this.tg.add(s);
+    const c = a.clone().lerp(b, 0.5); c.y = Math.max(a.y, b.y) + 160;
+    this.comets.push({ s, a: a.clone(), b: b.clone(), c, t: 0 });
+  }
+  updateComets(dt) {
+    if (!this.comets) return;
+    for (const k of this.comets) {
+      k.t = Math.min(1, k.t + dt / 1.1);
+      const u = k.t * k.t * (3 - 2 * k.t), v = 1 - u;
+      k.s.position.set(v * v * k.a.x + 2 * v * u * k.c.x + u * u * k.b.x, v * v * k.a.y + 2 * v * u * k.c.y + u * u * k.b.y, v * v * k.a.z + 2 * v * u * k.c.z + u * u * k.b.z);
+      this.fx.emit(k.s.position, { n: 2, color: Math.random() < 0.5 ? 0xffc040 : 0xfff0c0, speed: 30, up: 0.3, life: 0.5, gravity: 60, size: 5, alpha: 0.9 });
+      if (k.t >= 1) {
+        this.tg.remove(k.s);
+        this.fx.emit(k.b, { n: 40, color: 0xffb040, speed: 200, up: 0.5, life: 0.8, gravity: 120, size: 7, alpha: 1 });
+        this.flash(k.b, 0xffa040, 220, 0.5);
+        this.gearKick = (this.gearKick ?? 0) + 1; this.snort(true);
+        this.wake.pop[0] = Math.max(this.wake.pop[0], 0.8); this.wake.pop[3] = Math.max(this.wake.pop[3], 0.7);
+      }
+    }
+    this.comets = this.comets.filter((k) => k.t < 1);
   }
   // a chapter's count moved (before its step moves on): the props answer the shot
   missionMoved(m) {
