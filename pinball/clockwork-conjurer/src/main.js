@@ -207,7 +207,8 @@ let endT = 0;   // the ending scene (seconds left): the table stands still
 // it is and the chapter clock waits until the camera is back (Noam: the ball must wait for it)
 const INTRO = 2.6; let introT = 0;
 // pages I, IV and VIII upgrade Cinder (eyes and breath, chest, wings): the camera turns to him while
-// he roars and the table stands still, as for a chapter's introduction (Noam 2026-12-12)
+// he roars and the table stands still, as for a chapter's introduction; the story card waits until the
+// camera has turned back (Noam 2026-12-12)
 const CINDER_PAGES = [0, 3, 7], CINDER_LOOK = 3.4;
 function derbyCut(dt) {   // the moment between the Vault and the race
   derbyT -= dt;
@@ -305,7 +306,7 @@ game.onUi((u) => {
       if (fx) sound.sfx(fx, 0.9);
       sound.sfx('roar', 0.6, 0.8); world.roar(0.8); sound.sfx('pageReturn', 0.9, 2.2);
       sound.say('ch' + (u.i + 1) + 'win');
-      if (CINDER_PAGES.includes(u.i) && world.dragonMesh) { rig.aimAt(world.cinderFocus(), CINDER_LOOK, 0.08); introT = Math.max(introT, CINDER_LOOK); }
+      if (CINDER_PAGES.includes(u.i) && world.dragonMesh) { rig.aimAt(world.cinderFocus(), CINDER_LOOK, 0.08); introT = Math.max(introT, CINDER_LOOK); hud.holdStory(CINDER_LOOK + 0.3, true); }
       break;
     }
     case 'chapterWon':

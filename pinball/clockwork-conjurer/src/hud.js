@@ -26,8 +26,12 @@ export class Hud {
     if (this.storyQ.length > 1) this.storyQ.shift();
     this.storyQ.push({ head, who, text, long });
   }
-  // hold the next story card back (while the camera glances at the chapter's target)
-  holdStory(sec) { if (!this.storyEl.classList.contains('on')) this.storyT = Math.max(this.storyT, sec); }
+  // hold the next story card back (while the camera glances at the chapter's target);
+  // clear: also take down the card on screen now (Cinder's upgrade, so nothing covers him)
+  holdStory(sec, clear = false) {
+    if (clear) this.storyEl.classList.remove('on');
+    if (!this.storyEl.classList.contains('on')) this.storyT = Math.max(clear ? 0 : this.storyT, sec);
+  }
   // the eight diary pages in the score panel: found ones glow, the next chapter breathes
   setPages(pages, cur) {
     this.pagesEl.innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="${pages[i] ? 'got' : ''}${i === cur ? ' cur' : ''}"></i>`).join('');
