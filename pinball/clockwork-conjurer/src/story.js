@@ -30,7 +30,7 @@ export const CHAPTERS = [
     page: 'I built Cinder to guard the lab while I work. He snores steam, and he will wake for anyone who carries my letter.',
   },
   {
-    n: 2, id: 'fire', title: 'FIRE IN THE ALEMBIC', goal: 'BELLOWS · FIRE UP THE RAMP · THE LANTERNS', reward: 150000, time: 200,
+    n: 2, id: 'fire', title: 'FIRE IN THE ALEMBIC', goal: 'BELLOWS · FIRE UP THE RAMP · THE LANTERNS', reward: 150000, time: 280, actSave: 15,
     steps: [
       { need: 'bumper', count: 3, label: 'BELLOWS', how: 'Hit the 3 COIL BUMPERS, top right: each hit works the furnace bellows' },
       { need: 'ramp', count: 1, label: 'FIRE', hint: 'THE FURNACE ROARS · CARRY THE FIRE UP THE RAMP', line: ['Cinder', 'The furnace roars! Carry the fire up the ramp.'], how: 'Shoot the glass ALEMBIC RAMP, just right of centre' },
@@ -42,10 +42,10 @@ export const CHAPTERS = [
     page: 'The alembic must burn hot enough to melt a single second. Fire alone will not hold it; I need the orbits to count the time.',
   },
   {
-    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'THAW · ORBITS ×3 · ALIGN THE PLANETS', reward: 200000, time: 160,
+    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'THAW · ORBITS ×5 · ALIGN THE PLANETS', reward: 200000, time: 210,
     steps: [
       { need: 'spin', count: 40, label: 'THAW', how: 'Shoot the LEFT ORBIT: every turn of the astrolabe spinner melts the frost' },
-      { need: 'orbit', count: 3, label: 'ORBITS', hint: 'THE ICE CRACKS · SEND THE BALL AROUND', line: ['Cinder', 'The ice cracks! Send the ball around the orbits.'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
+      { need: 'orbit', count: 5, label: 'ORBITS', hint: 'THE ICE CRACKS · SPIN THE ORRERY WITH THE ORBITS', line: ['Cinder', 'The ice cracks! Every orbit spins the orrery faster!'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
       { need: 'tour', order: true, each: 'PLANET', shots: ['orbitL', 'orbitR'], count: 2, label: 'ALIGN', hint: 'ALIGN THE PLANETS · LEFT ORBIT, THEN RIGHT', line: ['Cinder', 'Line up the planets: the left orbit, then the right!'], how: 'Shoot the LEFT ORBIT, then the RIGHT ORBIT' },
     ],
     beat: 'Frost of stopped time holds the orrery.',
@@ -57,7 +57,7 @@ export const CHAPTERS = [
     // the Midway Derby (src/derby), a video mode: first the horses are wound (every 10 spins of the
     // astrolabe is a step's head start, up to HEAD_MAX), then a Vault shot holds the ball and the back
     // panel becomes the race. 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
-    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, time: 120, derby: true,
+    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, time: 150, derby: true,
     steps: [
       { need: 'spin', count: 20, label: 'WIND', how: 'Shoot the LEFT ORBIT: every 10 turns of the spinner winds your horse one step ahead (up to 5)' },
       { need: 'vault', count: 1, label: 'TO THE POST', hint: 'THE HORSES ARE WOUND · SHOOT THE VAULT TO RACE', line: ['Cinder', 'They are wound! To the post: shoot the Vault.'], how: 'Shoot the GRIMOIRE VAULT. More spins first means a longer head start' },

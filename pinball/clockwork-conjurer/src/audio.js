@@ -108,6 +108,13 @@ export class Audio {
   heartbeat() { this.tone('sine', 70, 40, 0.16, 0.5); this.tone('sine', 66, 38, 0.16, 0.4, 0, 0.2); this.noise(2400, 4, 0.2, 0.08, 0, 'bandpass', 0, 600); }
   stormBreak() { this.noise(90, 0.5, 3.2, 0.6, 0, 'lowpass'); this.noise(3000, 0.7, 1.4, 0.3, 0, 'highpass'); [523, 659, 784, 1046, 1318].forEach((f, k) => this.tone('sine', f, f, 1.6, 0.08, 0, 1.2 + k * 0.18)); }
   thunder(big) { if (!this.ctx) return; this.noise(4000, 0.6, 0.12, big ? 0.55 : 0.4, 0, 'highpass'); this.noise(140, 0.7, big ? 2.2 : 1.5, big ? 0.7 : 0.5, 0, 'lowpass', 0.05, 60); this.tone('sine', 55, 35, big ? 1.6 : 1.1, big ? 0.35 : 0.25, 0, 0.05); }   // a lightning crack, then the rumble
+  whistle() { if (!this.ctx) return; [1180, 1490, 1770].forEach((f, k) => this.tone('sine', f * 0.97, f, 1.6, 0.07 / (k + 1), 0.6)); this.noise(2400, 2, 1.6, 0.12, 0.6, 'bandpass'); }   // the boiler blows
+  hiss() { if (!this.ctx) return; this.noise(5000, 0.8, 0.4, 0.12, 0.6, 'highpass'); }
+  boom() { if (!this.ctx) return; this.noise(160, 0.7, 0.9, 0.55, 0.3, 'lowpass', 0, 50); this.tone('sine', 70, 35, 0.7, 0.3, 0.3); this.noise(1800, 1, 0.3, 0.2, 0.3); }
+  whine(n) { if (!this.ctx) return; const f = 220 * 1.25 ** n; this.tone('sawtooth', f, f * 1.5, 0.9, 0.05, 0); this.tone('sine', f * 2, f * 3, 0.9, 0.05, 0); }   // the orrery spins up
+  beam() { if (!this.ctx) return; [784, 1046, 1318, 1568, 2093].forEach((f, k) => this.tone('sine', f, f, 1.2, 0.07, 0, k * 0.07)); }
+  rocket() { if (!this.ctx) return; this.noise(3000, 1, 0.5, 0.12, (Math.random() - 0.5) * 1.2, 'bandpass', 0, 6000); }
+  pop() { if (!this.ctx) return; const pan = (Math.random() - 0.5) * 1.2; this.noise(600, 0.6, 0.35, 0.45, pan, 'lowpass'); for (let k = 0; k < 6; k++) this.noise(4000, 2, 0.03, 0.1, pan, 'bandpass', 0.15 + k * 0.06 + Math.random() * 0.05); }
   flame() { this.noise(500, 0.8, 0.9, 0.4, -0.3, 'bandpass', 0, 2600); this.tone('sawtooth', 70, 140, 0.6, 0.12, -0.3); }
 
   // ---- continuous: call every frame

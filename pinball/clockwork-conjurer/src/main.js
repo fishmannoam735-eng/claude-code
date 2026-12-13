@@ -229,6 +229,7 @@ function derbyDone(place) {
   derbyOn = false; document.body.classList.remove('derby');
   releaseAll(); last = performance.now();
   game.derbyResult(place);
+  if (place === 1) world.later(0.6, () => world.fireworks());   // the race won: fireworks over the table
   requestAnimationFrame(() => requestAnimationFrame(() => { cut.style.transition = 'opacity .5s'; cut.style.opacity = '0'; }));
 }
 const derbyPress = (side) => { derby?.press(side); };
@@ -237,7 +238,16 @@ const derbyPress = (side) => { derby?.press(side); };
 const CALLOUT = { 'SKILL SHOT': 'skill', JACKPOT: 'jackpot', 'ENCHANTMENT COMPLETE': 'enchant', HEART: 'ch9strike' };   // banners Cinder or the narrator call out
 const PAGE_FX = { wind: 'windKey', fire: 'furnace', frost: 'ice', ink: 'quill', potion: 'potion', dark: 'lanterns', reactor: 'heartbeat' };   // the machine a won page wakes
 // the world's own moments that make a sound: chapter I's lightning and Cinder's fire on each lane
-world.onFx = (n) => { if (n === 'thunder' || n === 'thunderBig') audio.thunder(n === 'thunderBig'); if (n === 'fire') { audio.flame(); sound.sfx('growl', 0.6); } };
+world.onFx = (n, v) => {
+  if (n === 'thunder' || n === 'thunderBig') audio.thunder(n === 'thunderBig');
+  else if (n === 'fire') { audio.flame(); sound.sfx('growl', 0.6); }
+  else if (n === 'whistle') { audio.whistle(); if (!sound.sfx('furnace', 0.8)) audio.flame(); }
+  else if (n === 'shatter') { if (!sound.sfx('ice', 0.9)) audio.boom(); }
+  else if (n === 'flare') audio.flame();
+  else if (n === 'fireball') audio.flame();
+  else if (n === 'whine') audio.whine(v);
+  else if (audio[n]) audio[n]();   // hiss, boom, beam, rocket, pop
+};
 const ACT_FX = { fire: [null, 'furnace'], frost: [null, 'ice'], ink: [null, 'quill'], potion: [null, null, 'potion'], dark: [null, 'lanterns'] };   // a chapter's act begins (its index): the machine answers
 let endMusicT = 0, snortT = 10, shooterT = 0;
 // a chapter's count moved: a rune is written, and "one more!" when one shot is left to win

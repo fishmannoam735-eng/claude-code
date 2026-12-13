@@ -1344,6 +1344,9 @@ export class World {
     this.rampTubeM.emissiveIntensity = kf * 1.2 * fl + W.pop[1] * 3 + this.tubeFlare * 3;
     this.rampTubeM.opacity = (this.lite ? 0.3 : 0.14) + kf * 0.14;
     this.bottleGlow.value = 0.3 + 0.7 * Math.max(k2, fire ? fire(1) : 0) + this.tubeFlare * 0.6;
+    // (the bellows build the boiler's pressure: it glows red-hot, rattles and leaks steam, until it blows)
+    this.updateBoiler(dt, time, fire ? (fire(0) < 1 ? fire(0) : 0.15) : 0);
+    this.updateFireball(dt);
     // I: as the lesson's lanes are found, Cinder stirs: his eyes glow faintly
     const wind = this.act(g, 'wind');
     this.stirK = wind ? 0.06 + 0.3 * wind(0) : 0;
@@ -1351,7 +1354,10 @@ export class World {
     // (chapter III: the orbit mouths stay frosted until the spinner thaws them; the orrery, frosted
     // too, turns a little faster with each orbit and runs free when the planets align)
     const frost = this.act(g, 'frost');
-    W.orr = Math.max(k3, frost ? 0.65 * frost(1) + 0.35 * frost(2) : 0);
+    // (each orbit doubles the orrery's spin: slow, fast, a blur; it stays a blur until the planets align)
+    const orrT = frost ? (frost(0) < 1 ? 0 : 0.6 * 2 ** Math.round(5 * frost(1))) : k3;
+    W.orr = (W.orr ?? 0) + (orrT - (W.orr ?? 0)) * Math.min(1, dt * (orrT > W.orr ? 2.5 : 1.2));
+    this.updateOrreryFx(dt, time, W.orr, !!frost);
     this.frostK += ((frost ? 1 - frost(0) : 0) - this.frostK) * Math.min(1, dt * 3);
     this.frostOK += ((frost ? 1 - frost(1) : 0) - this.frostOK) * Math.min(1, dt * 3);
     for (const f of this.frost) { f.material.opacity = this.frostK * (0.85 + 0.1 * Math.sin(time * 2.1)); f.material.rotation = time * 0.05; }
@@ -2231,11 +2237,12 @@ export class World {
       });
     }
     const i = LANTERN_OF[u.shot];
-    if ((u.id === 'fire' || u.id === 'dark') && i != null) { this.lanternPop[i] = 1; this.fx.emit(this.lanternPos[i], { n: 24, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 }); }
+    if ((u.id === 'fire' || u.id === 'dark') && i != null) this.flamePillar(this.lanternPos[i], i);
     if (u.id === 'frost') {
-      const p = this.frostOrr.position.clone();
-      this.fx.emit(p, { n: u.n === u.of ? 50 : 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });
-      if (u.n === u.of) for (const f of this.frost) this.fx.arc(p.clone(), f.position.clone().setY(30), 0xbfe6ff, 0.6, 16);
+      const p = this.orreryPoint();
+      this.flash(p, 0xd8f0ff, 160, 0.4);
+      this.fx.emit(p, { n: 40, color: 0xd8f0ff, speed: 150, up: 0.5, life: 1.2, gravity: 40, size: 5, drag: 0.6, alpha: 0.9 });
+      if (u.n === u.of) this.starBeam(p);
     }
   }
   // run fn after sec seconds of table time
@@ -2319,12 +2326,14 @@ export class World {
   }
   // a chapter's count moved (before its step moves on): the props answer the shot
   missionMoved(m) {
-    if (m.id === 'fire' && m.need === 'bumper') {   // the bellows puff: embers from the furnace
+    if (m.id === 'fire' && m.need === 'bumper') {   // the bellows puff: embers from the furnace, steam from the boiler; the last one blows it
       this.wake.pop[1] = Math.max(this.wake.pop[1], 0.25);
+      this.boilerPuff(m.got >= m.count ? 0 : 1);
+      if (m.got >= m.count) this.boilerBlow();
       this.fx.emit(this.furnaceGlow.position, { n: 14, color: 0xff7a20, speed: 90, up: 1, life: 0.9, gravity: -20, size: 5, drag: 0.6, alpha: 0.9 });
     }
-    if (m.id === 'fire' && m.need === 'ramp') {   // the fire runs up the glass
-      this.tubeFlare = 1;
+    if (m.id === 'fire' && m.need === 'ramp') {   // a fireball rolls up the glass and bursts at the top
+      this.fireball = { t: 0 }; this.onFx?.('fireball');
       for (let k = 0; k < this.rampPts.length; k += 3) this.fx.emit(this.rampPts[k], { n: 3, color: k % 2 ? 0xffa040 : 0xff6020, speed: 40, up: 1, life: 0.8, gravity: -30, size: 5, alpha: 0.9 });
     }
     if (m.id === 'ink' && m.need === 'drop') {   // each gear target knocked down: the inkwell's lid jolts, ink spits
@@ -2347,11 +2356,113 @@ export class World {
       this.liquidU.splash.value = Math.max(this.liquidU.splash.value, 0.6);
       this.fx.emit(V(92, 92, 44), { n: 10, color: 0xd8d0e8, speed: 40, up: 1, life: 1.6, gravity: -10, size: 10, grow: 16, drag: 0.8, alpha: 0.12 });
     }
-    if (m.id === 'frost' && m.need === 'orbit') this.fx.emit(this.frostOrr.position.clone(), { n: 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });   // the orrery's ice cracks
+    if (m.id === 'frost' && m.need === 'spin') {   // the spinner cracks the ice off the orrery: shards fly; thawed, it shatters
+      const p = this.orreryPoint(), done = m.got >= m.count;
+      this.fx.emit(p, { n: done ? 140 : 6, color: Math.random() < 0.5 ? 0xe8f8ff : 0xa8d8ff, speed: done ? 320 : 170, up: 0.4, life: done ? 1.4 : 0.9, gravity: 380, size: done ? 6 : 4, drag: 0.4, alpha: 1 });
+      if (done) { this.flash(p, 0xd8f0ff, 320, 0.6); this.fx.shockwave(p.clone().setY(2), 0xbfe6ff, 140, 0.7); this.tg.position.z += 4; this.onFx?.('shatter'); }
+    }
+    if (m.id === 'frost' && m.need === 'orbit') {   // each orbit doubles the orrery's spin, with a rising whine
+      const p = this.orreryPoint();
+      this.fx.emit(p, { n: 20 + 8 * m.got, color: 0xffd080, speed: 160 + 30 * m.got, up: 0.3, life: 0.9, gravity: 200, size: 5, alpha: 1 });
+      this.flash(p, 0xffd890, 120 + 30 * m.got, 0.4); this.onFx?.('whine', m.got);
+    }
+  }
+  // ---- chapter II: the boiler on the right
+  updateBoiler(dt, time, target) {
+    if (!this.boilerMats) {   // its own materials, so it can glow red-hot alone (taken once chapter II needs them: the model is in by then)
+      if (target <= 0) return;
+      this.boilerMats = []; this.boilerBase = this.boiler.position.clone();
+      this.boiler.traverse((o) => { if (o.isMesh && o.visible !== false && o.material?.emissive) { o.material = o.material.clone(); o.material.userData.e0 = o.material.emissive.clone().multiplyScalar(o.material.emissiveIntensity ?? 1); o.material.emissiveIntensity = 1; this.boilerMats.push(o.material); } });
+      this.boilerP = 0;
+    }
+    this.boilerP += (target - this.boilerP) * Math.min(1, dt * 2);
+    const p = this.boilerP, blow = Math.max(0, this.boilerBlowT ?? 0);
+    this.boilerBlowT = blow - dt;
+    const heat = (p * (0.35 + 0.15 * Math.sin(time * 9)) + blow * 0.4) * Math.max(0.3, this.gi);   // red-hot: added to the boiler's own glow
+    for (const m of this.boilerMats) m.emissive.setRGB(m.userData.e0.r + heat, m.userData.e0.g + heat * 0.22, m.userData.e0.b + heat * 0.05);
+    const sh = (p * p * 1.6 + blow * 2.5) * Math.sin(time * 61);
+    this.boiler.position.set(this.boilerBase.x + sh, this.boilerBase.y, this.boilerBase.z + sh * 0.6 * Math.sin(time * 47));
+    if (p > 0.05 && Math.random() < dt * 18 * p) this.boilerPuff(0.3);
+    if (blow > 0) {   // the eruption: a column of steam with fire in it from the chimney
+      this.fx.emit(this.boilerTop, { n: 3, color: 0xd8d4cc, speed: 260, up: 1, spread: 0.15, life: 1.2, gravity: 30, size: 14, grow: 30, drag: 0.6, alpha: 0.18 });
+      this.fx.emit(this.boilerTop, { n: 2, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: 300, up: 1, life: 0.7, gravity: -40, size: 9, grow: 6, drag: 0.8, alpha: 1 });
+    }
+  }
+  boilerPuff(k) {   // steam hisses out of a rivet
+    const a = Math.random() * Math.PI * 2, b = this.boiler.position;
+    const p = new THREE.Vector3(b.x + Math.cos(a) * 26, 20 + Math.random() * 60, b.z + Math.sin(a) * 26);
+    this.fx.emit(p, { n: 3 + Math.round(6 * k), dir: new THREE.Vector3(Math.cos(a), 0.3, Math.sin(a)), spread: 0.3, color: 0xe0dcd4, speed: 90 + 80 * k, life: 1, gravity: 20, size: 8, grow: 18, drag: 1, alpha: 0.14 });
+    if (k >= 1) this.onFx?.('hiss');
+  }
+  boilerBlow() {
+    this.boilerBlowT = 1.8; this.onFx?.('whistle');
+    this.flash(this.boilerTop, 0xffa040, 320, 0.7); this.fx.shockwave(this.boilerTop.clone().setY(2), 0xffa040, 140, 0.7);
+    this.tg.position.x -= 5; this.tg.position.z += 5;
+  }
+  updateFireball(dt) {
+    const f = this.fireball; if (!f) return;
+    if (!this.fireballSp) {
+      this.fireballSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      this.fireballSp.scale.setScalar(44); this.fireballSp.userData.noShadow = true; this.fireballSp.renderOrder = 7; this.tg.add(this.fireballSp);
+    }
+    f.t = Math.min(1, f.t + dt / 1.1);
+    const P = this.rampPts, x = f.t * (P.length - 1), i = Math.min(P.length - 2, Math.floor(x)), p = P[i].clone().lerp(P[i + 1], x - i);
+    this.fireballSp.visible = true; this.fireballSp.position.copy(p); this.fireballSp.scale.setScalar(40 + 10 * Math.sin(f.t * 40));
+    this.tubeFlare = Math.max(this.tubeFlare, 0.6);
+    this.fx.emit(p, { n: 4, color: Math.random() < 0.5 ? 0xff6a10 : 0xffc040, speed: 40, life: 0.6, gravity: -50, size: 12, grow: 10, drag: 1, alpha: 1 });
+    if (f.t >= 1) {
+      this.fireball = null; this.fireballSp.visible = false;
+      this.tubeFlare = 1; this.wake.pop[1] = 1;
+      this.fx.emit(p, { n: 90, color: 0xff8a20, speed: 280, up: 0.6, life: 1.1, gravity: -40, size: 11, grow: 8, drag: 1.2, alpha: 1 });
+      this.fx.shockwave(p.clone(), 0xffa040, 160, 0.7); this.flash(p, 0xffa040, 380, 0.7);
+      this.tg.position.z += 5; this.onFx?.('boom');
+    }
+  }
+  // a lantern relit: a pillar of flame shoots up from it
+  flamePillar(p, i) {
+    if (i != null) this.lanternPop[i] = 1;
+    for (let k = 0; k < 4; k++) this.later(k * 0.08, () => this.fx.emit(p, { n: 26, dir: new THREE.Vector3(0, 1, 0), spread: 0.18, color: k % 2 ? 0xffc040 : 0xff6a10, speed: 320, life: 0.8, gravity: -60, size: 11, grow: 8, drag: 1.4, alpha: 1 }));
+    this.flash(p, 0xffa040, 260, 0.6); this.onFx?.('flare');
+  }
+  // ---- chapter III: the orrery above the reactor's core
+  orreryPoint() { return this.orreryModel ? this.tg.worldToLocal(this.orreryModel.getWorldPosition(new THREE.Vector3())) : this.frostOrr.position.clone(); }
+  updateOrreryFx(dt, time, sp, playing) {
+    if (!playing || sp < 1.5) return;
+    const c = this.orreryPoint(), a0 = this.orreryModel ? this.orreryModel.rotation.y : time * sp * 0.35;
+    // the planets leave light trails, and sparks fly off the rings once it is a blur
+    for (let k = 0; k < 3; k++) {
+      const a = a0 * (1 + k * 0.4) + (k * Math.PI * 2) / 3, r = 20 + k * 12;
+      this.fx.emit(new THREE.Vector3(c.x + Math.cos(a) * r, c.y + 4 - k * 2, c.z - Math.sin(a) * r), { n: 1, color: [0x8fd0ff, 0xffa060, 0x9be07a][k], speed: 4, life: 0.25 + Math.min(0.5, sp * 0.03), gravity: 0, size: 5, alpha: 0.9 });
+    }
+    if (sp > 4 && Math.random() < dt * sp * 3) {
+      const a = Math.random() * Math.PI * 2;
+      this.fx.emit(new THREE.Vector3(c.x + Math.cos(a) * 40, c.y, c.z - Math.sin(a) * 40), { n: 3, dir: new THREE.Vector3(-Math.sin(a), 0.2, -Math.cos(a)), spread: 0.3, color: 0xffd080, speed: 200, life: 0.5, gravity: 200, size: 3, alpha: 1 });
+    }
+  }
+  // the planets aligned: a beam of starlight from the orrery up into the great clock
+  starBeam(p) {
+    const cp = this.tg.worldToLocal(this.clock.getWorldPosition(new THREE.Vector3()));
+    for (let k = 0; k < 10; k++) this.later(k * 0.09, () => { this.fx.arc(p.clone(), cp.clone(), k % 2 ? 0xfff0c0 : 0xbfe6ff, 0.3, 18); if (k % 3 === 0) this.fx.emit(cp, { n: 20, color: 0xfff0c0, speed: 160, life: 0.8, gravity: 40, size: 5, alpha: 1 }); });
+    this.flash(p, 0xfff0c0, 360, 0.8); this.later(0.25, () => this.flash(cp, 0xfff0c0, 300, 0.8));
+    this.onFx?.('beam');
+  }
+  // ---- chapter IV: the race won: fireworks over the table
+  fireworks() {
+    const cols = [0xff4060, 0xffd040, 0x40c0ff, 0x80ff70, 0xd070ff, 0xffffff, 0xff9030];
+    cols.forEach((col, k) => this.later(k * 0.32, () => {
+      const x = 60 + Math.random() * 380, a = V(x, 60 + Math.random() * 60, 10), b = V(90 + Math.random() * 320, 260 + Math.random() * 360, 150 + Math.random() * 90);   // (over the middle of the table, under the score panel)
+      this.onFx?.('rocket');
+      this.launchComet(a, b, col, () => {
+        this.fx.emit(b, { n: 110, color: col, speed: 260, up: 0, life: 1.5, gravity: 90, size: 6, drag: 0.9, alpha: 1 });
+        this.fx.emit(b, { n: 40, color: 0xfff4d0, speed: 140, up: 0, life: 1, gravity: 60, size: 3, drag: 0.6, alpha: 1 });
+        this.flash(b, col, 320, 0.5); this.onFx?.('pop');
+      });
+    }));
   }
   // the Derby: the horses are wound one step further ahead: the astrolabe flares, the gear wall turns a notch
   wound(head) {
     this.wake.pop[0] = 1; this.gearKick = (this.gearKick ?? 0) + 1;
+    this.boilerPuff(1); this.fx.emit(this.boilerTop, { n: 24, color: 0xffd070, speed: 180, up: 1, life: 0.9, gravity: 240, size: 5, alpha: 1 });
     const sp = this.beaconSpots.orbitL, p = V(sp[0], sp[1], 30);
     this.flash(p, 0xffc860, 120 + head * 20, 0.4);
     this.fx.emit(p, { n: 20 + head * 6, color: 0xffd070, speed: 160, up: 0.8, life: 0.8, gravity: 200, size: 5, alpha: 1 });
