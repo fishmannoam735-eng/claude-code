@@ -236,6 +236,8 @@ const derbyPress = (side) => { derby?.press(side); };
 // ------------------------------------------------------------------ voices, effects and music (sound.js)
 const CALLOUT = { 'SKILL SHOT': 'skill', JACKPOT: 'jackpot', 'ENCHANTMENT COMPLETE': 'enchant', HEART: 'ch9strike' };   // banners Cinder or the narrator call out
 const PAGE_FX = { wind: 'windKey', fire: 'furnace', frost: 'ice', ink: 'quill', potion: 'potion', dark: 'lanterns', reactor: 'heartbeat' };   // the machine a won page wakes
+// the world's own moments that make a sound: chapter I's lightning and Cinder's fire on each lane
+world.onFx = (n) => { if (n === 'thunder' || n === 'thunderBig') audio.thunder(n === 'thunderBig'); if (n === 'fire') { audio.flame(); sound.sfx('growl', 0.6); } };
 const ACT_FX = { fire: [null, 'furnace'], frost: [null, 'ice'], ink: [null, 'quill'], potion: [null, null, 'potion'], dark: [null, 'lanterns'] };   // a chapter's act begins (its index): the machine answers
 let endMusicT = 0, snortT = 10, shooterT = 0;
 // a chapter's count moved: a rune is written, and "one more!" when one shot is left to win
@@ -298,7 +300,7 @@ game.onUi((u) => {
     case 'wound': hud.banner('HEAD START ' + u.head, u.head >= 5 ? 'FULLY WOUND · SHOOT THE VAULT' : 'KEEP SPINNING'); sound.sfx('windKey', 0.5); world.wound(u.head); break;
     case 'shadow': world.shadowAt(u.at); break;
     case 'shadowHit': world.shadowHit(u.at); sound.sfx('lanterns', 0.7); break;
-    case 'tourHit': world.tourHit(u); sound.sfx(u.id === 'fire' || u.id === 'dark' ? 'lanterns' : 'windKey', 0.55); break;
+    case 'tourHit': world.tourHit(u); sound.sfx(u.id === 'fire' || u.id === 'dark' ? 'lanterns' : 'windKey', 0.55); break;   // (chapter I: thunder and fire come through world.onFx)
     case 'act': if (ACT_FX[u.m.id]?.[u.m.stepI]) sound.sfx(ACT_FX[u.m.id][u.m.stepI], 0.7); break;
     case 'derbyStart': derbyT = 1.6; break;
     case 'flame': audio.flame(); break;

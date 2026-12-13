@@ -1396,7 +1396,7 @@ export class World {
   }
   // Lights Out: when Cinder's flame moves, a jet of fire arcs from the snout to the shot it lights,
   // and small flames keep dancing there until the shot is made
-  startJet(b, linger) { this.jet = { a: this.dragonSnout() ?? V(-123, 660, 237), b, t: 0, linger }; }
+  startJet(b, linger, big = 1, onArrive = null) { this.jet = { a: this.dragonSnout() ?? V(-123, 660, 237), b, t: 0, linger, big, onArrive }; }
   updateFlame(dt, g, time) {
     const m = g?.mission, lit = m?.need === 'flame' ? m.lit : null;
     if (lit !== this.flameLit) {
@@ -1408,12 +1408,13 @@ export class World {
     if (j.t < 1) {
       j.t = Math.min(1, j.t + dt / 0.9);
       const P = new THREE.Vector3();
+      const big = j.big ?? 1;
       for (let k = 0; k < 6; k++) {
         const s = Math.max(0, j.t - k * 0.035);
         P.lerpVectors(j.a, j.b, s); P.y += Math.sin(s * Math.PI) * 120;
-        this.fx.emit(P, { n: 2, color: k < 2 ? 0xffe080 : k % 2 ? 0xffa030 : 0xff5a10, speed: 40, life: 0.7, gravity: -40, size: 20 - k * 2, grow: 14, drag: 1, alpha: 1 });
+        this.fx.emit(P, { n: big > 1 ? 3 : 2, color: k < 2 ? 0xffe080 : k % 2 ? 0xffa030 : 0xff5a10, speed: 40 * big, life: 0.7, gravity: -40, size: (20 - k * 2) * big, grow: 14 * big, drag: 1, alpha: 1 });
       }
-      if (j.t >= 1) { this.flash(j.b, 0xff8a30, j.linger ? 90 : 220, 0.5); if (!j.linger) this.jet = null; }
+      if (j.t >= 1) { this.flash(j.b, 0xff8a30, j.linger ? 90 : 220, 0.5); if (!j.linger) this.jet = null; j.onArrive?.(); }
     } else if (Math.random() < dt * 22) {
       const P = j.b.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30));
       this.fx.emit(P, { n: 1, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: 20, up: 1, life: 0.7, gravity: -70, size: 7, grow: -6, drag: 0.8, alpha: 0.85 });
@@ -1945,6 +1946,8 @@ export class World {
     this.updateCinder(dt, g, time);
     this.updateHeart(dt, g, time);
     this.updateComets(dt);
+    this.updateTimers(dt);
+    this.updateBolt(dt);
     this.updateShadow(dt, g, time);
     this.updateEnding(dt, time);
     const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
@@ -2036,8 +2039,10 @@ export class World {
     const sv = this.storm?.video;
     if (sv && !sv.paused && sv.readyState >= 2) storm = this.storm.light[Math.min(this.storm.light.length - 1, Math.floor(sv.currentTime * this.storm.fps))] ?? 0;
     const gi = this.giTarget();
-    this.hemi.intensity = 0.6 * gi + 0.9 * storm * gi;
-    this.key.intensity = 1.3 * gi;
+    this.boltK = Math.max(0, (this.boltK ?? 0) - dt * 3.5);   // a lane's lightning lights the room for a moment
+    const bolt = this.boltK * (Math.random() < 0.3 ? 0.4 : 1);
+    this.hemi.intensity = 0.6 * gi + 0.9 * storm * gi + 2.2 * bolt;
+    this.key.intensity = 1.3 * gi + 1.5 * bolt;
     // the room's reflection light follows the scene too, so dark scenes really go dark
     if (this.envBase) this.scene.environmentIntensity = this.envBase * Math.max(0.06, gi);
     this.hemi.color.setRGB(0.6 + 0.2 * storm, 0.64 + 0.2 * storm, 0.85 + 0.15 * storm);
@@ -2051,7 +2056,7 @@ export class World {
   giTarget() {
     const target = this.blackout > 0 ? 0.02 : this.dim;
     this._gi = (this._gi ?? 1) + (target - (this._gi ?? 1)) * 0.12;
-    return this._gi;
+    return Math.min(1, this._gi + (this.boltK ?? 0) * 0.45);   // (a lane's lightning lights the room for a moment)
   }
 
   // Which shots the rune ink leads to (order = T.SHOT_TARGETS): lit shots pulse
@@ -2209,11 +2214,21 @@ export class World {
   // a shot of a tour step found: chapter I turns the gear wall a notch and Cinder stirs; chapter II
   // lights the lantern beside it; chapter III lines up a planet (the second sends light to the orbits)
   tourHit(u) {
-    if (u.id === 'wind') {   // a burst at the lane, then a spark of it flies into Cinder: he stirs and the gear wall turns a notch
-      const sp = this.beaconSpots[u.shot] ?? [244, 500, 0], p = V(sp[0], sp[1], (sp[2] ?? 0) + 14);
-      this.flash(p, 0xffc860, 170, 0.5); this.fx.shockwave(p.clone(), 0xffc860, 80, 0.6);
-      this.fx.emit(p, { n: 46, color: 0xffd070, speed: 230, up: 0.7, life: 0.9, gravity: 260, size: 6, drag: 1.2, alpha: 1 });
-      this.launchComet(p, this.dragonMesh ? this.cinderPoint(-0.35, 0, 0.05) : V(-120, 700, 200));
+    if (u.id === 'wind') {   // lightning strikes the lane, then Cinder roars and blasts it with fire: the gear wall turns a notch
+      const sp = this.beaconSpots[u.shot] ?? [244, 500, 0], p = V(sp[0], sp[1], (sp[2] ?? 0) + 6), last = u.n === u.of;
+      this.strike(p, last);
+      this.later(0.35, () => {
+        this.roarT = Math.max(this.roarT, 1.1); this.lash = 1; this.onFx?.('fire');
+        this.startJet(p.clone(), false, last ? 1.8 : 1.4, () => {
+          this.fx.emit(p, { n: last ? 90 : 55, color: 0xff8a20, speed: last ? 300 : 220, up: 0.9, life: 1, gravity: -60, size: 10, grow: 8, drag: 1.4, alpha: 1 });
+          this.fx.emit(p, { n: 30, color: 0xffe080, speed: 160, up: 0.6, life: 0.6, gravity: 200, size: 6, alpha: 1 });
+          this.fx.shockwave(p.clone(), 0xff8a30, last ? 160 : 110, 0.7);
+          this.flash(p, 0xffa040, last ? 360 : 260, 0.6);
+          this.gearKick = (this.gearKick ?? 0) + 1; this.snort(true);
+          this.wake.pop[0] = Math.max(this.wake.pop[0], 0.8); this.wake.pop[3] = Math.max(this.wake.pop[3], 0.7);
+          this.tg.position.x += 4; this.tg.position.z += 3;
+        });
+      });
     }
     const i = LANTERN_OF[u.shot];
     if ((u.id === 'fire' || u.id === 'dark') && i != null) { this.lanternPop[i] = 1; this.fx.emit(this.lanternPos[i], { n: 24, color: 0xffb050, speed: 80, up: 0.8, life: 1, gravity: -20, size: 5, alpha: 0.9 }); }
@@ -2222,6 +2237,56 @@ export class World {
       this.fx.emit(p, { n: u.n === u.of ? 50 : 24, color: 0xd8f0ff, speed: 110, up: 0.5, life: 1.2, gravity: 40, size: 4, drag: 0.6, alpha: 0.9 });
       if (u.n === u.of) for (const f of this.frost) this.fx.arc(p.clone(), f.position.clone().setY(30), 0xbfe6ff, 0.6, 16);
     }
+  }
+  // run fn after sec seconds of table time
+  later(sec, fn) { (this.timers ??= []).push({ t: sec, fn }); }
+  updateTimers(dt) {
+    if (!this.timers?.length) return;
+    for (const k of this.timers) k.t -= dt;
+    const due = this.timers.filter((k) => k.t <= 0); this.timers = this.timers.filter((k) => k.t > 0);
+    for (const k of due) k.fn();
+  }
+  // a bolt of lightning from high above down onto p (table units): a jagged bolt with branches,
+  // a white flash that lights the room, a ring of sparks and a jolt of the table
+  strike(p, big = false) {
+    if (!this.boltSp) {
+      this.boltCanvas = document.createElement('canvas'); this.boltCanvas.width = 128; this.boltCanvas.height = 512;
+      this.boltTex = new THREE.CanvasTexture(this.boltCanvas);
+      this.boltSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.boltTex, color: 0xd8e8ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      this.boltSp.center.set(0.5, 0); this.boltSp.userData.noShadow = true; this.boltSp.renderOrder = 7; this.tg.add(this.boltSp);
+    }
+    // a fresh bolt each time: a jagged path from the top to the bottom, with forks
+    const x = this.boltCanvas.getContext('2d'); x.clearRect(0, 0, 128, 512);
+    const path = (x0, y0, y1, w, fork) => {
+      const pts = [[x0, y0]]; let px = x0;
+      for (let y = y0; y < y1; ) { y = Math.min(y1, y + 18 + Math.random() * 26); px = Math.max(8, Math.min(120, px + (Math.random() - 0.5) * 34)); pts.push([px, y]); }
+      for (const [lw, col, blur] of [[w * 5, 'rgba(120,170,255,0.45)', 30], [w * 2.2, 'rgba(200,225,255,0.9)', 14], [w, '#fff', 6]]) {
+        x.lineWidth = lw; x.strokeStyle = col; x.shadowColor = '#9cc4ff'; x.shadowBlur = blur; x.lineJoin = 'round';
+        x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke();
+      }
+      if (fork) for (const [a, b] of pts) if (b > 60 && b < y1 - 80 && Math.random() < 0.22) path(a, b, b + 60 + Math.random() * 120, w * 0.5, false);
+      return pts;
+    };
+    path(64 + (Math.random() - 0.5) * 30, 0, 506, big ? 7 : 5.5, true);
+    this.boltTex.needsUpdate = true;
+    this.boltSp.position.copy(p); this.boltSp.scale.set(big ? 260 : 210, big ? 900 : 720, 1); this.boltAge = 0;
+    this.boltT = big ? 0.55 : 0.4;
+    this.boltK = big ? 1.3 : 1;
+    this.flash(p, 0xe0ecff, big ? 420 : 300, 0.35);
+    this.fx.shockwave(p.clone(), 0xbfdcff, big ? 150 : 100, 0.5);
+    this.fx.emit(p, { n: big ? 70 : 45, color: 0xcfe4ff, speed: 280, up: 0.6, life: 0.6, gravity: 300, size: 5, drag: 1, alpha: 1 });
+    for (let i = 0; i < (big ? 5 : 3); i++) { const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 40; this.fx.arc(p.clone(), p.clone().add(new THREE.Vector3(Math.cos(a) * r, 2, Math.sin(a) * r)), 0xcfe4ff, 0.3, 10); }
+    this.tg.position.x += (Math.random() - 0.5) * 10; this.tg.position.z += big ? 8 : 5;
+    this.onFx?.(big ? 'thunderBig' : 'thunder');
+  }
+  updateBolt(dt) {
+    if (!this.boltSp || this.boltT == null) return;
+    this.boltT -= dt;
+    // it flickers: on, a stutter, on again, then gone
+    this.boltAge += dt;
+    this.boltSp.material.opacity = this.boltT <= 0 ? 0 : this.boltAge < 0.12 || Math.random() > 0.25 ? 1 : 0.25;
+    this.boltSp.visible = this.boltT > 0;
+    if (this.boltT <= 0) this.boltT = null;
   }
   // a spark that flies in an arc from a = (table units) to b, trailing gold, and wakes Cinder a little on arrival
   launchComet(a, b, color = null, onArrive = null) {
