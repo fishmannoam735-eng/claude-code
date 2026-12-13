@@ -57,7 +57,7 @@ export const CHAPTERS = [
     // the Midway Derby (src/derby), a video mode: first the horses are wound (every 10 spins of the
     // astrolabe is a step's head start, up to HEAD_MAX), then a Vault shot holds the ball and the back
     // panel becomes the race. 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
-    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, time: 90, derby: true,
+    n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, time: 120, derby: true,
     steps: [
       { need: 'spin', count: 20, label: 'WIND', how: 'Shoot the LEFT ORBIT: every 10 turns of the spinner winds your horse one step ahead (up to 5)' },
       { need: 'vault', count: 1, label: 'TO THE POST', hint: 'THE HORSES ARE WOUND · SHOOT THE VAULT TO RACE', line: ['Cinder', 'They are wound! To the post: shoot the Vault.'], how: 'Shoot the GRIMOIRE VAULT. More spins first means a longer head start' },
@@ -69,10 +69,10 @@ export const CHAPTERS = [
     page: 'I took the wind-up horses to the fair today. The crowd cheered so loudly that the Stopclock jumped in its jar. It wants to run. That should have warned me.',
   },
   {
-    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'THE INKWELL · 3 RUNES IN ORDER · SEAL THE PAGE', reward: 300000, time: 270, order: true,
+    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'THE INKWELL · 2 RUNES IN ORDER · SEAL THE PAGE', reward: 300000, time: 300, order: true, actSave: 20,
     steps: [
-      { need: 'drop', count: 3, label: 'INKWELL', how: 'Knock down the three GEAR TARGETS in front of the Vault: the inkwell opens' },
-      { need: 'rune', count: 3, label: 'RUNES', hint: 'THE INKWELL IS OPEN · UP THE LIFT', line: ['Cinder', 'The ink flows! Up the lift: rewrite her runes, in order.'], how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' },
+      { need: 'drop', count: 2, label: 'INKWELL', how: 'Knock down two GEAR TARGETS in front of the Vault: the inkwell opens' },
+      { need: 'rune', count: 2, label: 'RUNES', hint: 'THE INKWELL IS OPEN · UP THE LIFT', line: ['Cinder', 'The ink flows! Up the lift: rewrite her runes, in order.'], how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' },
       { need: 'vault', count: 1, label: 'SEAL', hint: 'THE STILL SMUDGES THE INK · SEAL THE PAGE AT THE VAULT', line: ['The Still', 'Ink fades. Everything fades.'], how: 'Shoot the GRIMOIRE VAULT before the clock runs out' },
     ],
     beat: "The grimoire's runes are smudged.",
@@ -81,10 +81,10 @@ export const CHAPTERS = [
     page: "I wrote the spell's runes in my own ink, in the wrong order. Whoever finds this: the order matters more than the words.",
   },
   {
-    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'THREE COLOURS · BOIL THE VAT · INTO THE REACTOR', reward: 350000, time: 240, recipe: true,
+    n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'THREE COLOURS · BOIL THE VAT · INTO THE REACTOR', reward: 350000, time: 300, recipe: true, actSave: 15,
     steps: [
       { need: 'crystal', count: 3, label: 'COLOURS', how: 'Hit the coloured CRYSTALS (top-left pocket): each hit pours a colour into the vat' },
-      { need: 'bumper', count: 3, label: 'BOIL', hint: 'ALL THREE COLOURS · BOIL THE VAT AT THE COILS', line: ['Cinder', 'All three colours! Now boil it: hit the coils.'], how: 'Hit the 3 COIL BUMPERS, top right: each hit heats the vat' },
+      { need: 'bumper', count: 2, label: 'BOIL', hint: 'ALL THREE COLOURS · BOIL THE VAT AT THE COILS', line: ['Cinder', 'All three colours! Now boil it: hit the coils.'], how: 'Hit the COIL BUMPERS, top right, twice: each hit heats the vat' },
       { need: 'reactor', count: 1, label: 'POUR', hint: 'THE POTION IS READY · POUR IT INTO THE REACTOR', line: ['Cinder', 'It bubbles! Pour it into the reactor.'], how: 'Now pour it: shoot the REACTOR scoop in the centre' },
     ],
     beat: "Isadora's diary is in invisible ink.",
@@ -93,7 +93,7 @@ export const CHAPTERS = [
     page: 'The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread.',
   },
   {
-    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, time: 200, dark: true, flame: true,
+    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, time: 240, dark: true, flame: true,
     steps: [
       { need: 'flame', count: 1, label: 'LIT SHOT', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one (after 10 s he lights another)" },
       { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'RELIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns, one by one!'], how: 'Each lantern is lit again by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT' },
@@ -105,7 +105,7 @@ export const CHAPTERS = [
     page: 'The lanterns went out first, then the clocks. I hid the last page in the reactor, where the Still cannot reach.',
   },
   {
-    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, time: 200, overloadTime: 20,
+    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, time: 280, overloadTime: 20,
     steps: [
       { need: 'charged', count: 1, label: 'CHARGE', how: 'Charge the reactor: the RAMP, the ORBITS and the COILS fill it until its Containment opens' },
       { need: 'lock', count: 1, label: 'LOCK', hint: 'CONTAINMENT OPEN · LOCK THE REACTOR', line: ['Cinder', 'It is charged! Lock the reactor!'], how: 'Shoot the REACTOR scoop in the centre to start multiball' },

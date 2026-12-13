@@ -4,6 +4,17 @@
 import { runGame } from './bot.mjs';
 
 const [mode, a, b] = process.argv.slice(2);
+// OVR='{"5":{"time":300,"counts":[3,2],"actSave":20}}' tries other values (any mode)
+{
+  const { CHAPTERS, FINALE } = await import('../src/story.js');
+  for (const [n, o] of Object.entries(JSON.parse(process.env.OVR || '{}'))) {
+    const ch = +n === 9 ? FINALE : CHAPTERS[+n - 1];
+    if (o.time) ch.time = o.time;
+    if (o.actSave) ch.actSave = o.actSave;
+    (o.counts ?? []).forEach((k, i) => { if (k) ch.steps[i].count = k; });
+    (o.needs ?? []).forEach((k, i) => { if (k) ch.steps[i].need = k; });
+  }
+}
 if (mode === 'chapter') {
   const c = +a, N = +b || 30;
   let start = 0, won = 0, to = 0, time = 0;
@@ -79,14 +90,7 @@ if (mode === 'try') {
   const { Game } = await import('../src/rules.js');
   const { mulberry32, Bot } = await import('../src/bot.js');
   const { AVERAGE, wanted, aimFor } = await import('./bot.mjs');
-  const { CHAPTERS, FINALE } = await import('../src/story.js');
   const ovr = JSON.parse(process.env.OVR || '{}');
-  for (const [n, o] of Object.entries(ovr)) {
-    const ch = +n === 9 ? FINALE : CHAPTERS[+n - 1];
-    if (o.time) ch.time = o.time;
-    (o.counts ?? []).forEach((k, i) => { if (k) ch.steps[i].count = k; });
-    (o.needs ?? []).forEach((k, i) => { if (k) ch.steps[i].need = k; });
-  }
   const c = +a, N = +b || 60; let won = 0, time = 0; const setTimeout0 = [];
   for (let i = 0; i < N; i++) {
     const rng = mulberry32(51000 + c * 1000 + i), t = new Table({ rng }), g = new Game(t, { rng });

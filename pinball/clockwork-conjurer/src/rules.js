@@ -217,6 +217,7 @@ export class Game {
     if (next) {
       m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
       const ready = this.beginStep(m, next, this.vaultBall);
+      if (m.actSave) this.ballSave = Math.max(this.ballSave, m.actSave);   // (some chapters: each new act is a few seconds of ball save)
       if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
       if (next.line) this.out('story', { head: '', who: next.line[0], text: next.line[1] });
       this.out('act', { m });
