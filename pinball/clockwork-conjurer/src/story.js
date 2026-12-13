@@ -93,7 +93,7 @@ export const CHAPTERS = [
     page: 'The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread.',
   },
   {
-    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, time: 240, dark: true, flame: true,
+    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, time: 280, dark: true, flame: true,
     steps: [
       { need: 'flame', count: 1, label: 'LIT SHOT', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one (after 10 s he lights another)" },
       { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'RELIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns, one by one!'], how: 'Each lantern is lit again by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT' },
@@ -105,7 +105,7 @@ export const CHAPTERS = [
     page: 'The lanterns went out first, then the clocks. I hid the last page in the reactor, where the Still cannot reach.',
   },
   {
-    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, time: 280, overloadTime: 20,
+    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, time: 245, overloadTime: 20,
     steps: [
       { need: 'charged', count: 1, label: 'CHARGE', how: 'Charge the reactor: the RAMP, the ORBITS and the COILS fill it until its Containment opens' },
       { need: 'lock', count: 1, label: 'LOCK', hint: 'CONTAINMENT OPEN · LOCK THE REACTOR', line: ['Cinder', 'It is charged! Lock the reactor!'], how: 'Shoot the REACTOR scoop in the centre to start multiball' },
@@ -120,8 +120,8 @@ export const CHAPTERS = [
 ];
 
 export const FINALE = {
-  n: 9, id: 'storm', title: 'THE STILLSTORM', goal: '6 COILS · 2 STRIKES · THE VAULT', reward: 5000000, time: 135, finale: true, balls: 2,
-  steps: [{ need: 'bumper', count: 6, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'heart', count: 2, label: 'HEART', hint: "THE STORM'S HEART · STRIKE IT TWICE", how: "The storm's heart hovers over one shot and hops to another every 8 s: hit the shot it hovers over" }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
+  n: 9, id: 'storm', title: 'THE STILLSTORM', goal: '5 COILS · 2 STRIKES · THE VAULT', reward: 5000000, time: 160, finale: true, balls: 2,
+  steps: [{ need: 'bumper', count: 5, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'heart', count: 2, label: 'HEART', hint: "THE STORM'S HEART · STRIKE IT TWICE", how: "The storm's heart hovers over one shot and hops to another every 8 s: hit the shot it hovers over" }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
   beat: 'The Still gathers into a storm over the back wall.',
   start: ['The Still', 'Every clock stops in the end.'],
   win: ['Isadora', 'You found every page. Thank you, Conjurer.'],

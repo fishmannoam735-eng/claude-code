@@ -115,6 +115,12 @@ export class Audio {
   beam() { if (!this.ctx) return; [784, 1046, 1318, 1568, 2093].forEach((f, k) => this.tone('sine', f, f, 1.2, 0.07, 0, k * 0.07)); }
   rocket() { if (!this.ctx) return; this.noise(3000, 1, 0.5, 0.12, (Math.random() - 0.5) * 1.2, 'bandpass', 0, 6000); }
   pop() { if (!this.ctx) return; const pan = (Math.random() - 0.5) * 1.2; this.noise(600, 0.6, 0.35, 0.45, pan, 'lowpass'); for (let k = 0; k < 6; k++) this.noise(4000, 2, 0.03, 0.1, pan, 'bandpass', 0.15 + k * 0.06 + Math.random() * 0.05); }
+  geyser() { if (!this.ctx) return; this.noise(300, 0.8, 0.8, 0.4, -0.5, 'lowpass', 0, 1400); this.tone('sine', 120, 260, 0.5, 0.15, -0.5); }
+  runeFire() { if (!this.ctx) return; this.noise(900, 1, 0.6, 0.25, -0.6, 'bandpass', 0, 3000); [659, 988].forEach((f, k) => this.tone('sine', f, f, 0.6, 0.06, -0.6, k * 0.05)); }
+  orb() { if (!this.ctx) return; this.tone('sine', 110, 440, 1.3, 0.12, -0.6); this.tone('triangle', 220, 880, 1.3, 0.06, -0.6); }
+  boil() { if (!this.ctx) return; for (let k = 0; k < 10; k++) this.noise(500 + Math.random() * 900, 4, 0.05, 0.15, -0.6, 'bandpass', k * 0.08 + Math.random() * 0.05); }
+  shriek() { if (!this.ctx) return; this.tone('sawtooth', 1400, 300, 0.9, 0.09, 0); this.tone('sawtooth', 1480, 320, 0.9, 0.06, 0); this.noise(3000, 1, 0.7, 0.2, 0, 'highpass'); }
+  zap() { if (!this.ctx) return; for (let k = 0; k < 4; k++) this.noise(3000 + Math.random() * 3000, 3, 0.03, 0.08, 0, 'bandpass', k * 0.03); }
   flame() { this.noise(500, 0.8, 0.9, 0.4, -0.3, 'bandpass', 0, 2600); this.tone('sawtooth', 70, 140, 0.6, 0.12, -0.3); }
 
   // ---- continuous: call every frame

@@ -1954,6 +1954,11 @@ export class World {
     this.updateComets(dt);
     this.updateTimers(dt);
     this.updateBolt(dt);
+    this.updateBlots(dt);
+    this.updateOrb(dt, time);
+    this.updatePillar(dt);
+    this.updateFog(dt, time, g);
+    this.updateReactorArcs(dt, g);
     this.updateShadow(dt, g, time);
     this.updateEnding(dt, time);
     const orr = this.wake.orr;   // (the orrery stands frozen until chapter III wakes it)
@@ -2060,7 +2065,9 @@ export class World {
 
   get gi() { return this._gi ?? 1; }
   giTarget() {
-    const target = this.blackout > 0 ? 0.02 : this.dim;
+    let target = this.blackout > 0 ? 0.02 : this.dim;
+    if (this.shadowK > 0.5) target *= 1 - 0.55 * Math.min(1, (this.shadowAge ?? 0) / 12);   // (Lights Out: the Still's shadow drinks the light)
+    if ((this.smudgeT ?? 0) > 0 && Math.random() < 0.06) target *= 0.3;   // (the Ink Trial's last act: the lights stutter)
     this._gi = (this._gi ?? 1) + (target - (this._gi ?? 1)) * 0.12;
     return Math.min(1, this._gi + (this.boltK ?? 0) * 0.45);   // (a lane's lightning lights the room for a moment)
   }
@@ -2336,12 +2343,17 @@ export class World {
       this.fireball = { t: 0 }; this.onFx?.('fireball');
       for (let k = 0; k < this.rampPts.length; k += 3) this.fx.emit(this.rampPts[k], { n: 3, color: k % 2 ? 0xffa040 : 0xff6020, speed: 40, up: 1, life: 0.8, gravity: -30, size: 5, alpha: 0.9 });
     }
-    if (m.id === 'ink' && m.need === 'drop') {   // each gear target knocked down: the inkwell's lid jolts, ink spits
-      this.wake.pop[4] = Math.max(this.wake.pop[4], 0.3);
-      this.fx.emit(this.inkwellPos, { n: 12 + 10 * m.got, color: 0x3a70ff, speed: 90 + 30 * m.got, up: 1, life: 1, gravity: 80, size: 6, alpha: 0.9 });
-    }
-    if (m.id === 'potion' && m.need === 'crystal' && m.recipe?.length) {   // the colour flies from its crystal into the vat
+    if (m.id === 'ink' && m.need === 'drop') this.inkGeyser(m.got >= m.count);   // each gear target: a geyser of glowing ink from the inkwell
+    if (m.id === 'ink' && m.need === 'rune') this.runeFire(m);
+    if (m.id === 'ink' && m.need === 'vault') this.grimoireSlam();   // sealed: the grimoire slams shut
+    if (m.id === 'reactor' && m.need === 'lock') this.reactorStorm();
+    if (m.id === 'reactor' && m.need === 'jackpot') this.strike(this.reactorTop(), true);
+    if (m.id === 'reactor' && m.need === 'vault') this.ballLightningHit();
+    if (m.id === 'dark' && m.need === 'flame') this.flamePillar(this.spotPoint(m.lit ?? 'ramp'));
+    if (m.id === 'potion' && m.need === 'crystal' && m.recipe?.length) {   // the colour flies from its crystal into the vat (all three: the great orb)
       const i = m.recipe[m.recipe.length - 1], hex = POTION_COLOURS[i].hex, sp = this.beaconSpots['crystal' + i] ?? this.beaconSpots.crystals;
+      for (let k = 0; k < 3; k++) this.later(k * 0.1, () => this.fx.arc(V(sp[0], sp[1], 24), V(92, 92, 44), hex, 0.35, 22));
+      if (m.got >= m.count) this.later(0.5, () => this.greatOrb());
       this.launchComet(V(sp[0], sp[1], 24), V(92, 92, 40), hex, () => {
         this.liquidU.splash.value = 1;
         this.fx.emit(V(92, 92, 40), { n: 30, color: hex, speed: 110, up: 1, life: 1.1, gravity: 90, size: 6, alpha: 0.95 });
@@ -2350,10 +2362,11 @@ export class World {
     if (m.id === 'potion' && m.need === 'reactor') {   // the potion is poured: it arcs from the vat into the reactor
       const hex = this.vatCol.getHex();
       this.liquidU.splash.value = 1;
-      this.launchComet(V(92, 92, 44), V(L.REACTOR.x, L.REACTOR.y, 40), hex, () => { this.plasmaU.flash.value = 1; this.flash(V(L.REACTOR.x, L.REACTOR.y, 40), hex, 200, 0.6); });
+      this.launchComet(V(92, 92, 44), V(L.REACTOR.x, L.REACTOR.y, 40), hex, () => { this.plasmaU.flash.value = 1; this.flash(V(L.REACTOR.x, L.REACTOR.y, 40), hex, 260, 0.7); this.lightPillar(V(L.REACTOR.x, L.REACTOR.y, 0), hex); this.onFx?.('beam'); });
     }
-    if (m.id === 'potion' && m.need === 'bumper') {   // the coils heat the vat: it spits and steams
+    if (m.id === 'potion' && m.need === 'bumper') {   // the coils heat the vat: it spits and steams; boiled, it foams over
       this.liquidU.splash.value = Math.max(this.liquidU.splash.value, 0.6);
+      if (m.got >= m.count) this.foamOver();
       this.fx.emit(V(92, 92, 44), { n: 10, color: 0xd8d0e8, speed: 40, up: 1, life: 1.6, gravity: -10, size: 10, grow: 16, drag: 0.8, alpha: 0.12 });
     }
     if (m.id === 'frost' && m.need === 'spin') {   // the spinner cracks the ice off the orrery: shards fly; thawed, it shatters
@@ -2366,6 +2379,159 @@ export class World {
       this.fx.emit(p, { n: 20 + 8 * m.got, color: 0xffd080, speed: 160 + 30 * m.got, up: 0.3, life: 0.9, gravity: 200, size: 5, alpha: 1 });
       this.flash(p, 0xffd890, 120 + 30 * m.got, 0.4); this.onFx?.('whine', m.got);
     }
+  }
+  // ---- chapters V to VIII
+  spotPoint(id, h = 10) { const sp = this.beaconSpots[id] ?? [244, 500, 0]; return V(sp[0], sp[1], (sp[2] ?? 0) + h); }
+  reactorTop() { return V(L.REACTOR.x, L.REACTOR.y, 70); }
+  // V: a geyser of glowing ink from the inkwell; its drops land as blots that fade
+  inkGeyser(big) {
+    const p = this.inkwellPos;
+    for (let k = 0; k < (big ? 6 : 3); k++) this.later(k * 0.07, () => this.fx.emit(p, { n: 22, dir: new THREE.Vector3(0, 1, 0), spread: 0.25, color: k % 2 ? 0x3a70ff : 0x80b0ff, speed: big ? 420 : 320, life: 1.2, gravity: 420, size: 8, drag: 0.3, alpha: 1 }));
+    for (let k = 0; k < (big ? 9 : 5); k++) this.later(0.5 + Math.random() * 0.5, () => this.inkBlot(V(p.x + (Math.random() - 0.5) * 300, p.z * -1 + (Math.random() - 0.3) * 260, 1.2)));
+    this.flash(p, 0x5a90ff, big ? 260 : 170, 0.5); this.wake.pop[4] = Math.max(this.wake.pop[4], 0.5);
+    this.onFx?.('geyser');
+  }
+  inkBlot(p) {
+    if (!this.blotTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      for (let k = 0; k < 9; k++) { const a = Math.random() * 6.28, r = k ? 8 + Math.random() * 14 : 0, cx = 32 + Math.cos(a) * r, cy = 32 + Math.sin(a) * r, rr = k ? 5 + Math.random() * 7 : 16; const g = x.createRadialGradient(cx, cy, 0, cx, cy, rr); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.7, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+      this.blotTex = new THREE.CanvasTexture(c); this.blots = [];
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.blotTex, color: 0x3a70ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    m.position.copy(p); m.rotation.y = Math.random() * 6.28; m.scale.setScalar(26 + Math.random() * 26); m.userData.noShadow = true; m.renderOrder = 4; this.tg.add(m);
+    this.blots.push({ m, t: 7 });
+    this.fx.emit(p, { n: 8, color: 0x5a90ff, speed: 90, up: 0.5, life: 0.5, gravity: 200, size: 4, alpha: 1 });
+  }
+  updateBlots(dt) {
+    if (!this.blots?.length) return;
+    for (const b of this.blots) { b.t -= dt; b.m.material.opacity = Math.min(0.9, b.t / 3) * this.gi * 4; }
+    for (const b of this.blots.filter((q) => q.t <= 0)) { this.tg.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }
+    this.blots = this.blots.filter((q) => q.t > 0);
+  }
+  // V: a rune written in blue fire; a stream of ink snakes from it up to the grimoire
+  runeFire(m) {
+    const i = m.order ? m.order[Math.max(0, m.got - 1)] : 0, p = this.spotPoint('rune' + i, 4);
+    for (let k = 0; k < 4; k++) this.later(k * 0.07, () => this.fx.emit(p, { n: 18, dir: new THREE.Vector3(0, 1, 0), spread: 0.3, color: k % 2 ? 0x4a8aff : 0xa0c8ff, speed: 180, life: 0.8, gravity: -80, size: 9, grow: 6, drag: 1.2, alpha: 1 }));
+    this.flash(p, 0x6aa0ff, 200, 0.5);
+    const bp = this.tg.worldToLocal(this.book.getWorldPosition(new THREE.Vector3()));
+    this.launchComet(p, bp, 0x3a70ff, () => { this.bookSlam = 0.3; this.flash(bp, 0x6aa0ff, 220, 0.5); this.fx.emit(bp, { n: 30, color: 0x6aa0ff, speed: 160, life: 0.8, gravity: 60, size: 5, alpha: 1 }); });
+    this.onFx?.('runeFire');
+  }
+  grimoireSlam() {
+    const bp = this.tg.worldToLocal(this.book.getWorldPosition(new THREE.Vector3()));
+    this.bookSlam = 2.2; this.flash(bp, 0xbfd8ff, 420, 0.8);
+    this.fx.shockwave(bp.clone().setY(3), 0x8ab8ff, 220, 0.8); this.fx.emit(bp, { n: 80, color: 0x8ab8ff, speed: 300, up: 0.4, life: 1, gravity: 100, size: 6, alpha: 1 });
+    this.tg.position.z += 7; this.onFx?.('boom');
+  }
+  // V and VII: the Still's darkness creeps in from the edges of the table
+  updateFog(dt, time, g) {
+    const m = g?.mission;
+    let k = 0;
+    if (m?.id === 'ink' && m.stepI === 2) k = Math.min(1, (this.smudgeT = (this.smudgeT ?? 0) + dt) / 25);   // (the Still smudges the page: it thickens the longer it takes)
+    else this.smudgeT = 0;
+    if (m?.id === 'dark') k = m.need === 'shadow' ? 0.55 + 0.45 * Math.min(1, (this.shadowAge ?? 0) / 12) : m.need === 'tour' ? 0.55 - 0.15 * m.done.length : 0.6;
+    if (this.t.tilted || g?.over) k = 0;
+    this.fogK = (this.fogK ?? 0) + (k - (this.fogK ?? 0)) * Math.min(1, dt * 1.5);
+    if (!this.fogSp) {
+      if (this.fogK < 0.01) return;
+      const tex = this.shadowSp?.material.map ?? T.softDot();
+      this.fogSp = [];
+      for (let i = 0; i < 14; i++) {   // along the left and right rails and the back
+        const side = i < 5 ? -1 : i < 10 ? 1 : 0, j = i < 10 ? i % 5 : i - 10;
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x07030d, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+        s.userData = { noShadow: true, side, j, ph: Math.random() * 6.28 }; s.renderOrder = 6; this.tg.add(s); this.fogSp.push(s);
+      }
+    }
+    const f = this.fogK;
+    for (const s of this.fogSp) {
+      const { side, j, ph } = s.userData, w = Math.sin(time * 0.4 + ph);
+      const x = side ? 244 + side * (250 - f * 70 - 12 * w) : 60 + j * 95 + 20 * w, y = side ? 160 + j * 170 + 20 * w : 920 - f * 60;
+      s.position.copy(V(x, y, 30)); s.scale.setScalar(200 + 40 * Math.sin(time * 0.6 + ph)); s.material.rotation = time * 0.1 + ph;
+      s.material.opacity = f * 0.8; s.visible = f > 0.01;
+    }
+    if (f > 0.2 && Math.random() < dt * 8 * f) {   // a violet wisp curls inward from the dark
+      const side = Math.random() < 0.5 ? -1 : 1, q = V(244 + side * 200, 150 + Math.random() * 700, 20);
+      this.fx.emit(q, { n: 1, dir: new THREE.Vector3(-side, 0.2, 0), spread: 0.4, color: 0x6a30b0, speed: 40, life: 2, gravity: -6, size: 10, grow: 12, drag: 0.4, alpha: 0.3 });
+    }
+  }
+  // VI: the three colours gathered: a great orb rises over the crystals, then lightning hurls it into the cauldron
+  greatOrb() {
+    if (!this.orbSp) {
+      this.orbSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      this.orbSp.userData.noShadow = true; this.orbSp.renderOrder = 7; this.tg.add(this.orbSp);
+    }
+    const c = this.spotPoint('crystals', 30);
+    this.orb = { t: 0, a: c, top: c.clone().setY(c.y + 150), vat: V(92, 92, 44) };
+    this.onFx?.('orb');
+  }
+  updateOrb(dt, time) {
+    const o = this.orb; if (!o) return;
+    o.t += dt;
+    const cols = POTION_COLOURS.map((c) => c.hex), col = new THREE.Color(cols[Math.floor(time * 8) % 3]);
+    this.orbSp.visible = true;
+    if (o.t < 1.2) {   // rising and swelling, the three colours swirling in it
+      const k = o.t / 1.2; this.orbSp.position.lerpVectors(o.a, o.top, k * (2 - k)); this.orbSp.scale.setScalar(20 + 90 * k);
+      this.orbSp.material.color.copy(col).lerp(new THREE.Color(0xffffff), 0.3);
+      if (Math.random() < dt * 30) this.fx.emit(this.orbSp.position, { n: 2, color: cols[Math.floor(Math.random() * 3)], speed: 120, life: 0.6, gravity: 0, size: 5, alpha: 1 });
+      if (Math.random() < dt * 6) this.fx.arc(this.orbSp.position.clone(), o.a.clone(), cols[Math.floor(Math.random() * 3)], 0.2, 14);
+      return;
+    }
+    const k = Math.min(1, (o.t - 1.2) / 0.45);   // hurled down into the cauldron
+    this.orbSp.position.lerpVectors(o.top, o.vat, k * k); this.orbSp.scale.setScalar(110 - 40 * k);
+    this.fx.arc(this.orbSp.position.clone(), o.top.clone(), 0xffffff, 0.1, 20);
+    if (k >= 1) {
+      this.orb = null; this.orbSp.visible = false;
+      this.liquidU.splash.value = 1; this.strike(o.vat, true);
+      for (const c of cols) this.fx.emit(o.vat, { n: 50, color: c, speed: 300, up: 0.7, life: 1.3, gravity: 200, size: 7, alpha: 1 });
+      this.fx.shockwave(o.vat.clone().setY(2), 0xffffff, 200, 0.8);
+    }
+  }
+  foamOver() {   // the cauldron boils over: foam spills down its sides
+    for (let k = 0; k < 8; k++) this.later(k * 0.12, () => { const a = Math.random() * 6.28, r = this.vatR ?? 22; this.fx.emit(V(92 + Math.cos(a) * r, 92 + Math.sin(a) * r, (this.vatLevel ?? 32) + 4), { n: 14, dir: new THREE.Vector3(Math.cos(a), 0.6, -Math.sin(a)), spread: 0.4, color: this.vatCol.getHex(), speed: 90, life: 1.2, gravity: 160, size: 8, grow: 4, alpha: 0.9 }); });
+    this.flash(V(92, 92, 44), this.vatCol.getHex(), 240, 0.6); this.onFx?.('boil');
+  }
+  // a tall column of coloured light
+  lightPillar(p, hex) {
+    if (!this.pillarSp) {
+      this.pillarSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      this.pillarSp.center.set(0.5, 0.1); this.pillarSp.userData.noShadow = true; this.pillarSp.renderOrder = 7; this.tg.add(this.pillarSp);
+    }
+    this.pillarSp.material.color.setHex(hex); this.pillarSp.position.copy(p); this.pillarT = 1.6;
+    for (let k = 0; k < 6; k++) this.later(k * 0.1, () => this.fx.emit(p.clone().setY(20), { n: 16, dir: new THREE.Vector3(0, 1, 0), spread: 0.12, color: hex, speed: 420, life: 1, gravity: 0, size: 7, drag: 0.4, alpha: 1 }));
+  }
+  updatePillar(dt) {
+    if (this.pillarT == null) return;
+    this.pillarT -= dt; const k = Math.max(0, this.pillarT / 1.6);
+    this.pillarSp.visible = k > 0; this.pillarSp.scale.set(90 * (0.6 + 0.4 * k), 700 * Math.min(1, (1.6 - this.pillarT) * 4), 1); this.pillarSp.material.opacity = k;
+    if (k <= 0) this.pillarT = null;
+  }
+  // VIII: the reactor charging throws arcs to the coils and the boiler; the lock is a lightning storm
+  updateReactorArcs(dt, g) {
+    const m = g?.mission; if (m?.id !== 'reactor' || this.t.tilted) return;
+    const k = m.need === 'charged' ? g.charge : m.need === 'lock' ? 1 : m.need === 'jackpot' ? 0.7 : 0;
+    if (k > 0.1 && Math.random() < dt * 5 * k) { const to = Math.random() < 0.6 ? this.spotPoint('coils', 30) : this.boilerTop.clone(); this.fx.arc(this.reactorTop(), to, 0x9fd8ff, 0.18, 26); this.onFx?.('zap'); }
+    // the Vault step: the reactor's spark waits at the Vault as ball lightning
+    const ball = m.need === 'vault';
+    if (ball && !this.ballLt) { this.ballLt = { p: this.reactorTop(), t: 0 }; }
+    if (!ball) this.ballLt = null;
+    if (this.ballLt) this.updateBallLightning(dt);
+  }
+  updateBallLightning(dt) {
+    const b = this.ballLt, to = this.spotPoint('vault', 26);
+    if (!this.ballLtSp) { this.ballLtSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), color: 0xbfe4ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); this.ballLtSp.userData.noShadow = true; this.ballLtSp.renderOrder = 7; this.tg.add(this.ballLtSp); }
+    b.t = Math.min(1, b.t + dt / 1.4);
+    const P = this.ballLtSp.position.lerpVectors(this.reactorTop(), to, b.t * (2 - b.t)); P.y += Math.sin(b.t * Math.PI) * 80;
+    this.ballLtSp.visible = true; this.ballLtSp.scale.setScalar(44 + 12 * Math.random());
+    if (Math.random() < dt * 14) { const a = Math.random() * 6.28; this.fx.arc(P.clone(), P.clone().add(new THREE.Vector3(Math.cos(a) * 34, (Math.random() - 0.3) * 30, Math.sin(a) * 34)), 0xcfe8ff, 0.12, 10); }
+  }
+  ballLightningHit() {
+    const p = this.spotPoint('vault', 20); this.ballLt = null; if (this.ballLtSp) this.ballLtSp.visible = false;
+    this.strike(p, true); this.fx.emit(p, { n: 80, color: 0xcfe8ff, speed: 300, up: 0.5, life: 1, gravity: 120, size: 6, alpha: 1 });
+  }
+  reactorStorm() {
+    const from = this.reactorTop(), ids = ['orbitL', 'orbitR', 'ramp', 'vault', 'crystals', 'drops', 'coils', 'lift', 'lanes'];
+    this.strike(from, true);
+    ids.forEach((id, k) => this.later(0.15 + k * 0.12, () => { const q = this.spotPoint(id, 8); for (let j = 0; j < 2; j++) this.fx.arc(from.clone(), q, 0xbfe0ff, 0.3, 30); this.flash(q, 0xbfe0ff, 140, 0.3); this.fx.emit(q, { n: 16, color: 0xcfe8ff, speed: 180, life: 0.5, gravity: 200, size: 4, alpha: 1 }); this.onFx?.('zap'); }));
   }
   // ---- chapter II: the boiler on the right
   updateBoiler(dt, time, target) {
@@ -2488,21 +2654,24 @@ export class World {
     if (!sp) return;
     const p = V(sp[0], sp[1], (sp[2] ?? 0) + 34);
     if (this.shadowK > 0.3 && this.shadowSp.position.distanceTo(p) > 1) for (let i = 0; i < 3; i++) this.fx.arc(this.shadowSp.position.clone(), p.clone(), 0x9a50ff, 0.5, 10);
-    this.shadowSp.position.copy(p); this.shadowRim.position.copy(p);
+    this.shadowSp.position.copy(p); this.shadowRim.position.copy(p); this.shadowAge = 0;
     this.fx.emit(p, { n: 26, color: 0x7a40c0, speed: 70, up: 0.6, life: 1.2, gravity: -10, size: 9, grow: 10, drag: 0.8, alpha: 0.5 });
   }
   shadowHit(at) {
     const sp = this.beaconSpots[at] ?? [244, 500, 0], p = V(sp[0], sp[1], (sp[2] ?? 0) + 30);
     this.flash(p, 0xffe0a0, 260, 0.7); this.fx.shockwave(p.clone(), 0xffe0a0, 120, 0.7);
     this.fx.emit(p, { n: 60, color: 0xc890ff, speed: 260, up: 0.7, life: 1, gravity: 80, size: 7, drag: 1, alpha: 1 });
-    this.shadowBurst = 1;
+    this.shadowBurst = 1; this.shadowAge = 0;
+    for (let k = 0; k < 3; k++) this.later(k * 0.1, () => this.fx.emit(p, { n: 30, color: k % 2 ? 0x9a50ff : 0xe0c0ff, speed: 340, up: 0.4, life: 1.1, gravity: 300, size: 5, drag: 0.3, alpha: 1 }));
+    this.tg.position.z += 5; this.onFx?.('shriek');
   }
   updateShadow(dt, g, time) {
     if (!this.shadowSp) return;
     const m = g?.mission, on = m?.need === 'shadow' && !!m.shadow && !this.t.tilted;
     this.shadowBurst = Math.max(0, (this.shadowBurst ?? 0) - dt * 1.5);
+    if (on) this.shadowAge = (this.shadowAge ?? 0) + dt;
     this.shadowK += ((on ? 1 : 0) - this.shadowK) * Math.min(1, dt * (on ? 1.5 : 4));
-    const k = this.shadowK, s = (110 + 14 * Math.sin(time * 1.7)) * (1 + this.shadowBurst * 1.5);
+    const k = this.shadowK, s = (110 + 14 * Math.sin(time * 1.7)) * (1 + this.shadowBurst * 1.5) * (1 + 0.5 * Math.min(1, (this.shadowAge ?? 0) / 12));   // (it swells the longer it sits)
     this.shadowSp.scale.set(s, s * 0.9, 1); this.shadowRim.scale.set(s * 1.25, s * 1.15, 1);
     this.shadowSp.material.rotation = time * 0.3; this.shadowRim.material.rotation = -time * 0.2;
     this.shadowSp.material.opacity = k * 0.9; this.shadowRim.material.opacity = k * (0.35 + 0.15 * Math.sin(time * 3.1));
