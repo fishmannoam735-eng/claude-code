@@ -290,8 +290,11 @@ export class Game {
     this.out('chapterLost', { n: m.n });
   }
 
+  // Multiball only where the story needs it (Noam): in Story, only Reactor Restart opens the
+  // Containment (the finale brings its own second ball); in Arcade, everywhere but chapter I
+  noMultiball() { return this.playMode === 'story' ? this.mission?.id !== 'reactor' : this.mission?.id === 'wind'; }
   chargeUp(v) {
-    if (this.mission?.id === 'wind') { this.charge = Math.min(0.9, this.charge + v); this.out('charge', { v: this.charge }); return; }   // (chapter I: the Containment stays shut)
+    if (this.noMultiball()) { this.charge = Math.min(0.9, this.charge + v); this.out('charge', { v: this.charge }); return; }   // (the Containment stays shut)
     this.charge = Math.min(1, this.charge + v);
     this.out('charge', { v: this.charge });
     if (this.charge >= 1 && !this.lockLit && !this.multiball) {
@@ -556,7 +559,7 @@ export class Game {
       this.stat('lock');
       this.shot('reactor', at);   // (a major shot; containment and jackpots count for chapter 8 below)
       this.flameShot('reactor', at);
-      if (this.mission?.id === 'wind') { this.add(5000, '', at); return; }   // (no locks, so no multiball, in chapter I)
+      if (this.noMultiball()) { this.add(5000, '', at); return; }   // (no locks, so no multiball)
       if (this.multiball) {
         this.add(this.jackpot, 'JACKPOT', at);
         this.out('banner', { title: 'JACKPOT', sub: (this.jackpot / 1000) + 'K' });
