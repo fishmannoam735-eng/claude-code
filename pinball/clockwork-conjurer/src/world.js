@@ -1345,8 +1345,9 @@ export class World {
     this.rampTubeM.opacity = (this.lite ? 0.3 : 0.14) + kf * 0.14;
     this.bottleGlow.value = 0.3 + 0.7 * Math.max(k2, fire ? fire(1) : 0) + this.tubeFlare * 0.6;
     // (the bellows build the boiler's pressure: it glows red-hot, rattles and leaks steam, until it blows)
-    this.updateBoiler(dt, time, fire ? (fire(0) < 1 ? fire(0) : 0.15) : 0);
+    this.updateBoiler(dt, time, fire ? (fire(0) < 1 ? fire(0) : 0.15) : k2 > 0.5 ? 0.2 : 0);   // (awake, it stays warm and rumbles softly)
     this.updateFireball(dt);
+    this.updateAlive(dt, time, g);
     // I: as the lesson's lanes are found, Cinder stirs: his eyes glow faintly
     const wind = this.act(g, 'wind');
     this.stirK = wind ? 0.06 + 0.3 * wind(0) : 0;
@@ -1370,7 +1371,7 @@ export class World {
     // IV
     this.rosette.visible = k4 > 0.02;
     this.rosette.scale.setScalar(Math.min(1, k4 * 1.15) * (1 + W.pop[3] * 0.5));
-    this.rosette.rotation.z = Math.sin(time * 1.3) * 0.05 + Math.sin(time * 9) * 0.12 * W.pop[3];
+    this.rosette.rotation.z = Math.sin(time * 1.3) * 0.18 + Math.sin(time * 9) * 0.12 * W.pop[3];   // (it swings on its ribbon)
     // VI: the hidden writing breathes in and out, turning slowly
     this.hiddenInk.visible = k6 > 0.02;
     this.hiddenInk.material.opacity = k6 * (0.32 + 0.14 * Math.sin(time * 1.4)) + W.pop[5] * 0.8;
@@ -1388,6 +1389,84 @@ export class World {
       this.lanternPop[i] = Math.max(0, this.lanternPop[i] - dt * 0.8);
       this.lanternKs[i] = steady + (1 - steady) * sp + W.pop[6] + this.lanternPop[i] * 1.5;
     }
+  }
+  // ---- the awake machines keep living: each chapter won leaves its machine clearly alive (calm between bursts)
+  updateAlive(dt, time, g) {
+    const k = this.wake.k, m = g?.mission, on = (i, id) => k[i] > 0.5 && m?.id !== id;   // (while its own chapter is played, that chapter drives it)
+    const every = (key, lo, hi) => { this.aliveT ??= {}; if ((this.aliveT[key] = (this.aliveT[key] ?? lo) - dt) > 0) return false; this.aliveT[key] = lo + Math.random() * (hi - lo); return true; };
+    // I: the astrolabe plate turns on its own and throws gold sparks; Cinder snorts steam now and then
+    if (on(0, 'wind')) {
+      if (Math.abs(this.spinVel) < 3.5) this.spinVel += dt * 4 * (this.spinVel < 0 ? -1 : 1);
+      if (every('astro', 1.2, 2.2)) this.fx.emit(V(32, 560, 42), { n: 6, color: 0xffc860, speed: 70, up: 0.7, life: 0.8, gravity: 60, size: 3, alpha: 1 });
+      if (every('snort', 7, 12)) this.nostrils(true);
+    }
+    // II: the boiler chugs: a puff from its chimney like a steam engine, a rivet hisses now and then; embers rise from the furnace
+    if (on(1, 'fire')) {
+      if (every('chug', 1.1, 1.3)) { this.fx.emit(this.boilerTop, { n: 5, color: 0xe4e0d8, speed: 130, up: 1, spread: 0.2, life: 1.4, gravity: 20, size: 14, grow: 30, drag: 0.8, alpha: 0.3 }); this.boilerChug = 1; }
+      if (every('rivet', 4, 7)) this.boilerPuff(0.5);
+      if (Math.random() < dt * 3) this.fx.emit(this.furnaceGlow.position, { n: 1, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: 30, up: 1, life: 1.6, gravity: -25, size: 3, drag: 0.5, alpha: 1 });
+    }
+    this.boilerChug = Math.max(0, (this.boilerChug ?? 0) - dt * 5);
+    if (this.boilerMats || k[1] > 0.5) this.boiler.scale.set(1 - 0.02 * this.boilerChug, 1 + 0.04 * this.boilerChug, 1 - 0.02 * this.boilerChug);
+    // III: the turning planets leave faint star trails
+    if (on(2, 'frost') && this.orreryModel && Math.random() < dt * 14) {
+      const c = this.orreryPoint(), a0 = this.orreryModel.rotation.y, j = Math.floor(Math.random() * 3), a = a0 * (1 + j * 0.4) + (j * Math.PI * 2) / 3, r = 20 + j * 12;
+      this.fx.emit(new THREE.Vector3(c.x + Math.cos(a) * r, c.y + 4 - j * 2, c.z - Math.sin(a) * r), { n: 1, color: [0x8fd0ff, 0xffa060, 0x9be07a][j], speed: 3, life: 0.9, gravity: 0, size: 4, alpha: 0.8 });
+    }
+    // IV: the rosette swings (see updateWake) and catches the light in gold glints
+    if (on(3, 'derby') && every('glint', 2.5, 4)) {
+      const p = this.tg.worldToLocal(this.rosette.children[0].getWorldPosition(new THREE.Vector3()));
+      this.flash(p, 0xffe0a0, 70, 0.35); this.fx.emit(p, { n: 8, color: 0xffe0a0, speed: 50, life: 0.6, gravity: 30, size: 3, alpha: 1 });
+    }
+    // V: the grimoire turns a page now and then; the runes burn with small blue flames; the inkwell bubbles
+    if (on(4, 'ink')) {
+      if (every('page', 5, 9)) this.pageT = 0;
+      if (Math.random() < dt * 9) { const i = Math.floor(Math.random() * 3); this.fx.emit(this.spotPoint('rune' + i, 3), { n: 1, dir: new THREE.Vector3(0, 1, 0), spread: 0.3, color: Math.random() < 0.5 ? 0x4a8aff : 0xa0c8ff, speed: 40, life: 0.6, gravity: -40, size: 5, grow: -4, drag: 1, alpha: 1 }); }
+      if (every('inkbub', 0.4, 0.9)) this.fx.emit(this.inkwellPos, { n: 2, color: 0x3a70ff, speed: 30, up: 1, life: 0.7, gravity: 60, size: 4, alpha: 0.9 });
+    }
+    this.updatePageTurn(dt);
+    // VI: big bubbles pop in the vat and coloured steam swirls up out of it
+    if (on(5, 'potion')) {
+      const lv = this.vatLevel ?? 32, r = this.vatR ?? 22, col = this.vatCol.getHex();
+      if (every('vatpop', 0.5, 1.1)) { const a = Math.random() * 6.28, q = V(92 + Math.cos(a) * r * 0.5, 92 + Math.sin(a) * r * 0.5, lv + 2); this.fx.emit(q, { n: 10, color: col, speed: 60, up: 0.8, life: 0.6, gravity: 120, size: 4, alpha: 1 }); this.fx.emit(q, { n: 1, color: col, speed: 0, life: 0.35, gravity: 0, size: 14, grow: 20, alpha: 0.6 }); }
+      if (Math.random() < dt * 10) { const a = time * 2.4 + Math.random() * 0.4; this.fx.emit(V(92 + Math.cos(a) * r * 0.7, 92 + Math.sin(a) * r * 0.7, lv + 4), { n: 1, dir: new THREE.Vector3(-Math.sin(a) * 0.5, 1, -Math.cos(a) * 0.5), spread: 0.1, color: col, speed: 45, life: 1.8, gravity: -6, size: 6, grow: 14, drag: 0.4, alpha: 0.35 }); }
+    }
+    // VII: the lanterns burn with tall dancing flames and embers, and pool warm light on the table
+    const lit7 = on(6, 'dark');
+    if (lit7) for (const q of this.lanternPos) {
+      if (Math.random() < dt * 9) this.fx.emit(q.clone().setY(q.y - 6), { n: 1, dir: new THREE.Vector3(0, 1, 0), spread: 0.2, color: Math.random() < 0.5 ? 0xff8a30 : 0xffd060, speed: 45, life: 0.45, gravity: -60, size: 7, grow: -6, drag: 1, alpha: 0.9 });
+      if (Math.random() < dt * 0.8) this.fx.emit(q, { n: 1, color: 0xffa040, speed: 20, up: 1, life: 2, gravity: -20, size: 2, alpha: 1 });
+    }
+    this.updatePools(dt, time, lit7 ? 1 : 0);
+    // VIII: the reactor's cage spins like a gyroscope and small arcs jump to the coil bumpers
+    if (k[7] > 0.5) this.cage.rotation.x = Math.sin(time * 0.9) * 0.35 * k[7];
+    if (on(7, 'reactor') && every('zap8', 2, 4)) { const n = 1 + Math.floor(Math.random() * 2); for (let j = 0; j < n; j++) this.later(j * 0.12, () => this.fx.arc(this.reactorTop(), this.spotPoint('coils', 28 + Math.random() * 10), 0xaad8ff, 0.18, 20)); this.onFx?.('zap'); }
+  }
+  // V: a page of the grimoire lifts and turns over
+  updatePageTurn(dt) {
+    if (this.pageT == null) return;
+    if (!this.pageM) {
+      const geo = new THREE.PlaneGeometry(30, 40).rotateX(-Math.PI / 2).translate(15, 0, 0);
+      this.pageM = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf0e2c0, emissive: 0x6a8aff, emissiveIntensity: 0.25, roughness: 0.8, side: THREE.DoubleSide }));
+      this.pageM.position.y = 7; this.book.add(this.pageM);
+    }
+    this.pageT += dt / 0.9;
+    const t = Math.min(1, this.pageT), e = t * t * (3 - 2 * t);
+    this.pageM.visible = t < 1; this.pageM.rotation.z = e * Math.PI;
+    this.pageM.position.y = 7 + Math.sin(e * Math.PI) * 4;
+    if (t >= 1) this.pageT = null;
+  }
+  // VII: warm pools of light on the table under the side lanterns
+  updatePools(dt, time, want) {
+    this.poolK = (this.poolK ?? 0) + (want - (this.poolK ?? 0)) * Math.min(1, dt * 2);
+    if (!this.pools) {
+      if (this.poolK < 0.01) return;
+      this.pools = [[24, 250], [462, 250], [462, 700]].map(([x, y]) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.softDot(), color: 0xffa040, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+        m.position.copy(V(x, y, 1.5)); m.scale.set(170, 1, 230); m.userData.noShadow = true; m.renderOrder = 3; this.tg.add(m); return m;
+      });
+    }
+    this.pools.forEach((m, i) => { m.material.opacity = this.poolK * (0.5 + 0.08 * Math.sin(time * (9 + i)) + 0.06 * Math.sin(time * 3.1 + i)); m.visible = this.poolK > 0.01; });
   }
   // the moment a machine wakes (the page has just returned)
   wakeFx(i) {
