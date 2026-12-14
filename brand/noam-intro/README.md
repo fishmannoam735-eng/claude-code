@@ -1,0 +1,27 @@
+# Noam Productions intro
+
+A ~5.5 second animated logo intro for every Noam Productions app. No dependencies.
+
+Sequence: blue circuit traces draw in from both sides → brass gears assemble and
+spin with clockwork ticks → the filament charges → flash and spark burst reveal
+the logo → a metallic shine sweeps across → fade into the app.
+
+## Use it in an app
+
+Copy `noam-intro.js` and `noam-logo.jpg` into the app's public folder, then:
+
+```html
+<script src="noam-intro.js"></script>
+<script>
+  NoamIntro.play({ logo: 'noam-logo.jpg', once: true, onDone: () => startApp() });
+</script>
+```
+
+Options: `logo`, `sound` (browsers only allow audio after a tap, so pass `true`
+from a click handler), `skippable` (default true: tap or any key skips),
+`once` (play once per browser session), `onDone`, `at` (freeze at a time, for testing).
+
+`play()` returns `{ skip(), done }`, where `done` is a Promise.
+Viewers with "reduce motion" turned on get a short fade of the logo instead.
+
+Open `index.html` through a local server to try it; `index.html?t=2.7` freezes a frame.

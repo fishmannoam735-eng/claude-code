@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noam Productions intro</title>
+<meta name="claude:search" content="An animated logo intro for Noam Productions. Press play to watch circuit traces draw in, brass clockwork gears assemble and spin, a glowing filament charge up and burst in sparks to reveal the gold steampunk N logo. A studio splash screen or app launch animation, with optional synthesized sound.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#070c16;color:#e9dcc0;font:16px/1.5 Georgia,'Times New Roman',serif;display:grid;place-items:center;text-align:center;padding:24px}
+h1{font-weight:400;font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 8px;color:#e8c77a}
+p{margin:0 0 28px;color:#a79b84}
+.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-size:17px;min-height:48px;padding:0 26px;border-radius:999px;border:1px solid #b8863a;background:#b8863a;color:#140d03;cursor:pointer}
+button.alt{background:transparent;color:#e8c77a}
+button:focus-visible{outline:3px solid #5fb4ff;outline-offset:3px}
+small{display:block;margin-top:22px;color:#6f6656;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="h">Noam Productions</h1>
+  <p id="sub">App launch intro · about 5 seconds</p>
+  <div class="row">
+    <button id="snd">Play with sound</button>
+    <button id="mute" class="alt">Play muted</button>
+  </div>
+  <small>Tap or press any key during the intro to skip.</small>
+</main>
+<script src="noam-intro.js"></script>
+<script>
+{
+  const at = new URLSearchParams(location.search).get('t');
+  const run = sound => NoamIntro.play({
+    logo: 'noam-logo.jpg', sound,
+    at: at == null ? undefined : +at,
+    onDone: () => { document.getElementById('sub').textContent = 'Your app starts here.'; }
+  });
+  document.getElementById('snd').addEventListener('click', () => run(true));
+  document.getElementById('mute').addEventListener('click', () => run(false));
+  if (at != null) run(false);
+}
+</script>
+</body>
+</html>
