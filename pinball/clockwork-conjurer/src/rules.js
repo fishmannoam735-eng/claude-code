@@ -218,7 +218,11 @@ export class Game {
       m.stepI++; m.need = next.need; m.count = next.count; m.label = next.label; m.got = 0;
       const ready = this.beginStep(m, next, this.vaultBall);
       if (m.actSave) this.ballSave = Math.max(this.ballSave, m.actSave);   // (some chapters: each new act is a few seconds of ball save)
-      if (next.hint) this.out('banner', { title: next.label, sub: next.hint });
+      // (chapters II-VIII: no clock while the first acts are played; it starts with the final act, a short
+      // countdown for the last shot (Noam 2026-12-14))
+      const clockNow = m.lastTime && m.stepI === (m.clockStep ?? m.steps.length - 1);
+      if (clockNow) { m.left = m.lastTime * this.clock; m.hurrySaid = m.tenSaid = false; }
+      if (next.hint || clockNow) this.out('banner', { title: next.label, sub: (next.hint ?? '') + (clockNow ? (next.hint ? ' · ' : '') + Math.round(m.left) + ' SECONDS' : '') });
       if (next.line) this.out('story', { head: '', who: next.line[0], text: next.line[1] });
       this.out('act', { m });
       if (m.need === 'heart') this.moveHeart();

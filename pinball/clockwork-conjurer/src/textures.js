@@ -185,6 +185,21 @@ export function playfieldTextures() {
     label('LODESTONE LIFT', 410, 505, -0.75);
     label('CHIMNEY FLUE', 464, 660, -Math.PI / 2);
 
+    // --- the magic circle's lamps, named (Noam: "if they are multipliers they should be written next to them"):
+    // the bonus multipliers along its lower arc, and what each spell gem points to
+    const gild = (t, x, y, size) => both((ctx, lit) => {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `bold ${Math.round(mm(size))}px Georgia, 'Times New Roman', serif`;
+      if (lit) { ctx.shadowColor = 'rgba(255,170,60,0.9)'; ctx.shadowBlur = mm(1.8); ctx.fillStyle = 'rgba(255,190,90,0.8)'; }
+      else { ctx.fillStyle = '#000'; ctx.fillText(t, cx(x), cy(y) + mm(0.5)); ctx.fillStyle = '#f0c870'; }
+      ctx.fillText(t, cx(x), cy(y));
+    });
+    [2, 3, 4, 5, 6].forEach((x, i) => { const a = (222 + i * 24) * Math.PI / 180, r = MAGIC.d * 0.3 - 15; gild('\u00d7' + x, MAGIC.x + Math.cos(a) * r, MAGIC.y + Math.sin(a) * r, 11); });   // (just inside the jewels' arc)
+    gild('BONUS', MAGIC.x, MAGIC.y - MAGIC.d * 0.3 + 34, 8);
+    const mr = MAGIC.d * 0.425;
+    gild('RAMP', MAGIC.x - mr, MAGIC.y - 19, 9);
+    gild('ORBITS', MAGIC.x, MAGIC.y + mr - 19, 9);
+    gild('COILS', MAGIC.x + mr, MAGIC.y - 19, 9);
+
     map.needsUpdate = true; emissive.needsUpdate = true;
   });
   // texture spans table x W0..W1, y 0..H1 -> UVs computed by the caller with uvOf()

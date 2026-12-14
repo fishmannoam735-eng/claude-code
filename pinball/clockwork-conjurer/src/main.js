@@ -585,9 +585,9 @@ function progressNow() {
   if (mode !== 'play') return [''];
   const m = game.mission;
   if (m?.need === 'derby') return ['THE MIDWAY DERBY'];
-  if (m?.derby) return [m.need === 'spin' ? `WIND ${m.got} / ${m.count} · HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)}` : `HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)} · TO THE VAULT`, Math.ceil(Math.max(0, m.left))];
+  if (m?.derby) return [m.need === 'spin' ? `WIND ${m.got} / ${m.count} · HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)}` : `HEAD START ${Math.floor((m.spins ?? 0) / HEAD_SPINS)} · TO THE VAULT`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   const miss = game.missingColours();   // the colours the vat can still take: "or" while it needs fewer than that
-  if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), Math.ceil(Math.max(0, m.left))];
+  if (miss.length) return ['NEEDS ' + miss.map((k) => POTION_COLOURS[k].name).join(m.count - m.got < miss.length ? ' OR ' : ' · '), isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (m?.need === 'tour' && m.order && m.each) return [`${SHOT_NAMES[m.shots[m.got]] ?? m.label} · ${m.got + 1} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];   // (the lane lit now)
   if (m) return [`${m.label} ${m.got} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];

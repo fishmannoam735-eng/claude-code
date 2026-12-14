@@ -10,6 +10,7 @@ const [mode, a, b] = process.argv.slice(2);
   for (const [n, o] of Object.entries(JSON.parse(process.env.OVR || '{}'))) {
     const ch = +n === 9 ? FINALE : CHAPTERS[+n - 1];
     if (o.time) ch.time = o.time;
+    if (o.lastTime) ch.lastTime = o.lastTime;
     if (o.actSave) ch.actSave = o.actSave;
     (o.counts ?? []).forEach((k, i) => { if (k) ch.steps[i].count = k; });
     (o.needs ?? []).forEach((k, i) => { if (k) ch.steps[i].need = k; });
