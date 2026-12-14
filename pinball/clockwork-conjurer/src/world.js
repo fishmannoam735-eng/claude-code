@@ -1261,7 +1261,8 @@ export class World {
     const glow = g?.lockLit ? 0.9 + 0.3 * Math.sin(time * 6) : charge * 0.8;
     U.uCharge.value += (glow - U.uCharge.value) * Math.min(1, dt * 3);
     // I: the eyes light and the head follows the ball (or whatever he is busy with)
-    U.uEyes.value = k[0] * (0.8 + 0.2 * Math.sin(time * 2.3)) + W.pop[0] + (this.stirK ?? 0) * (0.8 + 0.2 * Math.sin(time * 1.3));
+    this.speakK = (this.speakK ?? 0) + ((this.talker === 'Cinder' ? 1 : 0) - (this.speakK ?? 0)) * Math.min(1, dt * 3);
+    U.uEyes.value = k[0] * (0.8 + 0.2 * Math.sin(time * 2.3)) + W.pop[0] + this.speakK * 0.6 + (this.stirK ?? 0) * (0.8 + 0.2 * Math.sin(time * 1.3));
     this._dInv ??= new THREE.Matrix4();
     if (!this.headRest) this.headRest = this.cinderAim(this.toWorld(244, 450, 0));
     let look = null;
@@ -1314,8 +1315,15 @@ export class World {
       const dir = q.sub(p).normalize();
       // (sizes in u: a tenth of his head, so the clouds keep to his scale on any pose)
       const u = p.distanceTo(this.cinderPoint(-0.92, sd * 0.045, 0.385));   // a tenth of his head, in table units
-      if (!snort) this.fx.emit(p, { n: 4, dir, spread: 0.3, color: 0xd8d4cc, speed: u * 2.2, life: 1.6, gravity: u * 0.8, size: u * 0.7, grow: u * 2, drag: 1.3, alpha: 0.05, jitter: u * 0.15 });
-      else this.fx.emit(p, { n: big ? 16 : 9, dir, spread: 0.45, color: 0xe4e0d8, speed: u * (big ? 8 : 5), life: big ? 2.2 : 1.7, gravity: u * 1.2, size: u * (big ? 1.3 : 1), grow: u * (big ? 4.5 : 3), drag: 1.2, alpha: big ? 0.05 : 0.06, jitter: u * 0.2 });
+      // (steam with fire in it: a breath shows a few sparks, a snort a lick of flame, a big one a gout of fire)
+      if (!snort) {
+        this.fx.emit(p, { n: 5, dir, spread: 0.3, color: 0xd8d4cc, speed: u * 2.6, life: 1.6, gravity: u * 0.8, size: u * 0.8, grow: u * 2.4, drag: 1.3, alpha: 0.075, jitter: u * 0.15 });
+        this.fx.emit(p, { n: 2, dir, spread: 0.35, color: Math.random() < 0.5 ? 0xff7a20 : 0xffc040, speed: u * 3, life: 0.6, gravity: -u * 1.5, size: u * 0.25, drag: 1, alpha: 1, jitter: u * 0.1 });
+      } else {
+        this.fx.emit(p, { n: big ? 22 : 13, dir, spread: 0.45, color: 0xe4e0d8, speed: u * (big ? 9 : 6), life: big ? 2.3 : 1.8, gravity: u * 1.2, size: u * (big ? 1.5 : 1.2), grow: u * (big ? 5.5 : 3.8), drag: 1.2, alpha: big ? 0.085 : 0.075, jitter: u * 0.2 });
+        this.fx.emit(p, { n: big ? 26 : 14, dir, spread: 0.3, color: 0xff5a10, speed: u * (big ? 11 : 8), life: big ? 0.9 : 0.7, gravity: -u * 2, size: u * (big ? 1 : 0.7), grow: u * 1.8, drag: 1.4, alpha: 0.95, jitter: u * 0.12 });
+        this.fx.emit(p, { n: big ? 10 : 5, dir, spread: 0.25, color: 0xffc040, speed: u * (big ? 8 : 6), life: big ? 0.6 : 0.45, gravity: -u * 2, size: u * (big ? 0.6 : 0.45), grow: u, drag: 1.4, alpha: 1, jitter: u * 0.1 });
+      }
     }
   }
   // a chapter's acts as they go: act(s) is 1 once step s is done, its share while it runs, 0 before
@@ -2088,7 +2096,7 @@ export class World {
     const lampK = (1 + Math.sin(time * 9.3) * 0.012 + Math.sin(time * 5.7) * 0.01) * this.gi;
     this.lampLow.intensity = 2600 * lampK; this.lampHigh.intensity = 2900 * lampK;
     this.coilFlash = Math.max(0, (this.coilFlash ?? 0) - dt * 6);
-    this.nestLight.intensity = (120 + this.coilFlash * 520) * Math.max(this.gi, this.coilFlash * 0.5); this.annexLight.intensity = 170 * this.gi;
+    this.nestLight.intensity = (120 + this.coilFlash * 520) * Math.max(this.gi, this.coilFlash * 0.5); this.annexLight.intensity = 170 * Math.max(this.gi, 0.9 * (this.speakK ?? 0)) * (1 + 2.6 * (this.speakK ?? 0) * (0.9 + 0.1 * Math.sin(time * 13)));   // (lit up like firelight while Cinder speaks)
     this.lanternMats.forEach((m, i) => {
       const lk = this.lanternKs[i];
       m.emissiveIntensity = 2.2 * Math.max(0.04, lampK) * lk;

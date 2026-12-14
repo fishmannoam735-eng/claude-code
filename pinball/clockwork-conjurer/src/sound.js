@@ -70,6 +70,8 @@ export class Sound {
     let e = 0; for (const v of this.meterBuf) e += v * v;
     return Math.sqrt(e / this.meterBuf.length);
   }
+  // seconds left of the line being spoken (0 in a pause)
+  lineLeft() { return this.cur ? Math.max(0, this.curEnd - this.ctx.currentTime) : 0; }
   hush() { this.queue.length = 0; if (this.cur) { try { this.cur.stop(); } catch (e) {} } }
   next() {
     const key = this.queue.shift(); if (!key) return;
@@ -85,7 +87,7 @@ export class Sound {
     const steam = this.chain(role, s, out);
     s.start();
     if (steam) this.steam(c.currentTime + buf.duration / s.playbackRate.value - 0.15);
-    this.cur = s;
+    this.cur = s; this.lineN = (this.lineN ?? 0) + 1; this.curEnd = c.currentTime + buf.duration / s.playbackRate.value;
     s.onended = () => { out.disconnect(); if (this.cur === s) { this.cur = null; this.gapT = 0.35; this.talker = null; } };
   }
   room(sec, decay) {   // a made-up room: noise that fades (kept per size)

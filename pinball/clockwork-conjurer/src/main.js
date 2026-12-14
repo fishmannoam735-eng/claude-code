@@ -205,7 +205,7 @@ const loadDerby = () => (derbyLoading ??= import('./derby/derby.js').then((m) =>
 let endT = 0;   // the ending scene (seconds left): the table stands still
 // a chapter's introduction (banner + the camera's glance at its targets): every ball stops where
 // it is and the chapter clock waits until the camera is back (Noam: the ball must wait for it)
-const INTRO = 2.6; let introT = 0;
+const INTRO = 2.6; let introT = 0, cinderLine = -1;
 // pages I, IV and VIII upgrade Cinder (eyes and breath, chest, wings): the camera turns to him while
 // he roars and the table stands still, as for a chapter's introduction; the story card waits until the
 // camera has turned back (Noam 2026-12-12)
@@ -609,6 +609,14 @@ function frame(now) {
   }
   if (endT > 0 && (endT -= dt) <= 0) game.ballSave = Math.max(game.ballSave, 6);
   if (introT > 0) introT -= dt;
+  // Cinder speaks: the camera turns to him and every ball and the chapter clock wait until he is done
+  // and the camera is back (Noam 2026-12-14); a line that starts during another camera shot is taken up
+  // when that shot ends, for what is left of it
+  if (mode === 'play' && sound.talker === 'Cinder' && sound.lineN !== cinderLine && introT <= 0 && derbyT <= 0 && endT <= 0 && world.dragonMesh && rig.mode === 'main') {
+    cinderLine = sound.lineN;
+    const left = sound.lineLeft();
+    if (left > 0.6) { const d = left + 0.9; rig.aimAt(world.cinderFocus(), d, 0.08); introT = d; }
+  }
   const still = derbyT > 0 || endT > 0 || introT > 0;
   if (derbyT > 0) derbyCut(dt);
   spinCool -= dt;
