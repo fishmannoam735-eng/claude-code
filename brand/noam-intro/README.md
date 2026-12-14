@@ -2,9 +2,10 @@
 
 A ~5.5 second animated logo intro for every Noam Productions app. No dependencies.
 
-Sequence: blue circuit traces draw in from both sides → brass gears assemble and
-spin with clockwork ticks → the filament charges → flash and spark burst reveal
-the logo → a metallic shine sweeps across → fade into the app.
+Sequence: the logo fades in dim from the first frame → blue energy runs in along
+its circuit lines → its gears start turning to clockwork ticks and speed up →
+the filament flickers and ignites in a flash, spark burst and light rays →
+a metallic shine sweeps across → fade into the app.
 
 ## Use it in an app
 
