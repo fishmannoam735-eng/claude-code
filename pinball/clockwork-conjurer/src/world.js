@@ -2427,33 +2427,49 @@ export class World {
   updateFog(dt, time, g) {
     const m = g?.mission;
     let k = 0;
-    if (m?.id === 'ink' && m.stepI === 2) k = Math.min(1, (this.smudgeT = (this.smudgeT ?? 0) + dt) / 25);   // (the Still smudges the page: it thickens the longer it takes)
+    if (m?.id === 'ink' && m.stepI === 2) k = Math.min(1, (this.smudgeT = (this.smudgeT ?? 0) + dt) / 20);   // (the Still smudges the page: it thickens the longer it takes)
     else this.smudgeT = 0;
-    if (m?.id === 'dark') k = m.need === 'shadow' ? 0.55 + 0.45 * Math.min(1, (this.shadowAge ?? 0) / 12) : m.need === 'tour' ? 0.55 - 0.15 * m.done.length : 0.6;
+    if (m?.id === 'dark') k = m.need === 'shadow' ? 0.8 + 0.2 * Math.min(1, (this.shadowAge ?? 0) / 12) : m.need === 'tour' ? 0.8 - 0.12 * m.done.length : 0.85;
     if (this.t.tilted || g?.over) k = 0;
     this.fogK = (this.fogK ?? 0) + (k - (this.fogK ?? 0)) * Math.min(1, dt * 1.5);
     if (!this.fogSp) {
       if (this.fogK < 0.01) return;
-      const tex = this.shadowSp?.material.map ?? T.softDot();
-      this.fogSp = [];
-      for (let i = 0; i < 14; i++) {   // along the left and right rails and the back
-        const side = i < 5 ? -1 : i < 10 ? 1 : 0, j = i < 10 ? i % 5 : i - 10;
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x07030d, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-        s.userData = { noShadow: true, side, j, ph: Math.random() * 6.28 }; s.renderOrder = 6; this.tg.add(s); this.fogSp.push(s);
+      // a cloudy smoke texture: many soft puffs, so the fog billows instead of showing round blobs
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      for (let i = 0; i < 26; i++) {
+        const a = Math.random() * 6.28, r = Math.random() * 24, cx = 64 + Math.cos(a) * r, cy = 64 + Math.sin(a) * r, rr = 14 + Math.random() * 22;
+        const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rr); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
       }
+      x.globalCompositeOperation = 'destination-in';   // (fade it to nothing well inside the edges: no square corners)
+      const mask = x.createRadialGradient(64, 64, 20, 64, 64, 62); mask.addColorStop(0, '#fff'); mask.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = mask; x.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      this.fogSp = [];
+      const mk = (glow, side, j) => {
+        // flat layers lying over the table, like ground fog (upright sprites cut into the table and showed hard edges)
+        const s = new THREE.Mesh(this.fogGeo ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, color: glow ? 0x5a24a0 : 0x050208, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+        s.userData = { noShadow: true, side, j, glow, ph: Math.random() * 6.28 }; s.renderOrder = glow ? 7 : 6; this.tg.add(s); this.fogSp.push(s);
+      };
+      for (let j = 0; j < 8; j++) { mk(false, -1, j); mk(false, 1, j); }   // along the left and right rails
+      for (let j = 0; j < 6; j++) mk(false, 0, j);                         // across the back
+      for (let j = 0; j < 6; j++) { mk(true, -1, j); mk(true, 1, j); }     // a faint violet glow along the fog's front
     }
     const f = this.fogK;
     for (const s of this.fogSp) {
-      const { side, j, ph } = s.userData, w = Math.sin(time * 0.4 + ph);
-      const x = side ? 244 + side * (250 - f * 70 - 12 * w) : 60 + j * 95 + 20 * w, y = side ? 160 + j * 170 + 20 * w : 920 - f * 60;
-      s.position.copy(V(x, y, 30)); s.scale.setScalar(200 + 40 * Math.sin(time * 0.6 + ph)); s.material.rotation = time * 0.1 + ph;
-      s.material.opacity = f * 0.8; s.visible = f > 0.01;
+      const { side, j, ph, glow } = s.userData, w = Math.sin(time * 0.45 + ph), reach = f * 120 + (glow ? 70 : 0);
+      const x = side ? 244 + side * (270 - reach - 16 * w) : 40 + j * 82 + 24 * w;
+      const y = side ? 120 + j * (glow ? 150 : 110) + 26 * Math.sin(time * 0.3 + ph) : 930 - f * 110 - 20 * w;
+      const sc = (glow ? 190 : 300) + 50 * Math.sin(time * 0.6 + ph);
+      s.position.copy(V(x, y, glow ? 3 : 6 + (j % 3) * 9)); s.scale.set(sc, 1, sc); s.rotation.y = time * 0.12 * (j % 2 ? 1 : -1) + ph;
+      s.material.opacity = glow ? f * (0.3 + 0.12 * Math.sin(time * 1.3 + ph)) : f * 0.97; s.visible = f > 0.01;
     }
-    if (f > 0.2 && Math.random() < dt * 8 * f) {   // a violet wisp curls inward from the dark
-      const side = Math.random() < 0.5 ? -1 : 1, q = V(244 + side * 200, 150 + Math.random() * 700, 20);
-      this.fx.emit(q, { n: 1, dir: new THREE.Vector3(-side, 0.2, 0), spread: 0.4, color: 0x6a30b0, speed: 40, life: 2, gravity: -6, size: 10, grow: 12, drag: 0.4, alpha: 0.3 });
+    if (f > 0.2 && Math.random() < dt * 22 * f) {   // violet wisps curl inward from the dark
+      const side = Math.random() < 0.5 ? -1 : 1, q = V(244 + side * (230 - f * 90), 120 + Math.random() * 760, 16);
+      this.fx.emit(q, { n: 1, dir: new THREE.Vector3(-side, 0.15, 0), spread: 0.5, color: Math.random() < 0.5 ? 0x7a3ac0 : 0x3a1a70, speed: 55, life: 2.4, gravity: -5, size: 14, grow: 16, drag: 0.35, alpha: 0.45 });
     }
   }
+
   // VI: the three colours gathered: a great orb rises over the crystals, then lightning hurls it into the cauldron
   greatOrb() {
     if (!this.orbSp) {
