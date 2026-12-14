@@ -2477,7 +2477,7 @@ export class World {
       this.orbSp.userData.noShadow = true; this.orbSp.renderOrder = 7; this.tg.add(this.orbSp);
     }
     const c = this.spotPoint('crystals', 30);
-    this.orb = { t: 0, a: c, top: c.clone().setY(c.y + 150), vat: V(92, 92, 44) };
+    this.orb = { t: 0, a: c, top: V(214, 440, 150), vat: V(92, 92, 44) };   // (it floats forward to hover over the middle of the table, big and close)
     this.onFx?.('orb');
   }
   updateOrb(dt, time) {
@@ -2485,15 +2485,15 @@ export class World {
     o.t += dt;
     const cols = POTION_COLOURS.map((c) => c.hex), col = new THREE.Color(cols[Math.floor(time * 8) % 3]);
     this.orbSp.visible = true;
-    if (o.t < 1.2) {   // rising and swelling, the three colours swirling in it
-      const k = o.t / 1.2; this.orbSp.position.lerpVectors(o.a, o.top, k * (2 - k)); this.orbSp.scale.setScalar(20 + 90 * k);
+    if (o.t < 1.6) {   // rising and swelling, the three colours swirling in it
+      const k = o.t / 1.6; this.orbSp.position.lerpVectors(o.a, o.top, k * (2 - k)); this.orbSp.scale.setScalar((40 + 200 * k) * (1 + 0.06 * Math.sin(time * 23)));   // (it swells huge, and throbs)
       this.orbSp.material.color.copy(col).lerp(new THREE.Color(0xffffff), 0.3);
-      if (Math.random() < dt * 30) this.fx.emit(this.orbSp.position, { n: 2, color: cols[Math.floor(Math.random() * 3)], speed: 120, life: 0.6, gravity: 0, size: 5, alpha: 1 });
-      if (Math.random() < dt * 6) this.fx.arc(this.orbSp.position.clone(), o.a.clone(), cols[Math.floor(Math.random() * 3)], 0.2, 14);
+      if (Math.random() < dt * 40) this.fx.emit(this.orbSp.position, { n: 3, color: cols[Math.floor(Math.random() * 3)], speed: 220, life: 0.7, gravity: 0, size: 7, alpha: 1 });
+      if (Math.random() < dt * 10) this.fx.arc(this.orbSp.position.clone(), o.a.clone(), cols[Math.floor(Math.random() * 3)], 0.2, 22);
       return;
     }
-    const k = Math.min(1, (o.t - 1.2) / 0.45);   // hurled down into the cauldron
-    this.orbSp.position.lerpVectors(o.top, o.vat, k * k); this.orbSp.scale.setScalar(110 - 40 * k);
+    const k = Math.min(1, (o.t - 1.6) / 0.45);   // hurled down into the cauldron
+    this.orbSp.position.lerpVectors(o.top, o.vat, k * k); this.orbSp.scale.setScalar(240 - 110 * k);
     this.fx.arc(this.orbSp.position.clone(), o.top.clone(), 0xffffff, 0.1, 20);
     if (k >= 1) {
       this.orb = null; this.orbSp.visible = false;
