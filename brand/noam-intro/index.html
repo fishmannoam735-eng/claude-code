@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noam Productions intro</title>
-<meta name="claude:search" content="An animated logo intro for Noam Productions. Press play to watch the gold steampunk N logo power up: blue energy runs along its circuits, its clockwork gears start turning, and the glowing filament ignites in a burst of sparks and light rays. A studio splash screen or app launch animation, with optional synthesized sound.">
+<meta name="claude:search" content="An animated logo intro for Noam Productions. Press play to watch the gold steampunk N logo get built: its gears, frame and letters slam into place out of an empty sky in sparks, electric arcs and lightning, then the machine jams, overloads and breaks free in a blaze of light. A studio splash screen or app launch animation, with optional synthesized sound.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -21,7 +21,7 @@ small{display:block;margin-top:22px;color:#6f6656;font-size:13px}
 <body>
 <main>
   <h1 id="h">Noam Productions</h1>
-  <p id="sub">App launch intro · about 5 seconds</p>
+  <p id="sub">App launch intro · about 6 seconds</p>
   <div class="row">
     <button id="snd">Play with sound</button>
     <button id="mute" class="alt">Play muted</button>
@@ -33,7 +33,7 @@ small{display:block;margin-top:22px;color:#6f6656;font-size:13px}
 {
   const at = new URLSearchParams(location.search).get('t');
   const run = sound => NoamIntro.play({
-    logo: 'noam-logo.jpg', sound,
+    sound,
     at: at == null ? undefined : +at,
     onDone: () => { document.getElementById('sub').textContent = 'Your app starts here.'; }
   });
