@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as L from './layout.js';
 import { Table, DT, setLevel, LEVEL_CLOCK } from './physics.js';
-import { Game, AUTO_START } from './rules.js';
+import { Game } from './rules.js';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
 import { Audio } from './audio.js';
@@ -591,7 +591,7 @@ function progressNow() {
   if (m?.need === 'tour' && m.order && m.each) return [`${SHOT_NAMES[m.shots[m.got]] ?? m.label} · ${m.got + 1} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];   // (the lane lit now)
   if (m) return [`${m.label} ${m.got} / ${m.count}`, isFinite(m.left) ? Math.ceil(Math.max(0, m.left)) : null];
   if (game.chapter === 8 && game.finaleTries >= 2) return [''];
-  if (game.spellLit) return game.playMode === 'story' && game.litT > 0 ? ['VAULT LIT · OPENS ITSELF IN', Math.ceil(AUTO_START - game.litT), true] : ['VAULT LIT', null, true];
+  if (game.spellLit) return ['VAULT LIT', null, true];   // (story: the chapter still opens by itself after a few seconds, with no countdown shown)
   const c = game.crystals.filter(Boolean).length, d = table.main.drops.filter((x) => !x.up).length;
   return [c >= d ? `CRYSTALS ${c} / 3` : `GEARS ${d} / 3`];
 }
