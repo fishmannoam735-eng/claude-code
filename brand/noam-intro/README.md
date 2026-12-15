@@ -2,15 +2,15 @@
 
 A 6-second animated logo intro for every Noam Productions app. No dependencies.
 
-1. **0–0.5s** Empty, dark sky. Distant lightning, a low rumble.
-2. **0.5–2.8s** About 20 pieces of the logo (the gear ring, the N's pillars and
-   tube, every gear, each letter of NOAM, PRODUCTIONS) slam into place, faster
-   and faster: screen shake, sparks, electric arcs, lightning strikes.
-3. **2.95–3.95s** Overload: the gears jam and jerk, grinding sparks pour out,
-   arcs jump between the gears, the filament glows red-hot, everything shakes.
-4. **3.95s** Breakthrough: one big flash, the gears break free and spin fast,
-   the sky lights up, light rays, the logo blazes.
-5. **4.4–6s** A shine sweeps across the logo, embers rise, fade into the app.
+1. **0–1.5s, bombardment.** 22 pieces of the logo (the gear ring, the N's
+   pillars and tube, every gear, each letter of NOAM, PRODUCTIONS) slam into
+   place in quick fire: screen shake, sparks, electric arcs, lightning strikes.
+2. **1.5–3s, ignition attempt.** The machine tries to start: the gears jerk and
+   catch, grinding sparks pour out, arcs jump between the gears, the lights
+   flicker and brown out, the filament glows red-hot.
+3. **3–6s, it rolls and lights up.** One big flash, the gears break free and
+   roll, the sky lights up, light rays, the logo glows, a shine sweeps across,
+   embers rise, and it fades into the app (from 5.4s).
 
 Full-screen flashes are kept at least 0.34s apart (under 3 a second).
 Viewers with "reduce motion" on see the finished logo and a slow fade.

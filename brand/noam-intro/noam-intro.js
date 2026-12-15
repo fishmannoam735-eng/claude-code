@@ -29,7 +29,8 @@
   var W = 2000, H = 1125;
   var EM = { x: 1000, y: 468 };
   var TUBE = [915, 320, 1100, 585];
-  var T = { overload: 2.95, burst: 3.95, shine: 4.4, fade: 5.4, end: 6.0 };
+  // 1) bombardment 0–1.5s  2) ignition attempt 1.5–3s  3) rolling and lighting up 3–6s
+  var T = { overload: 1.5, burst: 3.0, shine: 3.7, fade: 5.4, end: 6.0 };
   var BG = '#05080f';
   var FLASH_GAP = .34;
   // where the turning gears grind against the frame and the tube: x, y, turn, rim angle
@@ -38,17 +39,17 @@
 
   // name, landing time, comes from, big hit, lightning strike
   var ORDER = [
-    ['ring', .55, 'zoom', 1, 1], ['inner', .82, 'down', 1, 0],
-    ['pillar_l', 1.02, 'left', 0, 1], ['pillar_r', 1.17, 'right', 0, 0],
-    ['tube', 1.34, 'diag', 1, 1], ['cap_tl', 1.48, 'up', 0, 0], ['cap_tr', 1.58, 'up', 0, 1],
-    ['foot_bl', 1.68, 'down', 0, 0], ['foot_br', 1.77, 'down', 0, 0],
-    ['clock_ring', 1.86, 'left', 0, 1], ['clock_core', 1.94, 'zoom', 0, 0],
-    ['gear_tr', 2.02, 'right', 0, 0], ['gear_br', 2.10, 'zoom', 1, 1],
-    ['gear_bl', 2.17, 'left', 0, 0], ['gear_sr', 2.23, 'up', 0, 0],
-    ['gear_sl', 2.28, 'down', 0, 0], ['gear_hub', 2.33, 'zoom', 0, 1],
-    ['letter_N', 2.45, 'up', 0, 1], ['letter_O', 2.53, 'up', 0, 0],
-    ['letter_A', 2.61, 'up', 0, 0], ['letter_M', 2.69, 'up', 1, 1],
-    ['productions', 2.82, 'right', 1, 0]
+    ['ring', .22, 'zoom', 1, 1], ['inner', .36, 'down', 1, 0],
+    ['pillar_l', .48, 'left', 0, 1], ['pillar_r', .56, 'right', 0, 0],
+    ['tube', .66, 'diag', 1, 1], ['cap_tl', .74, 'up', 0, 0], ['cap_tr', .80, 'up', 0, 1],
+    ['foot_bl', .86, 'down', 0, 0], ['foot_br', .91, 'down', 0, 0],
+    ['clock_ring', .97, 'left', 0, 1], ['clock_core', 1.02, 'zoom', 0, 0],
+    ['gear_tr', 1.07, 'right', 0, 0], ['gear_br', 1.12, 'zoom', 1, 1],
+    ['gear_bl', 1.17, 'left', 0, 0], ['gear_sr', 1.21, 'up', 0, 0],
+    ['gear_sl', 1.25, 'down', 0, 0], ['gear_hub', 1.29, 'zoom', 0, 1],
+    ['letter_N', 1.33, 'up', 0, 1], ['letter_O', 1.37, 'up', 0, 0],
+    ['letter_A', 1.41, 'up', 0, 0], ['letter_M', 1.45, 'up', 1, 1],
+    ['productions', 1.49, 'right', 1, 0]
   ];
 
   var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -113,7 +114,7 @@
     }
     // how each generated file is used: [gain, start offset in the file, length]
     var USE = {
-      impact: function (big) { return [big ? 1.7 : 1.05, 0, 0, big ? .85 : 1 + Math.random() * .3]; },
+      impact: function (big) { return [big ? 1.5 : .8, 0, 0, big ? .85 : 1 + Math.random() * .3]; },
       thunder: function (big) { return big ? [.85, 1.0, 1.35] : [.8, 0, .38]; },   // boom / crack
       overload: function () { return [1.9, 0, T.burst - T.overload + .04]; },
       blast: function () { return [1.1, .08, 0]; },
@@ -265,7 +266,7 @@
     }
     function bigFlash(t, v) {
       if (t - lastFlash >= FLASH_GAP) { flash = Math.max(flash, v); lastFlash = t; }
-      else flash = Math.max(flash, .15);
+      else flash = Math.max(flash, .07);
     }
     function impact(p, t) {
       var o = p.order, big = o.big, sz = Math.max(p.w, p.h);
@@ -279,10 +280,10 @@
       }
       if (o.bolt) {
         bolts.push(makeBolt(R, p.cx + (R() - .5) * 500, -80, p.cx, p.cy, t, .24, big ? 9 : 6, 4));
-        sky = Math.max(sky, big ? 1 : .6);
+        sky = Math.max(sky, big ? .8 : .4);
         if (audio && !frozen) audio.play('thunder', t, big);
       }
-      if (big) bigFlash(t, .45); else flash = Math.max(flash, .08);
+      if (big) bigFlash(t, .45); else flash = Math.max(flash, .04);
       p.hot = t;
       if (audio && !frozen) audio.play('impact', t, big);
     }
@@ -303,7 +304,7 @@
 
     // where a piece is at time t
     function pose(p, t) {
-      var o = p.order, dur = o.big ? .36 : .26, t0 = o.land - dur;
+      var o = p.order, dur = o.big ? .26 : .18, t0 = o.land - dur;
       var q = { x: p.cx, y: p.cy, rot: 0, sc: 1, a: 1, flying: false, f: 1 };
       if (t < t0) { q.a = 0; return q; }
       if (t < o.land) {
@@ -330,7 +331,7 @@
       pieces.forEach(function (p) { if (!p.landed && t1 >= p.order.land) { p.landed = true; impact(p, p.order.land); } });
 
       // distant lightning before the first piece arrives
-      [.1, .3].forEach(function (tt, i) {
+      [.04, .16].forEach(function (tt, i) {
         if (t0 < tt && t1 >= tt) {
           var x = i ? 1650 : 300;
           bolts.push(makeBolt(R, x + (R() - .5) * 200, -60, x + (R() - .5) * 300, 380 + R() * 150, tt, .3, 5, 3));
@@ -391,7 +392,7 @@
       bolts = bolts.filter(function (b) { return t1 - b.born < b.life; });
       rings = rings.filter(function (r) { return t1 - r.born < r.life; });
       shake *= Math.exp(-dt * 11);
-      flash *= Math.exp(-dt * 9);
+      flash *= Math.exp(-dt * 12);
       sky *= Math.exp(-dt * 7);
     }
 
@@ -442,7 +443,7 @@
 
       if (sky > .01) {
         c.globalCompositeOperation = 'lighter';
-        c.fillStyle = 'rgba(110,140,255,' + (sky * .12).toFixed(3) + ')';
+        c.fillStyle = 'rgba(110,140,255,' + (sky * .07).toFixed(3) + ')';
         c.setTransform(1, 0, 0, 1, 0, 0); c.fillRect(0, 0, canvas.width, canvas.height); toArt(c, z, ox, oy);
       }
 
@@ -473,8 +474,8 @@
       });
 
       // overall power level: dim while building, flickering in overload
-      var power = .62 + .18 * prog(t, .5, T.overload);
-      if (t > T.overload && t < T.burst) power *= .8 + .2 * (Math.sin(t * 61) * Math.sin(t * 23) > -.3 ? 1 : .4);
+      var power = .62 + .18 * prog(t, 0, T.overload);
+      if (t > T.overload && t < T.burst) { var fl = Math.sin(t * 37) * Math.sin(t * 11.3) + .3 * Math.sin(t * 71); power *= fl > .25 ? 1.12 : fl > -.35 ? .9 : .55; }
       if (t >= T.burst) power = 1;
       if (power < 1) {
         c.setTransform(1, 0, 0, 1, 0, 0);
@@ -508,14 +509,14 @@
 
       // after the breakthrough: light rays, the logo blazing, the shine
       if (t > T.burst - .05) {
-        var rk = easeOut(prog(t, T.burst - .05, T.burst + .3)) * (1 - prog(t, T.shine + 1, T.fade + .3));
+        var rk = easeOut(prog(t, T.burst - .05, T.burst + .3)) * (1 - .4 * prog(t, T.shine + 1, T.fade) - .6 * prog(t, T.fade, T.end));
         if (rk > .01) rays(c, t, rk);
         lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, logoC.width, logoC.height);
         toArt(lctx, z, ox, oy); drawLogo(lctx, t);
-        var glow = .6 * Math.exp(-(t - T.burst) * 2.2) + .12 * prog(t, T.shine, T.shine + .4) * (1 - prog(t, T.shine + .9, T.fade));
+        var glow = .6 * Math.exp(-(t - T.burst) * 2.2) + .16 * prog(t, T.burst, T.burst + .6) * (1 - prog(t, T.fade - .2, T.fade + .4));
         c.setTransform(1, 0, 0, 1, 0, 0);
         if (glow > .01) { c.globalAlpha = glow; c.drawImage(logoC, 0, 0); c.globalAlpha = 1; }
-        var sk = prog(t, T.shine, T.shine + .9);
+        var sk = prog(t, T.shine, T.shine + 1.1);
         if (sk > 0 && sk < 1) {
           bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, bandC.width, bandC.height);
           bctx.globalCompositeOperation = 'source-over'; bctx.drawImage(logoC, 0, 0);
