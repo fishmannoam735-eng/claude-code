@@ -38,8 +38,12 @@ If the images fail to load within 4 seconds the intro steps aside and calls `onD
 ## Sound
 
 The intro plays `sfx/impact.mp3`, `sfx/thunder.mp3`, `sfx/overload.mp3`,
-`sfx/blast.mp3` and `sfx/rumble.mp3`, timed to the picture. Any file that is
-missing is synthesized in the browser instead.
+`sfx/blast.mp3` and `sfx/rumble.mp3` (AI-generated sound effects), timed to the
+picture: an impact on every piece, a thunder crack on each lightning strike,
+the grinding overload, the blast and a thunder boom at the breakthrough.
+`thunder.mp3` holds a crack (0–0.4s) and a rolling boom (1.0–2.35s); the `USE`
+table in `noam-intro.js` sets each file's level and which part is played.
+Any file that is missing is synthesized in the browser instead.
 
 ## Rebuilding the pieces
 

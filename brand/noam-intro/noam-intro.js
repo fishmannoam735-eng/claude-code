@@ -104,11 +104,21 @@
       gn.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       o.connect(gn); gn.connect(master); o.start(at); o.stop(at + dur + .05);
     }
-    function file(n, at, gain, rate) {
+    function file(n, at, gain, rate, offset, dur) {
       var s = ac.createBufferSource(); s.buffer = files[n]; s.playbackRate.value = rate || 1;
-      var g = ac.createGain(); g.gain.value = gain;
-      s.connect(g); g.connect(master); s.start(at);
+      var g = ac.createGain(); g.gain.setValueAtTime(gain, at);
+      if (dur) { g.gain.setValueAtTime(gain, at + dur - .06); g.gain.linearRampToValueAtTime(0, at + dur); }
+      s.connect(g); g.connect(master);
+      s.start(at, offset || 0); if (dur) s.stop(at + dur + .02);
     }
+    // how each generated file is used: [gain, start offset in the file, length]
+    var USE = {
+      impact: function (big) { return [big ? 1.7 : 1.05, 0, 0, big ? .85 : 1 + Math.random() * .3]; },
+      thunder: function (big) { return big ? [.85, 1.0, 1.35] : [.8, 0, .38]; },   // boom / crack
+      overload: function () { return [1.9, 0, T.burst - T.overload + .04]; },
+      blast: function () { return [1.1, .08, 0]; },
+      rumble: function () { return [1.3, 0, 0]; }
+    };
     var synth = {
       impact: function (at, big) {
         tone(at, big ? 90 : 130, big ? .9 : .45, big ? .9 : .55, 'sine', 38);
@@ -149,10 +159,8 @@
       play: function (n, t, big, dur) {
         if (n === 'thunder') { if (t - thunderAt < .25) return; thunderAt = t; }
         var at = t0 + t;
-        if (files[n]) {
-          var rate = n === 'impact' ? (big ? .85 : 1 + Math.random() * .25) : 1;
-          file(n, at, n === 'impact' ? (big ? 1 : .55) : 1, rate);
-        } else synth[n](at, big, dur);
+        if (files[n]) { var u = USE[n](big); file(n, at, u[0], u[3], u[1], u[2]); }
+        else synth[n](at, big, dur);
       },
       stop: function () {
         try { master.gain.setTargetAtTime(0, ac.currentTime, .06); setTimeout(function () { ac.close(); }, 500); }
@@ -272,7 +280,7 @@
       if (o.bolt) {
         bolts.push(makeBolt(R, p.cx + (R() - .5) * 500, -80, p.cx, p.cy, t, .24, big ? 9 : 6, 4));
         sky = Math.max(sky, big ? 1 : .6);
-        if (audio && !frozen) audio.play('thunder', t);
+        if (audio && !frozen) audio.play('thunder', t, big);
       }
       if (big) bigFlash(t, .45); else flash = Math.max(flash, .08);
       p.hot = t;
@@ -327,7 +335,7 @@
           var x = i ? 1650 : 300;
           bolts.push(makeBolt(R, x + (R() - .5) * 200, -60, x + (R() - .5) * 300, 380 + R() * 150, tt, .3, 5, 3));
           sky = Math.max(sky, .55);
-          if (audio && !frozen) audio.play('thunder', tt);
+          if (audio && !frozen) audio.play('thunder', tt, i === 1);
         }
       });
       if (t0 < .02 && audio && !frozen) audio.play('rumble', 0);
@@ -362,7 +370,7 @@
         rings.push({ x: EM.x, y: EM.y, r0: 200, born: T.burst, life: .7, big: true });
         for (var b = 0; b < 3; b++) bolts.push(makeBolt(R, 400 + b * 600 + (R() - .5) * 200, -80, EM.x + (R() - .5) * 200, EM.y, T.burst, .3, 9, 4));
         sky = 1;
-        if (audio && !frozen) audio.play('blast', T.burst);
+        if (audio && !frozen) { audio.play('blast', T.burst); audio.play('thunder', T.burst + .05, true); }
       }
       // machine running: a few sparks and embers
       if (t1 > T.burst && t1 < T.fade) {
