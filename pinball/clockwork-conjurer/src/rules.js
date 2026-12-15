@@ -324,7 +324,9 @@ export class Game {
     }
     // Story: a lit chapter does not wait for the Vault shot for long; it opens by itself after
     // AUTO_START s of play (not the Derby, which needs the ball held in the Vault)
-    const autoOk = this.playMode === 'story' && this.spellLit && !this.mission
+    // Chapter I never opens by itself: it begins only when the ball enters the Vault (the
+    // visitor stumbling onto the workshop's mechanism, Noam 2026-12-15)
+    const autoOk = this.playMode === 'story' && this.spellLit && !this.mission && this.chapter !== 0
       && !(this.chapter === 8 && this.finaleTries >= 2) && this.t.balls.some((b) => b.mode === 'play');
     this.litT = autoOk ? (this.litT ?? 0) + dt : 0;
     if (this.litT >= AUTO_START) { this.litT = 0; this.startChapter(null); }
