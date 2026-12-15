@@ -4,7 +4,6 @@
 import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, SHADOW_HOP, HEAD_SPINS, HEAD_MAX, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 5;   // (Noam 2026-12-12: five balls, to make the story easier)
 const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
-export const AUTO_START = 8;
 // The reactor's charge (its orb glows with it) opens the Containment scoop for one lock:
 // what each shot adds (1 = full), and how fast it fades while it is not full
 export const LOCKS = { need: 2 };   // locks for Overload multiball
@@ -52,7 +51,6 @@ export class Game {
     this.crystals = [false, false, false];
     this.runes = [false, false, false];
     this.spellLit = false;
-    this.litT = 0;
     this.ballSave = 0;
     this.wingReady = true;   // Cinder's wing saves one outlane ball per chapter
     this.tiltMeter = 0;
@@ -322,14 +320,7 @@ export class Game {
       if (m.need === 'tour' && m.shots.includes('lift') && !m.done.includes('lift')) this.t.liftLit = true;   // (the lesson needs the lift)
       if (m.left <= 0) this.chapterLost();
     }
-    // Story: a lit chapter does not wait for the Vault shot for long; it opens by itself after
-    // AUTO_START s of play (not the Derby, which needs the ball held in the Vault)
-    // Chapter I never opens by itself: it begins only when the ball enters the Vault (the
-    // visitor stumbling onto the workshop's mechanism, Noam 2026-12-15)
-    const autoOk = this.playMode === 'story' && this.spellLit && !this.mission && this.chapter !== 0
-      && !(this.chapter === 8 && this.finaleTries >= 2) && this.t.balls.some((b) => b.mode === 'play');
-    this.litT = autoOk ? (this.litT ?? 0) + dt : 0;
-    if (this.litT >= AUTO_START) { this.litT = 0; this.startChapter(null); }
+    // (every chapter opens only when the ball enters the lit Vault; none opens by itself, Noam 2026-12-15)
     if (!this.lockLit) this.charge = Math.max(0, this.charge - CHARGE.fade * dt);   // (full stays full)
     if (this.pendingLaunch.length) {
       const p = this.pendingLaunch[0];
