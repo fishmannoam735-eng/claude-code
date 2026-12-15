@@ -958,6 +958,18 @@ export class World {
     const ink = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xb89cff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     ink.scale.setScalar(T.MAGIC.d * 1.3); ink.position.set(T.MAGIC.x, 1.25, -T.MAGIC.y); ink.renderOrder = 4; ink.userData.noShadow = true; ink.visible = false;
     tg.add(ink); this.hiddenInk = ink;
+    // every machine brought to life keeps a glow (Noam 2026-12-15): it rises while its chapter is
+    // played (the orrery: the faster it turns, the brighter) and stays once the page is won
+    // (I and II have theirs: the astrolabe's halo and the furnace; VII its lanterns' pools of light)
+    const onto = (sp, parent) => { tg.remove(sp); parent.add(sp); sp.position.set(0, 0, 0); return sp; };
+    this.auras = {
+      orr: glow(0xa8dcff, 160, V(L.REACTOR.x, L.REACTOR.y, 120)),
+      ros: onto(glow(0xffd070, 120, new THREE.Vector3()), piv),
+      book: onto(glow(0x6a9aff, 130, new THREE.Vector3()), this.book),
+      vat: glow(0xffffff, 120, V(92, 92, 40)),
+      core: glow(0x66ccff, 200, V(L.REACTOR.x, L.REACTOR.y, 64)),
+    };
+    this.auras.ros.position.set(0, -38, -2); this.auras.book.position.set(0, 10, 0);
     this.vatCol = new THREE.Color(0.27, 0.92, 0.33); this.vatTarget = new THREE.Color();
     // the chapters' acts (story pass 2026-12-12): II the potion bottles light as the fire is carried
     // up; III frost on both orbit mouths (the spinner melts it) and on the orrery (the orbits crack it)
@@ -1328,6 +1340,17 @@ export class World {
   }
   // a chapter's acts as they go: act(s) is 1 once step s is done, its share while it runs, 0 before
   // (null when that chapter is not being played)
+  // a machine's model can light up from within: its own texture glows in `color` (see the auras in updateWake)
+  liveGlow(key, model, color) {
+    const mats = ((this.liveMats ??= {})[key] = []);
+    model.traverse((o) => {
+      if (!o.isMesh || !o.material?.isMeshStandardMaterial) return;
+      o.material = o.material.clone(); o.material.emissive = new THREE.Color(color);
+      if (o.material.map && !o.material.emissiveMap) o.material.emissiveMap = o.material.map;
+      o.material.emissiveIntensity = 0; mats.push(o.material);
+    });
+  }
+  setLive(key, k) { for (const mt of this.liveMats?.[key] ?? []) mt.emissiveIntensity = k; }
   act(g, id) {
     const m = g?.mission;
     if (!m || m.id !== id) return null;
@@ -1380,6 +1403,20 @@ export class World {
     this.rosette.visible = k4 > 0.02;
     this.rosette.scale.setScalar(Math.min(1, k4 * 1.15) * (1 + W.pop[3] * 0.5));
     this.rosette.rotation.z = Math.sin(time * 1.3) * 0.18 + Math.sin(time * 9) * 0.12 * W.pop[3];   // (it swings on its ribbon)
+    // the machines' glows (see buildWake): a chapter's own glow follows its acts; awake, it breathes
+    const au = this.auras, breathe = (i, f) => W.k[i] * (0.65 + 0.12 * Math.sin(time * f + i)) + W.pop[i];
+    const prog = (id) => { const a = this.act(g, id); if (!a) return 0; const n = g.mission.steps.length; let sum = 0; for (let i = 0; i < n; i++) sum += a(i); return 0.12 + 0.7 * (sum / n); };
+    const orrK = frost ? Math.min(1, W.orr / 10) : 0;   // III: brighter the faster the orrery turns
+    if (this.orreryModel) { au.orr.position.copy(this.orreryPoint()); au.orr.position.y += 10; }
+    const kOrr = Math.max(orrK, breathe(2, 1.3)), kBook = Math.max(prog('ink'), breathe(4, 1.1)), kVat = Math.max(prog('potion'), breathe(5, 1.4)), kCore = Math.max(prog('reactor'), breathe(7, 1.8));
+    au.orr.material.opacity = kOrr * 0.55; au.orr.scale.setScalar(110 + 60 * orrK + 6 * Math.sin(time * 2.2));
+    this.setLive('orr', kOrr * 1.1);
+    au.ros.material.opacity = breathe(3, 1.6) * 0.9;
+    au.book.material.opacity = kBook * 0.6; this.setLive('book', kBook * 0.9);
+    au.vat.material.color.copy(this.vatCol);
+    au.vat.material.opacity = kVat * 0.7; this.setLive('vat', kVat * 0.6);
+    for (const mt of this.liveMats?.vat ?? []) mt.emissive.copy(this.vatCol);
+    au.core.material.opacity = kCore * 0.6; this.setLive('core', kCore * 0.5);
     // VI: the hidden writing breathes in and out, turning slowly
     this.hiddenInk.visible = k6 > 0.02;
     this.hiddenInk.material.opacity = k6 * (0.32 + 0.14 * Math.sin(time * 1.4)) + W.pop[5] * 0.8;
@@ -1773,7 +1810,7 @@ export class World {
     use('reactor', 1.2, (fit) => {
       const r = L.REACTOR, m = fit({ width: 2 * (r.r + 8) });
       hide([...this.reactorProc, this.cage]);
-      this.reactor.add(m);
+      this.reactor.add(m); this.liveGlow('core', m, 0x80d8ff);
       const H = m.userData.size.y, y = H * 0.34 + (r.r - 3) * 0.72;   // the orb rests in the claws
       this.reactorOrb.position.y = y; this.reactorCore.position.y = y;
       this.orreryBase = y + (r.r - 3) + 12;   // floats just above the orb
@@ -1783,11 +1820,11 @@ export class World {
       const m = fit({ width: 84 });
       hide(this.orrery.children);
       this.orrery.position.y = 0; m.position.y = this.orreryBase ?? 98;   // set again once the cradle is placed
-      this.orrery.add(m); this.orreryModel = m;
+      this.orrery.add(m); this.orreryModel = m; this.liveGlow('orr', m, 0xffd890);
     });
     use('grimoire', 1, (fit) => {
       const m = fit({ width: 74 }); m.position.y = -2;
-      hide([this.bookL, this.bookR]); this.book.add(m); this.bookModel = m;
+      hide([this.bookL, this.bookR]); this.book.add(m); this.bookModel = m; this.liveGlow('book', m, 0x8ab0ff);
     });
     use('boiler', 1.2, (fit) => {
       const m = fit({ height: 104 });
@@ -1812,7 +1849,7 @@ export class World {
     });
     use('vat', 1.2, (fit) => {
       const m = fit({ height: 64 }), s = m.children[0].scale.x, [tub, r1, r2, liquid] = this.vat.children;
-      hide([tub, r1, r2]); this.vat.add(m);
+      hide([tub, r1, r2]); this.vat.add(m); this.liveGlow('vat', m, 0xffffff);
       liquid.position.y = this.vatLevel = (0.528 + 0.863) * s + 0.4;   // the recipe colour rides on the model's own potion
       liquid.scale.setScalar((0.63 * s) / 33); this.vatR = 0.5 * s;
     });
