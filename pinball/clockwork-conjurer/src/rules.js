@@ -3,7 +3,7 @@
 
 import { CHAPTERS, FINALE, LOSE_LINE, ROMAN, SHOT_NAMES, DERBY_PAY, DERBY_LOSE_LINE, FLAME_SHOTS, FLAME_HOP, SHADOW_HOP, HEAD_SPINS, HEAD_MAX, POTION_COLOURS, HEART_SHOTS, HEART_HOP, WING_LINE } from './story.js';
 const BALLS_PER_GAME = 5;   // (Noam 2026-12-12: five balls, to make the story easier)
-const EXTRA_MAX = 1;   // Story: extra balls a game (from pages won)
+const EXTRA_MAX = 0;   // Story: extra balls a game from pages won (none since 2026-12-15: a longer story, each chapter a checkpoint)
 // The reactor's charge (its orb glows with it) opens the Containment scoop for one lock:
 // what each shot adds (1 = full), and how fast it fades while it is not full
 export const LOCKS = { need: 2 };   // locks for Overload multiball
@@ -205,8 +205,12 @@ export class Game {
   progress(need, n, at) {
     const m = this.mission;
     if (!m || m.need !== need || this.t.tilted || this.over) return;
+    const before = m.got, half = Math.ceil(m.count / 2);
     m.got = Math.min(m.count, m.got + n);
     this.out('mission', { m });
+    // halfway through a long act, a short line keeps the story going (a step's `mid`)
+    const mid = m.steps?.[m.stepI]?.mid;
+    if (mid && m.count >= 3 && before < half && m.got >= half && m.got < m.count) this.out('story', { head: '', who: mid[0], text: mid[1] });
     if (m.got >= m.count) this.stepDone(m, at);
   }
   // a step is complete: the next one begins (with its banner and line), or the chapter is won

@@ -16,12 +16,12 @@
 
 export const CHAPTERS = [
   {
-    // the lesson: one lane lit at a time (the four main shots), each hit once, with no clock and 30 s of
-    // ball save after each (about 43% for the average-player bot in one game); then the Vault turns the key.
+    // the lesson: one lane lit at a time (the four main shots and the lift), each hit once, with no clock and
+    // 40 s of ball save after each (about 56% for the average-player bot in one game); then the Vault turns the key.
     // No multiball in this chapter (rules.js: the reactor does not open its Containment)
     n: 1, id: 'wind', title: 'WIND THE DRAGON', goal: 'HIT EVERY LANE · THEN TURN THE KEY', reward: 100000, time: 0,
     steps: [
-      { need: 'tour', order: true, each: 'LANE', save: 30, shots: ['orbitL', 'ramp', 'orbitR', 'reactor'], count: 4, label: 'LANES', how: 'One lane is lit at a time: hit it and the next one lights, with 30 s of ball save. There is no clock' },
+      { need: 'tour', order: true, each: 'LANE', save: 40, shots: ['orbitL', 'ramp', 'orbitR', 'lift', 'reactor'], count: 5, label: 'LANES', how: 'One lane is lit at a time: hit it and the next one lights, with 40 s of ball save. For the LIFT, toss the ball up-left with the small right flipper. There is no clock' },
       { need: 'vault', count: 1, label: 'THE KEY', hint: 'THE DRAGON IS WOUND · TURN THE KEY AT THE VAULT', line: ['Narrator', 'The gears are wound. Turn the key in the Vault!'], how: 'Shoot the GRIMOIRE VAULT on the left' },
     ],
     beat: 'Cinder has wound down mid-breath.',
@@ -32,7 +32,7 @@ export const CHAPTERS = [
   {
     n: 2, id: 'fire', title: 'FIRE IN THE ALEMBIC', goal: 'BELLOWS · FIRE UP THE RAMP · THE LANTERNS', reward: 150000, lastTime: 170, actSave: 15,
     steps: [
-      { need: 'bumper', count: 3, label: 'BELLOWS', how: 'Hit the 3 COIL BUMPERS, top right: each hit works the furnace bellows' },
+      { need: 'bumper', count: 6, label: 'BELLOWS', mid: ['Cinder', 'Harder! The coals are waking.'], how: 'Hit the 3 COIL BUMPERS, top right, 6 times: each hit works the furnace bellows' },
       { need: 'ramp', count: 1, label: 'FIRE', hint: 'THE FURNACE ROARS · CARRY THE FIRE UP THE RAMP', line: ['Cinder', 'The furnace roars! Carry the fire up the ramp.'], how: 'Shoot the glass ALEMBIC RAMP, just right of centre' },
       { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'LIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns. Carry the fire to each one!'], how: 'Each lantern is lit by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT (the small right flipper)' },
     ],
@@ -42,10 +42,10 @@ export const CHAPTERS = [
     page: 'The alembic must burn hot enough to melt a single second. Fire alone will not hold it; I need the orbits to count the time.',
   },
   {
-    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'THAW · ORBITS ×5 · ALIGN THE PLANETS', reward: 200000, lastTime: 100,
+    n: 3, id: 'frost', title: 'THE FROZEN ORBITS', goal: 'THAW · ORBITS ×6 · ALIGN THE PLANETS', reward: 200000, lastTime: 130,
     steps: [
-      { need: 'spin', count: 40, label: 'THAW', how: 'Shoot the LEFT ORBIT: every turn of the astrolabe spinner melts the frost' },
-      { need: 'orbit', count: 5, label: 'ORBITS', hint: 'THE ICE CRACKS · SPIN THE ORRERY WITH THE ORBITS', line: ['Cinder', 'The ice cracks! Every orbit spins the orrery faster!'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
+      { need: 'spin', count: 50, label: 'THAW', mid: ['Cinder', 'I hear the ice groan. Keep it turning!'], how: 'Shoot the LEFT ORBIT: every turn of the astrolabe spinner melts the frost' },
+      { need: 'orbit', count: 6, label: 'ORBITS', hint: 'THE ICE CRACKS · SPIN THE ORRERY WITH THE ORBITS', line: ['Cinder', 'The ice cracks! Every orbit spins the orrery faster!'], how: 'Shoot the LEFT or RIGHT ORBIT (the outer loops). Left, then right within 4 s, counts 2' },
       { need: 'tour', order: true, each: 'PLANET', shots: ['orbitL', 'orbitR'], count: 2, label: 'ALIGN', hint: 'ALIGN THE PLANETS · LEFT ORBIT, THEN RIGHT', line: ['Cinder', 'Line up the planets: the left orbit, then the right!'], how: 'Shoot the LEFT ORBIT, then the RIGHT ORBIT' },
     ],
     beat: 'Frost of stopped time holds the orrery.',
@@ -59,7 +59,7 @@ export const CHAPTERS = [
     // panel becomes the race. 1st place returns the page; 2nd and 3rd pay DERBY_PAY and the chapter stays lit.
     n: 4, id: 'derby', title: 'THE MIDWAY DERBY', goal: 'WIND THE HORSES · TO THE POST · WIN THE RACE', reward: 250000, lastTime: 120, clockStep: 1, derby: true,
     steps: [
-      { need: 'spin', count: 20, label: 'WIND', how: 'Shoot the LEFT ORBIT: every 10 turns of the spinner winds your horse one step ahead (up to 5)' },
+      { need: 'spin', count: 30, label: 'WIND', mid: ['Cinder', 'The horses stamp. More turns, more head start!'], how: 'Shoot the LEFT ORBIT: every 10 turns of the spinner winds your horse one step ahead (up to 5)' },
       { need: 'vault', count: 1, label: 'TO THE POST', hint: 'THE HORSES ARE WOUND · SHOOT THE VAULT TO RACE', line: ['Cinder', 'They are wound! To the post: shoot the Vault.'], how: 'Shoot the GRIMOIRE VAULT. More spins first means a longer head start' },
       { need: 'derby', count: 1, label: 'DERBY', how: 'Race on the back panel, as in the Midway Derby: press anywhere, pull down for power, aim left or right and let go (or ← → aim, ↑ ↓ power, Enter rolls). First to 15 steps wins' },
     ],
@@ -69,10 +69,10 @@ export const CHAPTERS = [
     page: 'I took the wind-up horses to the fair today. The crowd cheered so loudly that the Stopclock jumped in its jar. It wants to run. That should have warned me.',
   },
   {
-    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'THE INKWELL · 2 RUNES IN ORDER · SEAL THE PAGE', reward: 300000, lastTime: 120, order: true, actSave: 20,
+    n: 5, id: 'ink', title: 'THE INK TRIAL', goal: 'THE INKWELL · 3 RUNES IN ORDER · SEAL THE PAGE', reward: 300000, lastTime: 120, order: true, actSave: 30,
     steps: [
-      { need: 'drop', count: 2, label: 'INKWELL', how: 'Knock down two GEAR TARGETS in front of the Vault: the inkwell opens' },
-      { need: 'rune', count: 2, label: 'RUNES', hint: 'THE INKWELL IS OPEN · UP THE LIFT', line: ['Cinder', 'The ink flows! Up the lift: rewrite her runes, in order.'], how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' },
+      { need: 'drop', count: 3, label: 'INKWELL', how: 'Knock down all three GEAR TARGETS in front of the Vault: the inkwell opens' },
+      { need: 'rune', count: 3, label: 'RUNES', mid: ['Isadora', 'Each rune is a word I wrote to bind it. Finish the sentence.'], hint: 'THE INKWELL IS OPEN · UP THE LIFT', line: ['Cinder', 'The ink flows! Up the lift: rewrite her runes, in order.'], how: 'Ride the lit LIFT to the Annex (toss the ball up-left with the small right flipper), then hit the blinking RUNE: the runes count only in the order shown' },
       { need: 'vault', count: 1, label: 'SEAL', hint: 'THE STILL SMUDGES THE INK · SEAL THE PAGE AT THE VAULT', line: ['The Still', 'Ink fades. Everything fades.'], how: 'Shoot the GRIMOIRE VAULT before the clock runs out' },
     ],
     beat: "The grimoire's runes are smudged.",
@@ -84,7 +84,7 @@ export const CHAPTERS = [
     n: 6, id: 'potion', title: 'POTION OF SEEING', goal: 'THREE COLOURS · BOIL THE VAT · INTO THE REACTOR', reward: 350000, lastTime: 100, recipe: true, actSave: 15,
     steps: [
       { need: 'crystal', count: 3, label: 'COLOURS', how: 'Hit the coloured CRYSTALS (top-left pocket): each hit pours a colour into the vat' },
-      { need: 'bumper', count: 2, label: 'BOIL', hint: 'ALL THREE COLOURS · BOIL THE VAT AT THE COILS', line: ['Cinder', 'All three colours! Now boil it: hit the coils.'], how: 'Hit the COIL BUMPERS, top right, twice: each hit heats the vat' },
+      { need: 'bumper', count: 4, label: 'BOIL', mid: ['Cinder', 'It thickens. Smell that? Seeing-root.'], hint: 'ALL THREE COLOURS · BOIL THE VAT AT THE COILS', line: ['Cinder', 'All three colours! Now boil it: hit the coils.'], how: 'Hit the COIL BUMPERS, top right, 4 times: each hit heats the vat' },
       { need: 'reactor', count: 1, label: 'POUR', hint: 'THE POTION IS READY · POUR IT INTO THE REACTOR', line: ['Cinder', 'It bubbles! Pour it into the reactor.'], how: 'Now pour it: shoot the REACTOR scoop in the centre' },
     ],
     beat: "Isadora's diary is in invisible ink.",
@@ -93,9 +93,9 @@ export const CHAPTERS = [
     page: 'The Still is not cold, it is quiet. It eats noise and movement, so keep the machines running and it cannot spread.',
   },
   {
-    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, lastTime: 100, dark: true, flame: true,
+    n: 7, id: 'dark', title: 'LIGHTS OUT', goal: "CINDER'S FLAME · THE LANTERNS · THE STILL'S SHADOW", reward: 400000, lastTime: 100, dark: true, flame: true, actSave: 20,
     steps: [
-      { need: 'flame', count: 1, label: 'LIT SHOT', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one (after 10 s he lights another)" },
+      { need: 'flame', count: 2, label: 'LIT SHOTS', how: "In the dark, Cinder's flame lights one shot at a time: the RAMP, an ORBIT, the REACTOR, the VAULT or the CRYSTALS. Hit the lit one, twice over (after 10 s he lights another)" },
       { need: 'tour', shots: ['orbitL', 'orbitR', 'lift'], count: 3, label: 'LANTERNS', hint: 'RELIGHT THE LANTERNS · BOTH ORBITS AND THE LIFT', line: ['Cinder', 'Now the lanterns, one by one!'], how: 'Each lantern is lit again by the shot beside it: the LEFT ORBIT, the RIGHT ORBIT and the LIFT' },
       { need: 'shadow', count: 1, label: 'SHADOW', hint: "THE STILL'S SHADOW · DRIVE IT OFF", line: ['The Still', 'I am still here.'], how: "The Still's shadow sits over one shot (it moves after 12 s): hit that shot" },
     ],
@@ -105,11 +105,11 @@ export const CHAPTERS = [
     page: 'The lanterns went out first, then the clocks. I hid the last page in the reactor, where the Still cannot reach.',
   },
   {
-    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 2 JACKPOTS · THE VAULT', reward: 500000, lastTime: 90, overloadTime: 20,
+    n: 8, id: 'reactor', title: 'REACTOR RESTART', goal: 'CHARGE · LOCK · 3 JACKPOTS · THE VAULT', reward: 500000, lastTime: 90, overloadTime: 20,
     steps: [
       { need: 'charged', count: 1, label: 'CHARGE', how: 'Charge the reactor: the RAMP, the ORBITS and the COILS fill it until its Containment opens' },
       { need: 'lock', count: 1, label: 'LOCK', hint: 'CONTAINMENT OPEN · LOCK THE REACTOR', line: ['Cinder', 'It is charged! Lock the reactor!'], how: 'Shoot the REACTOR scoop in the centre to start multiball' },
-      { need: 'jackpot', count: 2, label: 'JACKPOTS', hint: 'THE REACTOR ROARS · 2 JACKPOTS', how: 'Multiball! Shoot the REACTOR scoop in the centre: each one is a jackpot' },
+      { need: 'jackpot', count: 3, label: 'JACKPOTS', hint: 'THE REACTOR ROARS · 3 JACKPOTS', mid: ['Cinder', 'Again! It is drinking the lightning!'], how: 'Multiball! Shoot the REACTOR scoop in the centre: each one is a jackpot' },
       { need: 'vault', count: 1, label: 'HEART', hint: 'ITS HEART BEATS · CARRY THE SPARK TO THE VAULT', line: ['Cinder', 'One more: carry its spark to the Vault!'], how: 'Shoot the GRIMOIRE VAULT' },
     ],
     beat: "The reactor's heart is cold.",
@@ -120,8 +120,8 @@ export const CHAPTERS = [
 ];
 
 export const FINALE = {
-  n: 9, id: 'storm', title: 'THE STILLSTORM', goal: '5 COILS · 2 STRIKES · THE VAULT', reward: 5000000, time: 160, finale: true, balls: 2,
-  steps: [{ need: 'bumper', count: 5, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'heart', count: 2, label: 'HEART', hint: "THE STORM'S HEART · STRIKE IT TWICE", how: "The storm's heart hovers over one shot and hops to another every 8 s: hit the shot it hovers over" }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
+  n: 9, id: 'storm', title: 'THE STILLSTORM', goal: '6 COILS · 3 STRIKES · THE VAULT', reward: 5000000, time: 260, finale: true, balls: 2,
+  steps: [{ need: 'bumper', count: 6, label: 'COILS', how: 'Hit the 3 COIL BUMPERS, top right, to charge the storm' }, { need: 'heart', count: 3, label: 'HEART', hint: "THE STORM'S HEART · STRIKE IT THREE TIMES", mid: ['Isadora', 'It is weakening, Conjurer. One more!'], how: "The storm's heart hovers over one shot and hops to another every 8 s: hit the shot it hovers over" }, { need: 'vault', count: 1, label: 'FINAL BLOW', hint: 'THE STORM REELS · FINAL BLOW AT THE VAULT', how: 'Final blow: shoot the GRIMOIRE VAULT on the left' }],
   beat: 'The Still gathers into a storm over the back wall.',
   start: ['The Still', 'Every clock stops in the end.'],
   win: ['Isadora', 'You found every page. Thank you, Conjurer.'],

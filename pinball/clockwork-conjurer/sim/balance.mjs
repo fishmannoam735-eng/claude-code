@@ -29,7 +29,7 @@ if (mode === 'chapter') {
   for (let s = from; s < from + S; s++) {
     let story = { mode: 'story', chapter: 0, pages: [] }, n = 0, done = false;
     const per = {};
-    while (!done && n < 12) {
+    while (!done && n < 40) {
       n++;
       const r = runGame(90000 + s * 100 + n, { average: true, story });
       for (const [k, v] of Object.entries(r.stats)) if (/^ch(Start|Won)/.test(k)) per[k] = (per[k] ?? 0) + v;
@@ -37,7 +37,7 @@ if (mode === 'chapter') {
       story = { mode: 'story', chapter: r.chapter, pages: r.pages };
     }
     games.push(done ? n : 99);
-    console.log(`story ${s + 1}: ${done ? 'finished in ' + n + ' games' : 'not finished in 12 games, reached chapter ' + (story.chapter + 1)}  ` + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => `${c}:${per['chWon' + c] ?? 0}/${per['chStart' + c] ?? 0}`).join(' '));
+    console.log(`story ${s + 1}: ${done ? 'finished in ' + n + ' games' : 'not finished in 40 games, reached chapter ' + (story.chapter + 1)}  ` + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => `${c}:${per['chWon' + c] ?? 0}/${per['chStart' + c] ?? 0}`).join(' '));
   }
   games.sort((x, y) => x - y);
   console.log('games to finish:', games.join(' '), ' median', games[games.length >> 1]);
