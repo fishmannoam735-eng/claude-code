@@ -94,6 +94,12 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
 #testPick span{display:block;margin-bottom:4px}
 #testPick button,#testBar button{font:700 12px Georgia,serif;color:#2a1004;background:linear-gradient(#ffd977,#e9a02a);border:0;border-radius:8px;padding:5px 9px;margin:2px;cursor:pointer;min-width:34px}
 #testPick button.cur{outline:2px solid #fff}
+#chapPick{display:none;margin-top:8px;font:600 11px Georgia,serif;letter-spacing:.12em;color:#d8b880}
+#chapPick.on{display:block}
+#chapPick span{display:block;margin-bottom:4px}
+#chapPick button{font:700 13px Georgia,serif;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:10px;padding:5px 10px;margin:2px;cursor:pointer;min-width:38px}
+#chapPick button:hover{background:#4a2c12}
+#chapPick button.cur{color:#2a1004;background:linear-gradient(#ffd977,#e9a02a);border-color:#ffd977}
 #testBar{position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:40;display:none;flex-direction:column;gap:4px;background:rgba(20,8,4,.75);border:1px solid #a87a3c;border-radius:10px;padding:5px}
 #testBar.on{display:flex}
 #testBar small{font:600 9px Georgia,serif;letter-spacing:.14em;color:#d8b880;text-align:center}
@@ -113,13 +119,14 @@ body.derby > :not(canvas):not(#derby):not(#d-cut){visibility:hidden}
   <p class="keys">Flippers: Z / Left Shift · / or Right Shift (the right button also works the Gauntlet)<br>Plunger: hold Space · Nudge: N, Q, P · Frame rate: I · Touch: tap left/right half, swipe to nudge</p>
   <div class="modes"><div class="go" id="storyBtn">STORY</div><div class="go alt" id="arcadeBtn">ARCADE</div></div>
   <p class="prog" id="storyProg"></p>
-  <p class="keys"><b>How a chapter works:</b> shoot the lit Vault to open it (in Arcade light it first with 3 crystals or 3 gear targets), then make the shots the glowing circles mark. There is no clock until the chapter's final act: then a countdown in the score panel gives you limited time for the last shots. The circle in the middle shows your bonus multiplier (×2 to ×6: light all three top lanes) and lights RAMP, ORBITS or COILS when the chapter needs them. A lost ball only pauses the chapter: it goes on with the next ball. Win one and the next chapter is lit at once, and Story saves it as your checkpoint.<br>Story keeps your place on this device. Arcade plays every chapter from the start, for score.</p>
+  <div id="chapPick"><span>OR PLAY A CHAPTER YOU HAVE REACHED</span><div></div></div>
+  <p class="keys"><b>How a chapter works:</b> shoot the lit Vault to open it (in Arcade light it first with 3 crystals or 3 gear targets), then make the shots the glowing circles mark. There is no clock until the chapter's final act: then a countdown in the score panel gives you limited time for the last shots. The circle in the middle shows your bonus multiplier (×2 to ×6: light all three top lanes) and lights RAMP, ORBITS or COILS when the chapter needs them. A lost ball only pauses the chapter: it goes on with the next ball. Win one and the next chapter is lit at once, and Story saves it as your checkpoint. Any chapter you have reached can be played again from the start screen.<br>Story keeps your place on this device. Arcade plays every chapter from the start, for score.</p>
   <button class="small" id="newStory">NEW STORY</button><br>
   <button id="benchBtn" style="margin-top:10px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">SPEED TEST</button>
   <button id="testBtn" style="margin:10px 0 0 6px;font:600 12px Georgia,serif;letter-spacing:.12em;color:#f3dcb0;background:#2a1a0e;border:1px solid #a87a3c;border-radius:14px;padding:5px 14px;cursor:pointer">TEST TOOLS: OFF</button>
   <div id="testPick"><span>START STORY AT</span></div>
-  <p class="keys" id="build">Stage 5 app · build 2026-12-15 16:14 UTC<span id="models"> · models loading…</span></p></div></div>
+  <p class="keys" id="build">Stage 5 app · build 2026-12-16 12:07 UTC<span id="models"> · models loading…</span></p></div></div>
 <div class="card" id="overCard"><div class="box"><h1>GAME OVER</h1><p id="final"></p><p class="prog" id="overProg"></p><div class="go">PLAY AGAIN</div></div></div>
-<script type="module" src="clockwork/table-XIY6FRQP.js"></script>
+<script type="module" src="clockwork/table-4VZUL34N.js"></script>
 </body>
 </html>
