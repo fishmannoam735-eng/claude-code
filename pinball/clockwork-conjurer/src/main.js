@@ -111,19 +111,36 @@ function showProgress() {
   document.getElementById('storyProg').textContent = storyLine();
   document.getElementById('storyBtn').textContent = story.chapter || story.pages.some(Boolean) ? 'CONTINUE STORY' : 'STORY';
   document.getElementById('overProg').textContent = playMode === 'story' ? storyLine() : 'Arcade · chapter ' + ROMAN[Math.min(7, game.chapter)] + (game.lap ? ' · lap ' + (game.lap + 1) : '');
+  paintPicker();
+}
+// Story: any chapter reached so far can be played again from the start screen (the finale too once
+// reached; every chapter once the story is complete). The saved checkpoint never goes back.
+function paintPicker() {
+  const pick = document.getElementById('chapPick'), row = pick.querySelector('div');
+  const n = story.done ? 9 : Math.min(8, story.chapter) + 1;
+  pick.classList.toggle('on', n > 1);
+  row.textContent = '';
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('button');
+    b.textContent = i < 8 ? ROMAN[i] : 'FINALE';
+    b.title = i < 8 ? CHAPTERS[i].title : 'THE STILLSTORM';
+    if (i === Math.min(8, story.chapter) && !(story.done && story.chapter === 0)) b.classList.add('cur');
+    b.addEventListener('click', (e) => { e.stopPropagation(); startGame('story', i); });
+    row.append(b);
+  }
 }
 let mode = 'attract';             // attract | play | over
 let bot = new Bot(table, Math.random, { miss: 0.08, gauntlet: 0.8 });
 let overT = 0;
 
-function startGame(m = playMode) {
+function startGame(m = playMode, at = null) {
   playMode = m; store.set('cc-mode', m);
   audio.start(); sound.attach();
   mode = 'play'; bot = null; introT = 0;
   table.setFlip('left', false); table.setFlip('right', false); // the attract bot may have left one up
   applyFlips();
   table.deckTime = 0;
-  game.start(m === 'story' ? { mode: 'story', chapter: story.chapter, pages: story.pages } : { mode: 'arcade' });
+  game.start(m === 'story' ? { mode: 'story', chapter: at ?? story.chapter, pages: story.pages } : { mode: 'arcade' });
   hud.setPages(game.pages, game.chapter);
   const ch = game.current();
   hud.banner(ch.finale ? 'THE STILLSTORM' : 'CHAPTER ' + ROMAN[ch.n - 1], ch.finale ? 'THE FINALE' : ch.title);
@@ -328,7 +345,7 @@ game.onUi((u) => {
       break;
     }
     case 'chapterWon':
-      if (game.playMode === 'story') { story = { chapter: u.next, pages: u.pages, done: story.done || !!u.done }; saveStory(); }
+      if (game.playMode === 'story') { story = { chapter: u.done ? 0 : Math.max(story.chapter, u.next), pages: u.pages, done: story.done || !!u.done }; saveStory(); }   // (a chapter played again never moves the checkpoint back)
       hud.setPages(game.pages, game.chapter);
       break;
     case 'storyDone':   // the ending: the table stands still while Isadora steps out of the grimoire

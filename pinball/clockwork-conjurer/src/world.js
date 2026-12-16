@@ -625,7 +625,7 @@ export class World {
     const plate = new THREE.Group();
     plate.add(new THREE.Mesh(new THREE.TorusGeometry(15, 1.6, 8, 32), M.brass));
     plate.add(new THREE.Mesh(new THREE.TorusGeometry(10, 0.9, 6, 32).rotateY(Math.PI / 2), M.brass));
-    plate.add(new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshStandardMaterial({ color: 0xc9a04a, metalness: 0.9, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide })));
+    plate.add(new THREE.Mesh(new THREE.CircleGeometry(14, 32), (this.astroPlateM = new THREE.MeshStandardMaterial({ color: 0xc9a04a, metalness: 0.9, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide, emissive: 0xffc860, emissiveIntensity: 0 }))));
     plate.position.y = -16; sp.add(plate);
     this.tg.add(sp);
     this.spinAng = 0; this.spinVel = 0;
@@ -935,6 +935,8 @@ export class World {
     this.wake = { k: new Array(8).fill(0), pop: new Array(8).fill(0), snortT: 4, orr: 0 };
     // I: a gold halo round the astrolabe plate
     this.astroGlow = glow(0xffc860, 72, V(32, 560, 24));
+    this.astroGhost = glow(0x2aa8ff, 120, V(32, 560, 30));   // awake: a pale ghostly light that never quite settles
+    this.ghostCol = new THREE.Color(0x3ab8ff); this.goldCol = new THREE.Color(0xffc860);
     // II: the furnace behind the ramp: an ember glow under the tube's top bend and a warm light
     const top = this.rampPts.reduce((a, p) => (p.y > a.y ? p : a), this.rampPts[0]);
     this.furnaceGlow = glow(0xff5a10, 130, top.clone().add(new THREE.Vector3(0, -6, -14)));
@@ -1362,7 +1364,17 @@ export class World {
     const [k1, k2, k3, k4, , k6, k7] = W.k;
     // I
     if (this.dragon) this.dragon.position.y = this.dragonBase + Math.sin(this.breathPh ?? 0) * (0.5 + 0.7 * k1);   // he rises a little with each breath (see updateCinder)
-    this.astroGlow.material.opacity = k1 * (0.6 + Math.min(0.5, Math.abs(this.spinVel) * 0.02) + 0.08 * Math.sin(time * 3)) + W.pop[0];
+    // the astrolabe: the faster it spins the brighter it burns gold (any time); awake (page I) it keeps
+    // turning quickly by itself under a pale, flickering ghost-light
+    const spinK = Math.min(1, Math.max(0, (Math.abs(this.spinVel) - 4) / 20));
+    this.astroGlow.material.opacity = Math.min(1, spinK * 1.6) + W.pop[0];
+    this.astroGlow.scale.setScalar(70 + 130 * spinK);
+    const ghost = k1 * (0.72 + 0.16 * Math.sin(time * 2.3) + 0.1 * Math.sin(time * 7.1 + Math.sin(time * 1.3) * 2));
+    this.astroGhost.material.opacity = ghost * (1 - 0.5 * spinK);
+    this.astroGhost.scale.setScalar(115 + 14 * Math.sin(time * 1.7));
+    this.astroPlateM.emissive.copy(this.ghostCol).lerp(this.goldCol, spinK);
+    this.astroPlateM.emissiveIntensity = ghost * 1.4 + spinK * 2.2;
+    this.astroPlateM.opacity = 0.55 + 0.3 * Math.max(spinK, k1 * 0.5);
     // II
     const fl = 0.85 + 0.1 * Math.sin(time * 7.3) + 0.06 * Math.sin(time * 13.1);
     // (while chapter II is played: the bellows (coils) heat the furnace, the fire carried up the ramp
@@ -1441,8 +1453,9 @@ export class World {
     const every = (key, lo, hi) => { this.aliveT ??= {}; if ((this.aliveT[key] = (this.aliveT[key] ?? lo) - dt) > 0) return false; this.aliveT[key] = lo + Math.random() * (hi - lo); return true; };
     // I: the astrolabe plate turns on its own and throws gold sparks; Cinder snorts steam now and then
     if (on(0, 'wind')) {
-      if (Math.abs(this.spinVel) < 3.5) this.spinVel += dt * 4 * (this.spinVel < 0 ? -1 : 1);
+      if (Math.abs(this.spinVel) < 9) this.spinVel += dt * 10 * (this.spinVel < 0 ? -1 : 1);
       if (every('astro', 1.2, 2.2)) this.fx.emit(V(32, 560, 42), { n: 6, color: 0xffc860, speed: 70, up: 0.7, life: 0.8, gravity: 60, size: 3, alpha: 1 });
+      if (Math.random() < dt * 9) this.fx.emit(V(32 + (Math.random() - 0.5) * 26, 560 + (Math.random() - 0.5) * 12, 30), { n: 1, color: Math.random() < 0.5 ? 0x7fd8ff : 0xd8f4ff, speed: 10, up: 1, life: 1.8, gravity: -16, size: 9, grow: 12, drag: 0.6, alpha: 0.55 });   // (ghost wisps drift up off it)
       if (every('snort', 7, 12)) this.nostrils(true);
     }
     // II: the boiler chugs: a puff from its chimney like a steam engine, a rivet hisses now and then; embers rise from the furnace
