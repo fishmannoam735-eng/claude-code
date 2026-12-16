@@ -1,0 +1,16 @@
+{
+  "name": "clockwork-conjurer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "sim": "node sim/bot.mjs",
+    "app": "node build.mjs site && rm -rf ../../apps/web/public/clockwork ../../apps/web/public/clockwork.html && cp -r dist-site/clockwork dist-site/clockwork.html ../../apps/web/public/"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}

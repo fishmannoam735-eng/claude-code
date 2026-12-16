@@ -1,0 +1,6 @@
+{
+  "appId": "app.puzzlebreak.clockworkconjurer",
+  "appName": "Clockwork Conjurer",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0b0705", "allowMixedContent": false }
+}

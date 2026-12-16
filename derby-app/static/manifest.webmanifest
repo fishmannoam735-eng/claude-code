@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Midway Derby",
+  "short_name": "Derby",
+  "description": "A funfair roll-a-ball horse race. Accessible, in Hebrew and English, plays offline.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#120814",
+  "theme_color": "#120814",
+  "lang": "en",
+  "dir": "auto",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "shots/race-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "A race on a phone" },
+    { "src": "shots/race-wide.png", "sizes": "1600x900", "type": "image/png", "form_factor": "wide", "label": "A race on a computer" }
+  ]
+}
