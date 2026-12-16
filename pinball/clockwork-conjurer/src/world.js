@@ -936,7 +936,7 @@ export class World {
     // I: a gold halo round the astrolabe plate
     this.astroGlow = glow(0xffc860, 72, V(32, 560, 24));
     this.astroGhost = glow(0x2aa8ff, 120, V(32, 560, 30));   // awake: a pale ghostly light that never quite settles
-    this.ghostCol = new THREE.Color(0x3ab8ff); this.goldCol = new THREE.Color(0xffc860);
+    this.ghostCol = new THREE.Color(0x3ab8ff); this.inkBlue = new THREE.Color(0x8ab0ff); this.goldCol = new THREE.Color(0xffc860);
     // II: the furnace behind the ramp: an ember glow under the tube's top bend and a warm light
     const top = this.rampPts.reduce((a, p) => (p.y > a.y ? p : a), this.rampPts[0]);
     this.furnaceGlow = glow(0xff5a10, 130, top.clone().add(new THREE.Vector3(0, -6, -14)));
@@ -1424,7 +1424,17 @@ export class World {
     au.orr.material.opacity = kOrr * 0.55; au.orr.scale.setScalar(110 + 60 * orrK + 6 * Math.sin(time * 2.2));
     this.setLive('orr', kOrr * 1.1);
     au.ros.material.opacity = breathe(3, 1.6) * 0.9;
-    au.book.material.opacity = kBook * 0.6; this.setLive('book', kBook * 0.9);
+    // V: awake, the grimoire glows ghostly like the astrolabe: a pale blue light that flickers and never settles
+    // (while the Ink Trial is played it glows its own ink-blue, rising with each act)
+    const inkOn = !!this.act(g, 'ink'), bookGhost = inkOn ? 0 : W.k[4] * (0.75 + 0.16 * Math.sin(time * 2.1) + 0.1 * Math.sin(time * 6.3 + Math.sin(time * 1.1) * 2));
+    au.book.material.color.copy(inkOn ? this.inkBlue : this.ghostCol);
+    au.book.material.opacity = Math.max(kBook * 0.6, bookGhost * 0.8); au.book.scale.setScalar(130 + 14 * Math.sin(time * 1.5));
+    for (const mt of this.liveMats?.book ?? []) mt.emissive.copy(inkOn ? this.inkBlue : this.ghostCol);
+    this.setLive('book', Math.max(kBook * 0.9, bookGhost * 1.1));
+    if (bookGhost > 0.3 && Math.random() < dt * 8) {   // ghost wisps lift off its pages
+      const q = this.tg.worldToLocal(this.book.getWorldPosition(new THREE.Vector3()));
+      this.fx.emit(q.add(new THREE.Vector3((Math.random() - 0.5) * 50, 6, (Math.random() - 0.5) * 30)), { n: 1, color: Math.random() < 0.5 ? 0x7fd8ff : 0xd8f4ff, speed: 10, up: 1, life: 1.8, gravity: -16, size: 9, grow: 12, drag: 0.6, alpha: 0.5 });
+    }
     au.vat.material.color.copy(this.vatCol);
     au.vat.material.opacity = kVat * 0.7; this.setLive('vat', kVat * 0.6);
     for (const mt of this.liveMats?.vat ?? []) mt.emissive.copy(this.vatCol);
