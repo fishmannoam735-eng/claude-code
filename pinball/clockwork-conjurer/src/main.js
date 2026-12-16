@@ -486,6 +486,9 @@ window.addEventListener('pagehide', () => { releaseAll(); quiet(true); });
 window.addEventListener('pageshow', () => quiet(false));
 cv.addEventListener('mousedown', (e) => { if (derbyOn) { derbyPress(e.clientX < window.innerWidth / 2 ? 'left' : 'right'); return; } if (mode !== 'play') startGame(); });
 for (const id of ['startCard', 'overCard']) document.getElementById(id).addEventListener('click', () => startGame());
+// The Android app (Capacitor): a standalone game, so the preview's test tools stay hidden there too
+const NATIVE_APP = !!window.Capacitor?.isNativePlatform?.();
+if (NATIVE_APP) for (const id of ['benchBtn', 'testBtn']) document.getElementById(id).style.display = 'none';
 // In the app: Back to games on both cards and beside the switches, and the level on the start card
 if (FRAMED) {
   for (const id of ['benchBtn', 'testBtn']) document.getElementById(id).style.display = 'none';   // tools stay on the preview
@@ -571,6 +574,14 @@ window.addEventListener('keydown', (e) => {
 paintTest();
 document.getElementById('viewBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleView(); });
 document.getElementById('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); audio.muted = !audio.muted; if (audio.muted) sound.hush(); sound.snap(); derbySilence?.(audio.muted); label(document.getElementById('soundBtn'), 'SOUND', audio.muted ? 'OFF' : 'ON'); });
+// Easier to read: bigger, high-contrast text and named shot markers (saved on this device)
+const readBtn = document.getElementById('readBtn');
+function setRead(on) {
+  document.body.classList.toggle('read', on); world.easyRead = on; store.set('cc-read', on ? '1' : '0');
+  readBtn.textContent = 'EASIER TO READ: ' + (on ? 'ON' : 'OFF'); readBtn.setAttribute('aria-pressed', String(on));
+}
+setRead(store.get('cc-read') === '1');
+readBtn.addEventListener('click', (e) => { e.stopPropagation(); setRead(!document.body.classList.contains('read')); });
 const musicBtn = document.getElementById('musicBtn');
 label(musicBtn, 'MUSIC', sound.musicOn ? 'ON' : 'OFF');
 musicBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.start(); sound.attach(); sound.setMusicOn(!sound.musicOn); label(musicBtn, 'MUSIC', sound.musicOn ? 'ON' : 'OFF'); });

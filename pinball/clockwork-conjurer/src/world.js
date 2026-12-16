@@ -1710,8 +1710,14 @@ export class World {
       const wave = new THREE.Mesh(waveG, new THREE.MeshBasicMaterial(add({ opacity: 0.6 }))); wave.position.y = 1.6;
       for (const m of [glow, ring, wave]) { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 5; g.add(m); }
       this.tg.add(g);
-      this.beacons.push({ g, glow, ring, wave, phase: i * 0.37 });
+      // Easier to read: a name label over the shot, with a shape that does not rely on colour
+      const lc = document.createElement('canvas'); lc.width = 320; lc.height = 80;
+      const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace;
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      label.scale.set(176, 44, 1); label.position.y = 46; label.renderOrder = 20; label.visible = false; g.add(label);
+      this.beacons.push({ g, glow, ring, wave, phase: i * 0.37, label, lc, lt });
     }
+    this.easyRead = false;
     this.beaconKey = ''; this.beaconIntro = 0;
   }
 
@@ -1749,7 +1755,7 @@ export class World {
 
   updateBeacons(dt, g, time) {
     const [spots, col, strong] = this.beaconTargets(g);
-    const key = spots.join() + col + strong + (g?.mission ? g.mission.n + ':' + g.mission.stepI : '');
+    const key = spots.join() + col + strong + (g?.mission ? g.mission.n + ':' + g.mission.stepI : '') + this.easyRead;
     if (key !== this.beaconKey) {
       // a new chapter, a new step or the Vault lighting up: the beacons flare
       if (strong && spots.length) this.beaconIntro = 1;
@@ -1760,6 +1766,8 @@ export class World {
         if (!sp) return;
         b.g.position.set(sp[0], sp[2], -sp[1]);
         for (const m of [b.glow, b.ring, b.wave]) m.material.color.setHex(col);
+        b.label.visible = this.easyRead;
+        if (this.easyRead) this.drawShotLabel(b, spots[i], g);
       });
     }
     this.beaconIntro = Math.max(0, this.beaconIntro - dt / 2.6);
@@ -1775,6 +1783,21 @@ export class World {
       b.wave.scale.setScalar(1 + w * (1.6 + k * 2));
       b.wave.material.opacity = (1 - w) * 0.7 * base;
     }
+  }
+
+  // Easier to read: the shot's name in white on a dark pill, after a shape that tells its kind
+  // without colour: ◆ the Vault, ✖ the Still's shadow, ♥ the storm's heart, ★ Cinder's lit shot, ● any other
+  drawShotLabel(b, id, g) {
+    const NAMES = { orbitL: 'LEFT ORBIT', orbitR: 'RIGHT ORBIT', ramp: 'RAMP', vault: 'VAULT', reactor: 'REACTOR', crystals: 'CRYSTALS', drops: 'GEAR TARGETS', lanes: 'TOP LANES', coils: 'COILS', lift: 'LIFT', rune0: 'RUNE', rune1: 'RUNE', rune2: 'RUNE', crystal0: 'RUBY', crystal1: 'EMERALD', crystal2: 'SAPPHIRE' };
+    const need = g?.mission?.need;
+    const shape = id === 'vault' ? '\u25C6' : need === 'shadow' ? '\u2716' : need === 'heart' ? '\u2665' : need === 'flame' ? '\u2605' : '\u25CF';
+    const text = shape + ' ' + (NAMES[id] ?? id.toUpperCase()), x = b.lc.getContext('2d');
+    x.clearRect(0, 0, 320, 80);
+    x.font = '900 38px Georgia, serif'; const w = Math.min(312, x.measureText(text).width + 34);
+    x.fillStyle = 'rgba(0,0,0,0.88)'; x.strokeStyle = '#ffffff'; x.lineWidth = 3;
+    x.beginPath(); x.roundRect(160 - w / 2, 8, w, 64, 32); x.fill(); x.stroke();
+    x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 160, 42, 296);
+    b.lt.needsUpdate = true;
   }
 
   // -------------------------------------------------------------- inserts (lamps)
