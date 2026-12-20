@@ -118,50 +118,50 @@ export const ATTACKS: AttackDef[] = [
     drop: 0.04,
   },
   {
-    // Heavy: a two-handed cut that keeps flowing. From a low guard the
-    // sword rises to the right shoulder, is carried round over the head (the
-    // blade circling behind it) to the left shoulder, and from there cuts
-    // diagonally down across the body to the ground before the right foot,
-    // with a lunge. Then back to the low guard.
+    // Heavy: from the low guard the blade comes up in front of the face, is
+    // taken back to the right shoulder and coiled above the right side of
+    // the head, blade level behind it pointing left, body turned away. A long
+    // breath there; then it drops back over the right shoulder and comes
+    // straight over the top in a forward blow, with a full step through.
     name: 'heavy',
     heavy: true,
-    dur: 1.6,
+    dur: 1.8,
     ahead: [0, 0, 1],
     side: [0, 1, 0],
     edge: 1,
     keys: [
-      // 1. Low guard: hands at the belt, blade up and out to the right.
-      { t: 0.22, fist: [-0.02, 1.0, 0.3], a: 0, dir: n3(-0.5, 0.45, 0.75), yaw: 0, lean: 4 },
-      // 2. To the right shoulder, blade up and across to the left.
-      { t: 0.42, fist: [-0.2, 1.45, 0.16], a: 0, dir: n3(0.55, 0.8, -0.1), yaw: -18, lean: 0 },
-      // Carried up over the head, the tip circling behind it...
-      { t: 0.54, fist: [-0.08, 1.76, 0.06], a: 0, dir: n3(0.05, 0.55, -0.85), yaw: -8, lean: -4 },
-      // 3. ...hands above the head, blade back behind it, tip coming round to the right.
-      { t: 0.64, fist: [0.04, 1.86, 0.04], a: 0, dir: n3(-0.4, 0.25, -0.88), yaw: 4, lean: -6 },
-      // 4. Down to the left shoulder, blade up behind the right: coiled.
-      { t: 0.78, fist: [0.17, 1.6, 0.1], a: 0, dir: n3(-0.55, 0.8, -0.2), yaw: 18, lean: -2 },
-      // 5. The cut: across the front, down to the right...
-      { t: 0.9, fist: [0.0, 1.06, 0.42], a: 0, dir: n3(-0.75, -0.2, 0.6), yaw: -4, lean: 18 },
-      // 6. ...to the ground before the right foot.
-      { t: 0.98, fist: [-0.02, 0.93, 0.36], a: 0, dir: n3(-0.3, -0.85, 0.42), yaw: -14, lean: 26 },
-      // 7. Held there.
-      { t: 1.18, fist: [-0.02, 0.93, 0.34], a: 0, dir: n3(-0.35, -0.82, 0.45), yaw: -14, lean: 24 },
-      // 8. Back to a low guard, blade out to the right.
-      { t: 1.38, fist: [0.0, 0.96, 0.3], a: 0, dir: n3(-0.8, -0.3, 0.5), yaw: -8, lean: 12 },
+      // Low guard: hands at the belt, blade up and out to the left.
+      { t: 0.2, fist: [0.0, 1.0, 0.3], a: 0, dir: n3(0.4, 0.6, 0.7), yaw: 0, lean: 4 },
+      // Blade raised upright in front of the face.
+      { t: 0.38, fist: [-0.04, 1.32, 0.3], a: 0, dir: n3(0.0, 1, 0.1), yaw: -5, lean: 0 },
+      // Hands to the right shoulder, blade up and back over it.
+      { t: 0.52, fist: [-0.18, 1.55, 0.12], a: 0, dir: n3(-0.2, 0.8, -0.55), yaw: -15, lean: -2 },
+      // Coiled: hands above the right side of the head, blade level behind it pointing left.
+      { t: 0.66, fist: [-0.12, 1.78, 0.02], a: 0, dir: n3(0.85, 0.15, -0.5), yaw: -28, lean: -6 },
+      { t: 0.86, fist: [-0.13, 1.8, 0.0], a: 0, dir: n3(0.88, 0.2, -0.43), yaw: -30, lean: -7 },
+      // Drops back over the right shoulder, blade up behind.
+      { t: 0.98, fist: [-0.14, 1.62, 0.18], a: 0, dir: n3(-0.3, 0.75, -0.6), yaw: -12, lean: 4 },
+      // Over the top: blade upright, hands driving forward...
+      { t: 1.08, fist: [-0.06, 1.48, 0.42], a: 0, dir: n3(-0.05, 0.95, 0.3), yaw: -2, lean: 12 },
+      // ...the blow: arms out, blade level ahead.
+      { t: 1.16, fist: [-0.04, 1.22, 0.62], a: 0, dir: n3(-0.04, 0.05, 1), yaw: 0, lean: 22 },
+      // Follows through a little below level, and holds.
+      { t: 1.26, fist: [-0.03, 1.1, 0.58], a: 0, dir: n3(0.0, -0.3, 0.95), yaw: 2, lean: 26 },
+      { t: 1.5, fist: [-0.03, 1.1, 0.55], a: 0, dir: n3(0.0, -0.32, 0.95), yaw: 2, lean: 22 },
     ],
-    hit: [0.84, 1.0],
-    lunge: [0.76, 0.98, 0.45],
+    hit: [1.04, 1.28],
+    lunge: [1.0, 1.22, 0.6],
     steps: [
       // Settle into a wide stance, left foot a little forward.
-      { foot: 'Left', t0: 0.08, t1: 0.34, to: 0.18, lift: 0.05 },
-      // Lunge in with the left as the cut comes down.
-      { foot: 'Left', t0: 0.78, t1: 0.96, to: 0.4, lift: 0.08 },
-      // Then the back foot follows a little.
-      { foot: 'Right', t0: 1.12, t1: 1.36, to: -0.12, lift: 0.05 },
+      { foot: 'Left', t0: 0.08, t1: 0.3, to: 0.16, lift: 0.05 },
+      // Full step through with the right as the blow comes forward.
+      { foot: 'Right', t0: 1.0, t1: 1.22, to: 0.32, lift: 0.1 },
+      // The back foot follows.
+      { foot: 'Left', t0: 1.3, t1: 1.55, to: -0.14, lift: 0.06 },
     ],
     cost: 34,
     damage: 30,
-    chainAt: 1.3,
+    chainAt: 1.55,
     next: 0,
     twoHand: true,
     wide: 12,
