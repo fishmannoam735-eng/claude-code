@@ -1,12 +1,12 @@
-# Hollowreach — world test
+# Cinderfall — world test
 
 A third-person, dark-fantasy world to walk around in, built to measure how
 well the game runs on phones and computers before deciding on levels and story.
 
 ```sh
 pnpm install
-pnpm --filter @pb/hollowreach dev       # http://localhost:5173 (also on your network, for a phone)
-pnpm --filter @pb/hollowreach build     # static files in apps/hollowreach/dist
+pnpm --filter @pb/cinderfall dev       # http://localhost:5173 (also on your network, for a phone)
+pnpm --filter @pb/cinderfall build     # static files in apps/cinderfall/dist
 ```
 
 **Controls.** Computer: WASD to move, Shift to run, click and move the mouse
