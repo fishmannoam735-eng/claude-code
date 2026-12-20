@@ -14,6 +14,7 @@ const BLADE_T = 0.009;
 export const GRIP_LEN = 0.25;
 /** Where the fist closes, measured from the middle of the grip (towards the pommel). */
 export const HAND_AT = -0.075;
+export const GRIP_R = 0.015;
 
 function bladeGeometry(): THREE.BufferGeometry {
   // Cross-section: a flattened hexagon (two edges, a fuller down the middle).

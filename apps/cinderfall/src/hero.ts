@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { buildSword, HAND_AT } from './sword';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildSword, HAND_AT, GRIP_R } from './sword';
 
 // The hero: the 3D model made from your A-pose picture, animated in code.
 // The model came with a skeleton but no motion, so idle, walk and run are
@@ -143,60 +144,68 @@ export class Hero {
   }
 
   /**
-   * speed in m/s; `run` 0..1 blends walk into run.
-   * Character faces +z, so a leg swinging forward rotates by -x.
+   * Walk and run from keyframed gait curves (joint angles in degrees over one
+   * stride, taken from human gait data), so the knee, ankle and hip move in
+   * the right order instead of as plain sine waves.
+   * Character faces +z: a thigh swinging forward is rotation -x, a knee
+   * bending is +x, toes lifting is -x.
    */
   private applyPose(speed: number, dt: number) {
-    const moving = Math.min(speed / 1.6, 1);
-    const run = Math.min(Math.max((speed - 2.2) / 2.8, 0), 1);
-    const cadence = 1.6 + run * 1.1; // strides per second
-    this.phase += dt * cadence * Math.PI * 2 * (moving > 0.02 ? 1 : 0);
+    const moving = Math.min(speed / 1.2, 1);
+    const run = smooth01((speed - 2.4) / 1.8);
+    // Strides per second (one stride = a step with each foot).
+    const cadence = lerp(0.62 + speed * 0.2, 1.25 + speed * 0.06, run);
+    if (moving > 0.02) this.phase = (this.phase + dt * cadence) % 1;
     this.time += dt;
-    const p = this.phase;
     const breathe = Math.sin(this.time * 1.6) * (1 - moving);
+    const D = Math.PI / 180;
+    // Amplitude grows from a short step at low speed to a full stride.
+    const amp = moving * lerp(Math.min(0.55 + speed * 0.24, 1), 1, run);
 
-    const stride = (0.45 + run * 0.35) * moving;
-    const knee = (0.55 + run * 0.6) * moving;
-    const armSwing = (0.35 + run * 0.45) * moving;
-
-    // Legs: thigh swings, knee bends on the forward swing and while pushing off.
     for (const [side, off] of [
       ['Left', 0],
-      ['Right', Math.PI],
+      ['Right', 0.5],
     ] as const) {
-      const ph = p + off;
-      const thigh = Math.sin(ph) * stride - run * 0.15 * moving;
-      this.setJoint(`${side}UpLeg`, this.qx(-thigh));
-      const bend = Math.max(0, Math.sin(ph + 1.2)) * knee + 0.04;
-      this.setJoint(`${side}Leg`, this.qx(bend));
-      this.setJoint(`${side}Foot`, this.qx(-bend * 0.35 + Math.max(0, -Math.sin(ph)) * 0.2 * moving));
+      const t = (this.phase + off) % 1;
+      const hip = lerp(curve(WALK_HIP, t), curve(RUN_HIP, t), run) * amp;
+      const knee = lerp(curve(WALK_KNEE, t), curve(RUN_KNEE, t), run) * amp + 3;
+      const ankle = lerp(curve(WALK_ANKLE, t), curve(RUN_ANKLE, t), run) * amp;
+      this.setJoint(`${side}UpLeg`, this.qx(-hip * D));
+      this.setJoint(`${side}Leg`, this.qx(knee * D));
+      // Keep the sole level with the ground: undo thigh and knee, then add ankle.
+      this.setJoint(`${side}Foot`, this.qx((hip - knee - ankle) * D * 0.85));
     }
 
-    // Arms swing opposite the legs; the sword arm swings less.
-    for (const [side, off, k] of [
-      ['Left', Math.PI, 1],
-      ['Right', 0, 0.45],
-    ] as const) {
-      const sw = Math.sin(p + off) * armSwing * k;
-      this.setJoint(`${side}Arm`, this.qx(-sw, 0, (side === 'Left' ? 1 : -1) * breathe * 0.02));
-      const elbow = 0.18 + run * 0.7 * moving + (side === 'Right' ? 0.25 : 0);
-      this.setJoint(`${side}ForeArm`, this.qx(-elbow));
-    }
+    // Arms swing against the legs: the left arm comes forward with the right leg.
+    const lt = this.phase;
+    const armAmp = moving * lerp(16, 32, run) * D;
+    const leftSwing = -Math.cos(lt * Math.PI * 2) * armAmp;
+    this.setJoint('LeftArm', this.qx(-leftSwing, 0, breathe * 0.02));
+    this.setJoint('LeftForeArm', this.qx(-(lerp(14, 75, run * moving) * D + Math.max(0, leftSwing) * 0.5)));
+    // Sword arm: steadier, elbow a little bent to carry the weight.
+    // When running the sword is carried low and trailing, not pumped.
+    const rightSwing = Math.cos(lt * Math.PI * 2) * armAmp * lerp(0.45, 0.25, run);
+    this.setJoint('RightArm', this.qx(-rightSwing + run * moving * 0.14, 0, -breathe * 0.02 - run * moving * 0.08));
+    this.setJoint('RightForeArm', this.qx(-(lerp(22, 30, run * moving) * D + Math.max(0, rightSwing) * 0.3)));
 
-    // Body: lean into a run, twist against the stride, breathe when still.
-    const lean = run * 0.09 * moving + moving * 0.015;
-    const twist = Math.sin(p) * 0.08 * moving;
-    this.setJoint('Hips', this.qx(0, -twist * 0.6, 0));
-    this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, twist, 0));
-    this.setJoint('Spine01', this.qx(lean * 0.3 + breathe * 0.01, twist * 0.5, 0));
-    this.setJoint('Spine02', this.qx(lean * 0.2, 0, 0));
-    this.setJoint('neck', this.qx(-lean * 0.6, -twist * 0.8, 0));
-    this.setJoint('Head', this.qx(-lean * 0.3 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), 0, 0));
+    // Body: slight lean, the pelvis turns with the forward leg, shoulders counter it.
+    const lean = moving * lerp(3, 9, run) * D;
+    const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(5, 8, run) * D;
+    const tilt = Math.sin(lt * Math.PI * 4) * moving * 2.5 * D * (1 - run * 0.5);
+    this.setJoint('Hips', this.qx(0, turn, tilt));
+    this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, -turn * 0.6, -tilt * 0.6));
+    this.setJoint('Spine01', this.qx(lean * 0.3 + breathe * 0.01, -turn * 0.5, -tilt * 0.4));
+    this.setJoint('Spine02', this.qx(lean * 0.2, -turn * 0.4, 0));
+    this.setJoint('neck', this.qx(-lean * 0.6, turn * 0.3, 0));
+    this.setJoint('Head', this.qx(-lean * 0.4 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
-    // Hips bob twice per stride.
+    // Height of the hips over the stride: walking rises over the standing leg
+    // (twice a stride); running dips on landing and rises in flight.
     if (this.model) {
-      const bob = Math.abs(Math.sin(p)) * (0.035 + run * 0.05) * moving;
-      this.model.position.y = -bob * 0.6 + breathe * 0.004 - run * 0.04 * moving;
+      const twice = (this.phase * 2) % 1;
+      const walkY = -Math.cos(twice * Math.PI * 2) * 0.022 - 0.012;
+      const runY = -Math.cos(((twice + 0.85) % 1) * Math.PI * 2) * 0.04 - 0.05;
+      this.model.position.y = lerp(walkY, runY, run) * moving + breathe * 0.004;
     }
   }
 
@@ -234,7 +243,14 @@ export class Hero {
     this.sword.position.copy(gripPos).addScaledVector(bladeDir, -HAND_AT * this.sword.scale.x);
     this.root.add(this.sword);
     this.root.updateMatrixWorld(true);
-    hand.attach(this.sword);
+
+    // The model's hand is an open glove with no finger bones, so it cannot
+    // close. Fold it away into the wrist and put a closed armoured fist round
+    // the grip instead. The sword then follows the forearm.
+    hand.scale.setScalar(0.001);
+    const fist = buildFist(this.root, this.sword, local);
+    this.sword.attach(fist);
+    fore.attach(this.sword);
   }
 
   update(dt: number, speed: number) {
@@ -308,4 +324,101 @@ export function placeholderHero(): THREE.Group {
   body.castShadow = true;
   g.add(body);
   return g;
+}
+
+// Gait curves: [stride fraction, degrees]. 0 = this foot touches down.
+// Walk: stance until about 0.6, then swing.
+const WALK_HIP: [number, number][] = [[0, 24], [0.15, 18], [0.5, -12], [0.6, -8], [0.75, 14], [0.88, 27], [1, 24]];
+const WALK_KNEE: [number, number][] = [[0, 3], [0.15, 17], [0.4, 4], [0.6, 38], [0.72, 60], [0.88, 22], [1, 3]];
+const WALK_ANKLE: [number, number][] = [[0, 0], [0.08, -6], [0.4, 9], [0.6, -16], [0.72, 2], [1, 0]];
+// Run: short stance (to about 0.35), then a long swing with the heel tucked high.
+const RUN_HIP: [number, number][] = [[0, 26], [0.15, 10], [0.35, -18], [0.45, -14], [0.7, 30], [0.85, 40], [1, 26]];
+const RUN_KNEE: [number, number][] = [[0, 22], [0.12, 40], [0.33, 16], [0.5, 80], [0.62, 105], [0.8, 70], [0.92, 30], [1, 22]];
+const RUN_ANKLE: [number, number][] = [[0, 4], [0.12, 14], [0.33, -22], [0.5, -8], [1, 4]];
+
+/** Smooth (Catmull-Rom) interpolation through looping keyframes. */
+function curve(keys: [number, number][], t: number): number {
+  const n = keys.length - 1; // last key repeats the first
+  let i = 0;
+  while (i < n - 1 && t > keys[i + 1][0]) i++;
+  const [t1, v1] = keys[i];
+  const [t2, v2] = keys[i + 1];
+  const v0 = keys[(i - 1 + n) % n][1];
+  const v3 = keys[(i + 2) % n === 0 ? 1 : (i + 2) % n][1];
+  const u = (t - t1) / (t2 - t1 || 1);
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return 0.5 * (2 * v1 + (-v0 + v2) * u + (2 * v0 - 5 * v1 + 4 * v2 - v3) * u2 + (-v0 + 3 * v1 - 3 * v2 + v3) * u3);
+}
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t;
+}
+function smooth01(x: number) {
+  const t = Math.min(Math.max(x, 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * A closed gauntlet fist round the sword grip, built in the hero's space:
+ * four curled fingers ringing the grip, the back of the hand reaching up to
+ * the wrist, and the thumb across the fingers.
+ */
+function buildFist(root: THREE.Object3D, sword: THREE.Object3D, wristLocal: THREE.Vector3): THREE.Group {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x4a3e34, metalness: 0.55, roughness: 0.45, envMapIntensity: 2.2 });
+  const plate = new THREE.MeshStandardMaterial({ color: 0x6a5c50, metalness: 0.8, roughness: 0.32, envMapIntensity: 2.2 });
+  const s = sword.scale.x;
+  const toRoot = (v: THREE.Vector3) => root.worldToLocal(sword.localToWorld(v));
+  const centre = toRoot(new THREE.Vector3(0, HAND_AT, 0));
+  const axis = toRoot(new THREE.Vector3(0, HAND_AT + 1, 0)).sub(centre).normalize();
+  // From the grip towards the wrist, square to the grip.
+  const toWrist = wristLocal.clone().sub(centre);
+  const reach = toWrist.length();
+  const up = toWrist.clone().addScaledVector(axis, -toWrist.dot(axis)).normalize();
+  const side = new THREE.Vector3().crossVectors(axis, up).normalize();
+  const basis = new THREE.Matrix4().makeBasis(side, axis, up);
+  const fist = new THREE.Group();
+  fist.position.copy(centre);
+  fist.quaternion.setFromRotationMatrix(basis);
+  // Fist space: y along the grip (towards the blade), z towards the wrist.
+  const gripR = GRIP_R * s;
+  // A capsule from a to b: one finger bone.
+  const bone = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
+    const d = b.clone().sub(a);
+    const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(d.length() - r, 0.001), 4, 10), m);
+    c.position.copy(a).add(b).multiplyScalar(0.5);
+    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    fist.add(c);
+  };
+  // Fingers wrap the grip: angle 0 is the palm side (towards the wrist, +z),
+  // growing over the outside (+x), under the grip and back to the palm.
+  const at = (deg: number, r: number, y: number) =>
+    new THREE.Vector3(Math.sin((deg * Math.PI) / 180) * r, y, Math.cos((deg * Math.PI) / 180) * r);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.034 - i * 0.0225;
+    const t = 0.0118 - i * 0.0007;
+    const R = gripR + t * 0.95;
+    const joints = [at(40, R + 0.006, y), at(130, R, y), at(215, R, y), at(290, R * 0.92, y)];
+    for (let k = 0; k < 3; k++) bone(joints[k], joints[k + 1], t, k === 0 ? plate : mat);
+    // Knuckle.
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(t * 1.15, 10, 8), plate);
+    kn.position.copy(joints[0]);
+    fist.add(kn);
+  }
+  // Back of the hand: a rounded plate from the knuckles up to the wrist.
+  const len = Math.max(reach, 0.05);
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.042, 0.094, len, 3, 0.014), mat);
+  palm.position.set(0.006, 0.0, len / 2 + gripR * 0.6);
+  fist.add(palm);
+  const back = new THREE.Mesh(new RoundedBoxGeometry(0.012, 0.084, len * 0.8, 2, 0.005), plate);
+  back.position.set(0.028, 0.0, len / 2 + 0.01);
+  fist.add(back);
+  // Thumb: from the palm, folded over the index finger towards the guard.
+  bone(new THREE.Vector3(-0.022, 0.03, 0.03), new THREE.Vector3(-0.026, 0.055, -0.004), 0.0125, plate);
+  bone(new THREE.Vector3(-0.026, 0.055, -0.004), new THREE.Vector3(-0.012, 0.058, -0.03), 0.011, mat);
+  fist.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  root.add(fist);
+  root.updateMatrixWorld(true);
+  return fist;
 }
