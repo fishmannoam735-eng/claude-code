@@ -36,6 +36,15 @@ export class Hero {
   /** Pose adjustments that turn the A-pose into a relaxed stance. */
   private base = new Map<string, THREE.Quaternion>();
   ready = false;
+  private restAnkleY: number | null = null;
+  private tmpV = new THREE.Vector3();
+
+  private ankleY(name: string): number {
+    const j = this.joints.get(name);
+    if (!j) return 0;
+    j.bone.getWorldPosition(this.tmpV);
+    return this.root.worldToLocal(this.tmpV).y;
+  }
 
   constructor(textureSize: number) {
     this.sword = buildSword(textureSize);
@@ -170,7 +179,10 @@ export class Hero {
       const hip = lerp(curve(WALK_HIP, t), curve(RUN_HIP, t), run) * amp;
       const knee = lerp(curve(WALK_KNEE, t), curve(RUN_KNEE, t), run) * amp + 3;
       const ankle = lerp(curve(WALK_ANKLE, t), curve(RUN_ANKLE, t), run) * amp;
-      this.setJoint(`${side}UpLeg`, this.qx(-hip * D));
+      // Feet fall close to one line under the body when walking, as people do;
+      // the armour's wide hips otherwise make him walk with his legs apart.
+      const inward = (2.5 + moving * 3.5) * D * (side === 'Left' ? -1 : 1);
+      this.setJoint(`${side}UpLeg`, this.qx(-hip * D, 0, inward));
       this.setJoint(`${side}Leg`, this.qx(knee * D));
       // Keep the sole level with the ground: undo thigh and knee, then add ankle.
       this.setJoint(`${side}Foot`, this.qx((hip - knee - ankle) * D * 0.85));
@@ -199,13 +211,15 @@ export class Hero {
     this.setJoint('neck', this.qx(-lean * 0.6, turn * 0.3, 0));
     this.setJoint('Head', this.qx(-lean * 0.4 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
-    // Height of the hips over the stride: walking rises over the standing leg
-    // (twice a stride); running dips on landing and rises in flight.
+    // Keep the standing foot on the ground: drop or raise the whole body so
+    // the lower ankle sits at its standing height. This also gives the natural
+    // rise and fall of the hips over a stride.
     if (this.model) {
-      const twice = (this.phase * 2) % 1;
-      const walkY = -Math.cos(twice * Math.PI * 2) * 0.022 - 0.012;
-      const runY = -Math.cos(((twice + 0.85) % 1) * Math.PI * 2) * 0.04 - 0.05;
-      this.model.position.y = lerp(walkY, runY, run) * moving + breathe * 0.004;
+      this.model.position.y = 0;
+      this.root.updateMatrixWorld(true);
+      const lo = Math.min(this.ankleY('LeftFoot'), this.ankleY('RightFoot'));
+      if (this.restAnkleY === null) this.restAnkleY = lo;
+      this.model.position.y = this.restAnkleY - lo + breathe * 0.004;
     }
   }
 
@@ -328,8 +342,8 @@ export function placeholderHero(): THREE.Group {
 
 // Gait curves: [stride fraction, degrees]. 0 = this foot touches down.
 // Walk: stance until about 0.6, then swing.
-const WALK_HIP: [number, number][] = [[0, 24], [0.15, 18], [0.5, -12], [0.6, -8], [0.75, 14], [0.88, 27], [1, 24]];
-const WALK_KNEE: [number, number][] = [[0, 3], [0.15, 17], [0.4, 4], [0.6, 38], [0.72, 60], [0.88, 22], [1, 3]];
+const WALK_HIP: [number, number][] = [[0, 24], [0.15, 18], [0.5, -11], [0.6, -5], [0.72, 16], [0.88, 26], [1, 24]];
+const WALK_KNEE: [number, number][] = [[0, 3], [0.15, 15], [0.4, 4], [0.6, 32], [0.71, 52], [0.86, 20], [1, 3]];
 const WALK_ANKLE: [number, number][] = [[0, 0], [0.08, -6], [0.4, 9], [0.6, -16], [0.72, 2], [1, 0]];
 // Run: short stance (to about 0.35), then a long swing with the heel tucked high.
 const RUN_HIP: [number, number][] = [[0, 26], [0.15, 10], [0.35, -18], [0.45, -14], [0.7, 30], [0.85, 40], [1, 26]];
