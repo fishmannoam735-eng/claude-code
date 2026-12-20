@@ -24,7 +24,7 @@ triangles.
 
 | Part | Source |
 |---|---|
-| Hero | `public/models/hero.glb`: made on Higgsfield (Meshy 7, image to 3D, rigged) from `art-source/hero-a-pose.jpg`. Textures shrunk from 2048 PNG to 1024 WebP (13.6 MB → 2.2 MB); the original is `art-source/hero-original.glb`. |
+| Hero | `public/models/hero.gltf.json`: made on Higgsfield (Meshy 7, image to 3D, rigged) from `art-source/hero-a-pose.jpg`. Textures shrunk from 2048 PNG to 1024 WebP (13.6 MB → 2.2 MB, `art-source/hero.glb`), then written as one JSON glTF so the artifact host can serve it. The original is `art-source/hero-original.glb`. |
 | Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
 | Title art | `src/assets/title.jpg`, made in Gemini. |

@@ -101,7 +101,7 @@ async function load() {
   const hero = new Hero(q.textureSize);
   let heroObj: THREE.Object3D = hero.root;
   try {
-    await hero.load(new URL('models/hero.glb', location.href).href, (f) => setProgress(0.62 + f * 0.3));
+    await hero.load(new URL('models/hero.gltf.json', location.href).href, (f) => setProgress(0.62 + f * 0.3));
   } catch (e) {
     console.warn('Hero model failed to load; using a stand-in.', e);
     heroObj = placeholderHero();
