@@ -170,7 +170,7 @@ export class Hero {
     const moving = Math.min(speed / 1.2, 1);
     const run = smooth01((speed - 2.4) / 1.8);
     // Strides per second (one stride = a step with each foot).
-    const cadence = lerp(0.62 + speed * 0.2, 1.25 + speed * 0.06, run);
+    const cadence = lerp(0.5 + speed * 0.2, 1.2 + speed * 0.06, run);
     if (moving > 0.02) this.phase = (this.phase + dt * cadence) % 1;
     this.time += dt;
     const breathe = Math.sin(this.time * 1.6) * (1 - moving);
@@ -197,10 +197,14 @@ export class Hero {
 
     // Arms swing against the legs: the left arm comes forward with the right leg.
     const lt = this.phase;
-    const armAmp = moving * lerp(16, 32, run) * D;
-    const leftSwing = -Math.cos(lt * Math.PI * 2) * armAmp;
+    const armAmp = moving * lerp(16, 26, run) * D;
+    // Running arms swing further back than forward (the swing is shifted
+    // back), so the hand stays below the chest.
+    const leftSwing = (-Math.cos(lt * Math.PI * 2) - run * 0.35) * armAmp;
+    // Elbow bends a little more as the arm comes forward (smoothly, no corner).
+    const fwd = Math.log(1 + Math.exp(leftSwing / 0.08)) * 0.08;
     this.setJoint('LeftArm', this.qx(-leftSwing, 0, breathe * 0.02));
-    this.setJoint('LeftForeArm', this.qx(-(lerp(14, 75, run * moving) * D + Math.max(0, leftSwing) * 0.5)));
+    this.setJoint('LeftForeArm', this.qx(-(lerp(14, 62, run * moving) * D + fwd * lerp(0.5, 0.25, run))));
     // Sword arm: steadier, elbow a little bent to carry the weight.
     // When running the sword is carried low and trailing, not pumped.
     const rightSwing = Math.cos(lt * Math.PI * 2) * armAmp * lerp(0.45, 0.25, run);
@@ -210,7 +214,7 @@ export class Hero {
     this.setJoint('RightHand', this.swordWrist);
 
     // Body: slight lean, the pelvis turns with the forward leg, shoulders counter it.
-    const lean = moving * lerp(3, 9, run) * D;
+    const lean = moving * lerp(3, 12, run) * D;
     const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(3, 6, run) * D;
     // No side-to-side roll: with the heavy armour it reads as a waddle.
     const tilt = 0;
@@ -239,7 +243,12 @@ export class Hero {
       }
       const target = this.restAnkleY - lo;
       // Follow quickly but never jump.
-      this.bodyY = dt > 0 ? this.bodyY + (target - this.bodyY) * (1 - Math.exp(-dt * 18)) : target;
+      // Running: a smooth bounce (low as each foot takes the weight, high in
+      // the air between steps) instead of pinning a foot, which jerks.
+      const step = (this.phase * 2 + 1) % 1; // 0 when a foot touches down
+      const runY = -0.045 - Math.cos((step - 0.17) * Math.PI * 2) * 0.03;
+      const want = lerp(target, runY, run * moving);
+      this.bodyY = dt > 0 ? this.bodyY + (want - this.bodyY) * (1 - Math.exp(-dt * 18)) : want;
       this.model.position.y = this.bodyY + breathe * 0.004;
     }
   }
@@ -373,12 +382,12 @@ export function placeholderHero(): THREE.Group {
 
 // Gait curves: [stride fraction, degrees]. 0 = this foot touches down.
 // Walk: stance until about 0.6, then swing.
-const WALK_HIP: [number, number][] = [[0, 24], [0.15, 18], [0.5, -11], [0.6, -5], [0.72, 16], [0.88, 26], [1, 24]];
+const WALK_HIP: [number, number][] = [[0, 31], [0.15, 24], [0.5, -15], [0.6, -8], [0.72, 20], [0.88, 33], [1, 31]];
 const WALK_KNEE: [number, number][] = [[0, 3], [0.15, 15], [0.4, 4], [0.6, 32], [0.71, 52], [0.86, 20], [1, 3]];
 const WALK_ANKLE: [number, number][] = [[0, 0], [0.08, -6], [0.4, 9], [0.6, -16], [0.72, 2], [1, 0]];
 // Run: short stance (to about 0.35), then a long swing with the heel tucked high.
 const RUN_HIP: [number, number][] = [[0, 26], [0.15, 10], [0.35, -18], [0.45, -14], [0.7, 30], [0.85, 40], [1, 26]];
-const RUN_KNEE: [number, number][] = [[0, 22], [0.12, 40], [0.33, 16], [0.5, 80], [0.62, 105], [0.8, 70], [0.92, 30], [1, 22]];
+const RUN_KNEE: [number, number][] = [[0, 24], [0.15, 38], [0.35, 22], [0.5, 70], [0.63, 92], [0.78, 66], [0.9, 36], [1, 24]];
 const RUN_ANKLE: [number, number][] = [[0, 4], [0.12, 14], [0.33, -22], [0.5, -8], [1, 4]];
 
 /** Smooth (Catmull-Rom) interpolation through looping keyframes. */
