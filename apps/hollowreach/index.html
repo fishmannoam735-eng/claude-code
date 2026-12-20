@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0d0e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Hollowreach</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- Title screen -->
+    <section id="title">
+      <div class="title-art"></div>
+      <div class="title-shade"></div>
+      <div class="title-content">
+        <h1>Hollowreach</h1>
+        <p class="subtitle">World test</p>
+        <button id="start" type="button" disabled>Loading…</button>
+        <div id="progress"><div id="progress-bar"></div></div>
+        <p class="controls-hint" id="controls-hint"></p>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <div id="hud" hidden>
+      <div id="perf">
+        <span id="fps">–</span>
+        <span id="perf-detail"></span>
+      </div>
+      <div id="quality" role="group" aria-label="Quality">
+        <button data-q="auto">Auto</button>
+        <button data-q="low">Low</button>
+        <button data-q="medium">Med</button>
+        <button data-q="high">High</button>
+      </div>
+      <p id="hint"></p>
+      <div id="stick"><div id="stick-knob"></div></div>
+    </div>
+
+    <div id="rotate">Turn your phone sideways</div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

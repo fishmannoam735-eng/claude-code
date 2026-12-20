@@ -1,0 +1,280 @@
+import * as THREE from 'three';
+import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
+import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
+import { buildTerrain } from './terrain';
+import { buildProps } from './props';
+import { buildEffects } from './effects';
+import { Hero, placeholderHero } from './hero';
+import { Input } from './input';
+import { Player } from './player';
+import { buildPost, type Post } from './post';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+const tier: Tier = guessTier();
+const auto = isAutoQuality();
+const q = { ...TIERS[tier] };
+const touch = isTouchDevice();
+
+// ---------------------------------------------------------------- renderer
+
+const canvas = $<HTMLCanvasElement>('game');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: q.antialias,
+  powerPreference: 'high-performance',
+  stencil: false,
+});
+let pixelRatio = Math.min(devicePixelRatio, q.pixelRatio);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = q.shadows;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.info.autoReset = false;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(FOG_COLOR, q.fogDensity);
+const camera = new THREE.PerspectiveCamera(touch ? 62 : 55, innerWidth / innerHeight, 0.1, 1400);
+
+// ---------------------------------------------------------------- loading
+
+const bar = $('progress-bar');
+const startBtn = $<HTMLButtonElement>('start');
+const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
+
+$('controls-hint').textContent = touch
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look'
+  : 'WASD: move · Shift: run · Mouse: look';
+
+let player: Player;
+let effects: ReturnType<typeof buildEffects>;
+let sky: ReturnType<typeof makeSky>;
+let post: Post | null = null;
+let sun: THREE.DirectionalLight;
+let fill: THREE.DirectionalLight;
+let grassMat: THREE.MeshStandardMaterial | null = null;
+
+async function load() {
+  // Each step yields so the progress bar can paint.
+  sky = makeSky(true);
+  scene.add(sky.mesh);
+  scene.environment = makeEnvironment(renderer);
+  scene.environmentIntensity = 0.9;
+  setProgress(0.08);
+  await nextFrame();
+
+  // Light: a low warm sun behind the haze, and a cold fill from the clouds.
+  sun = new THREE.DirectionalLight(0xffc49a, 2.4);
+  sun.castShadow = q.shadows;
+  sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
+  const sd = q.shadowDistance / 2;
+  Object.assign(sun.shadow.camera, { left: -sd, right: sd, top: sd, bottom: -sd, near: 1, far: 260 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight(0x6a7280, 0x3a322a, 1.1));
+  // A soft fill from the camera's side so the hero reads against the bright
+  // horizon instead of becoming a black cut-out. Casts no shadow.
+  fill = new THREE.DirectionalLight(0xaab4c4, 1.4);
+  scene.add(fill, fill.target);
+
+  scene.add(buildTerrain(q));
+  setProgress(0.3);
+  await nextFrame();
+
+  const props = buildProps(q);
+  scene.add(props.root);
+  grassMat = props.grassMaterial;
+  setProgress(0.55);
+  await nextFrame();
+
+  effects = buildEffects(q);
+  scene.add(effects.group);
+  setProgress(0.62);
+  await nextFrame();
+
+  // The hero.
+  const hero = new Hero(q.textureSize);
+  let heroObj: THREE.Object3D = hero.root;
+  try {
+    await hero.load(new URL('models/hero.glb', location.href).href, (f) => setProgress(0.62 + f * 0.3));
+  } catch (e) {
+    console.warn('Hero model failed to load; using a stand-in.', e);
+    heroObj = placeholderHero();
+  }
+  scene.add(heroObj);
+  player = new Player(camera, heroObj, hero.ready ? hero : null);
+
+  if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom);
+
+  // Compile shaders now rather than on the first frames of play.
+  player.update(0.016, new Input(document.createElement('canvas')));
+  renderer.compile(scene, camera);
+  setProgress(1);
+
+  startBtn.disabled = false;
+  startBtn.textContent = touch ? 'Tap to begin' : 'Begin';
+}
+
+// ---------------------------------------------------------------- HUD
+
+const fpsEl = $('fps');
+const detailEl = $('perf-detail');
+const hintEl = $('hint');
+
+function markQuality() {
+  const current = auto ? 'auto' : tier;
+  document.querySelectorAll<HTMLButtonElement>('#quality button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.q === current);
+    b.onclick = () => {
+      localStorage.setItem('hr.quality', b.dataset.q!);
+      const url = new URL(location.href);
+      url.searchParams.delete('q');
+      location.replace(url.href);
+    };
+  });
+}
+
+// ---------------------------------------------------------------- loop
+
+let input: Input;
+let last = performance.now();
+let frames = 0;
+let acc = 0;
+let lowFor = 0;
+let highFor = 0;
+let shadowsOn = q.shadows;
+let bloomOn = q.bloom;
+const maxRatio = Math.min(devicePixelRatio, q.pixelRatio);
+const minRatio = Math.min(0.6, maxRatio);
+const tierName: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+function adapt(fps: number) {
+  // Only in Auto: step down while slow, step back up while comfortably fast.
+  if (!auto) return;
+  if (fps < 30) {
+    lowFor++;
+    highFor = 0;
+  } else if (fps > 56) {
+    highFor++;
+    lowFor = 0;
+  } else {
+    lowFor = highFor = 0;
+  }
+  if (lowFor >= 3) {
+    lowFor = 0;
+    if (pixelRatio > minRatio + 0.01) setRatio(Math.max(minRatio, pixelRatio - 0.15));
+    else if (bloomOn) {
+      bloomOn = false;
+      post?.setBloom(false);
+    } else if (shadowsOn) {
+      shadowsOn = false;
+      sun.castShadow = false;
+    }
+  } else if (highFor >= 6 && pixelRatio < maxRatio - 0.01) {
+    highFor = 0;
+    setRatio(Math.min(maxRatio, pixelRatio + 0.1));
+  }
+}
+
+function setRatio(r: number) {
+  pixelRatio = r;
+  renderer.setPixelRatio(r);
+  post?.setSize(innerWidth, innerHeight);
+}
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  const t = now / 1000;
+
+  player.update(dt, input);
+  effects.update(dt, t, camera);
+  sky.material.uniforms.uTime.value = t;
+  sky.mesh.position.copy(camera.position);
+  if (grassMat) grassMat.userData.uTime.value = t;
+
+  // Shadows follow the hero, snapped to texels so they do not shimmer.
+  const texel = q.shadowDistance / q.shadowMapSize;
+  const fx = Math.round(player.pos.x / texel) * texel;
+  const fz = Math.round(player.pos.z / texel) * texel;
+  sun.target.position.set(fx, player.pos.y, fz);
+  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 120);
+  // The real sun is low on the horizon; the shadow light comes a little
+  // higher so shadows stay readable rather than stretching for 50 m.
+  sun.position.y += 45;
+
+  fill.target.position.set(player.pos.x, player.pos.y + 1, player.pos.z);
+  fill.position.copy(camera.position).add(new THREE.Vector3(0, 3, 0));
+
+  renderer.info.reset();
+  if (post) post.render(t);
+  else renderer.render(scene, camera);
+
+  frames++;
+  acc += dt;
+  if (acc >= 0.5) {
+    const fps = frames / acc;
+    const ms = (acc / frames) * 1000;
+    fpsEl.textContent = `${Math.round(fps)} FPS`;
+    fpsEl.className = fps >= 50 ? 'good' : fps >= 30 ? 'ok' : 'bad';
+    const info = renderer.info.render;
+    detailEl.textContent =
+      `${ms.toFixed(1)} ms · ${auto ? 'Auto→' : ''}${tierName[tier]}\n` +
+      `res ${pixelRatio.toFixed(2)}x · ${shadowsOn ? 'shadows' : 'no shadows'}${bloomOn ? ' · bloom' : ''}\n` +
+      `${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`;
+    adapt(fps);
+    frames = 0;
+    acc = 0;
+  }
+}
+
+function begin() {
+  const title = $('title');
+  title.classList.add('gone');
+  setTimeout(() => (title.style.display = 'none'), 1300);
+  $('hud').hidden = false;
+  document.body.classList.add('playing');
+  markQuality();
+  hintEl.textContent = touch
+    ? 'Left thumb to move · push to the edge to run · right thumb to look'
+    : 'WASD to move · Shift to run · click, then move the mouse to look';
+  setTimeout(() => hintEl.classList.add('gone'), 7000);
+  if (touch) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
+      .lock?.('landscape')
+      .catch(() => {});
+  }
+  input = new Input(canvas);
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+
+startBtn.addEventListener('click', begin, { once: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  post?.setSize(innerWidth, innerHeight);
+});
+
+load().catch((e) => {
+  console.error(e);
+  startBtn.textContent = 'Could not start: ' + (e instanceof Error ? e.message : String(e));
+});
+
+// For automated checks.
+(window as unknown as { __hr: unknown }).__hr = {
+  get player() {
+    return player;
+  },
+  renderer,
+  begin,
+};

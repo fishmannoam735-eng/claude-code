@@ -1,0 +1,102 @@
+// Flat (top-down) collision: the player is a circle on the ground, and every
+// solid thing is a circle, a thick line segment or a rotated box. Stored in a
+// grid so each frame only checks what is nearby.
+
+type Shape =
+  | { kind: 'circle'; x: number; z: number; r: number }
+  | { kind: 'segment'; ax: number; az: number; bx: number; bz: number; r: number }
+  | { kind: 'box'; x: number; z: number; hw: number; hd: number; cos: number; sin: number };
+
+const CELL = 16;
+
+class Colliders {
+  private grid = new Map<string, Shape[]>();
+
+  private add(shape: Shape, minX: number, minZ: number, maxX: number, maxZ: number) {
+    for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++)
+      for (let cz = Math.floor(minZ / CELL); cz <= Math.floor(maxZ / CELL); cz++) {
+        const k = `${cx},${cz}`;
+        let list = this.grid.get(k);
+        if (!list) this.grid.set(k, (list = []));
+        list.push(shape);
+      }
+  }
+
+  circle(x: number, z: number, r: number) {
+    this.add({ kind: 'circle', x, z, r }, x - r, z - r, x + r, z + r);
+  }
+
+  segment(ax: number, az: number, bx: number, bz: number, r: number) {
+    this.add(
+      { kind: 'segment', ax, az, bx, bz, r },
+      Math.min(ax, bx) - r,
+      Math.min(az, bz) - r,
+      Math.max(ax, bx) + r,
+      Math.max(az, bz) + r,
+    );
+  }
+
+  /** Box centred at (x, z), half sizes hw (along x) and hd (along z), turned by rot (radians, like rotation.y). */
+  box(x: number, z: number, hw: number, hd: number, rot: number) {
+    const ext = Math.hypot(hw, hd);
+    this.add(
+      { kind: 'box', x, z, hw, hd, cos: Math.cos(rot), sin: Math.sin(rot) },
+      x - ext,
+      z - ext,
+      x + ext,
+      z + ext,
+    );
+  }
+
+  /** Push a circle of radius r at p out of everything it overlaps. Mutates p. */
+  resolve(p: { x: number; z: number }, r: number) {
+    const k = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
+    const list = this.grid.get(k);
+    if (!list) return;
+    for (let iter = 0; iter < 2; iter++) {
+      for (const s of list) {
+        if (s.kind === 'circle') {
+          pushFromPoint(p, s.x, s.z, s.r + r);
+        } else if (s.kind === 'segment') {
+          const dx = s.bx - s.ax;
+          const dz = s.bz - s.az;
+          const len2 = dx * dx + dz * dz || 1;
+          let t = ((p.x - s.ax) * dx + (p.z - s.az) * dz) / len2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          pushFromPoint(p, s.ax + dx * t, s.az + dz * t, s.r + r);
+        } else {
+          // Into box space (rotation.y turns +x towards -z).
+          const lx = (p.x - s.x) * s.cos - (p.z - s.z) * s.sin;
+          const lz = (p.x - s.x) * s.sin + (p.z - s.z) * s.cos;
+          const cx = Math.max(-s.hw, Math.min(s.hw, lx));
+          const cz = Math.max(-s.hd, Math.min(s.hd, lz));
+          const wx = s.x + cx * s.cos + cz * s.sin;
+          const wz = s.z - cx * s.sin + cz * s.cos;
+          if (cx === lx && cz === lz) {
+            // Centre inside the box: push out through the nearest side.
+            const ox = s.hw - Math.abs(lx);
+            const oz = s.hd - Math.abs(lz);
+            const nlx = ox < oz ? Math.sign(lx) * (s.hw + r) : lx;
+            const nlz = ox < oz ? lz : Math.sign(lz) * (s.hd + r);
+            p.x = s.x + nlx * s.cos + nlz * s.sin;
+            p.z = s.z - nlx * s.sin + nlz * s.cos;
+          } else {
+            pushFromPoint(p, wx, wz, r);
+          }
+        }
+      }
+    }
+  }
+}
+
+function pushFromPoint(p: { x: number; z: number }, x: number, z: number, minDist: number) {
+  const dx = p.x - x;
+  const dz = p.z - z;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= minDist * minDist) return;
+  const d = Math.sqrt(d2) || 1e-4;
+  p.x = x + (dx / d) * minDist;
+  p.z = z + (dz / d) * minDist;
+}
+
+export const colliders = new Colliders();
