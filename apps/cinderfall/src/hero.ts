@@ -106,8 +106,18 @@ export class Hero {
       const cur = this.dirOf(arm, fore);
       // Which way is "out"? Use the sign of the current direction's x.
       const outX = Math.sign(cur.x) || s;
-      const target = new THREE.Vector3(outX * 0.2, -1, 0.06).normalize();
+      // Just clear of the armour at the hips, not held out.
+      const target = new THREE.Vector3(outX * 0.1, -1, 0.04).normalize();
       this.base.set(arm, new THREE.Quaternion().setFromUnitVectors(cur, target));
+    }
+    // Legs: the A-pose stands wide; bring each thigh under the hip.
+    for (const side of ['Left', 'Right'] as const) {
+      const up = `${side}UpLeg`;
+      const knee = `${side}Leg`;
+      if (!this.joints.has(up) || !this.joints.has(knee)) continue;
+      const cur = this.dirOf(up, knee);
+      const target = new THREE.Vector3(Math.sign(cur.x) * 0.015, -1, 0).normalize();
+      this.base.set(up, new THREE.Quaternion().setFromUnitVectors(cur, target));
     }
   }
 
