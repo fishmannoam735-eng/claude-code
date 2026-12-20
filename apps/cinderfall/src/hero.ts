@@ -37,6 +37,8 @@ export class Hero {
   private base = new Map<string, THREE.Quaternion>();
   ready = false;
   private restAnkleY: number | null = null;
+  private animSpeed = 0;
+  private bodyY = 0;
   private tmpV = new THREE.Vector3();
 
   private ankleY(name: string): number {
@@ -217,9 +219,20 @@ export class Hero {
     if (this.model) {
       this.model.position.y = 0;
       this.root.updateMatrixWorld(true);
-      const lo = Math.min(this.ankleY('LeftFoot'), this.ankleY('RightFoot'));
-      if (this.restAnkleY === null) this.restAnkleY = lo;
-      this.model.position.y = this.restAnkleY - lo + breathe * 0.004;
+      // A soft minimum of the two ankles, so the hand-over from one standing
+      // foot to the other is a curve, not a corner.
+      const a = this.ankleY('LeftFoot');
+      const b = this.ankleY('RightFoot');
+      const k = 0.025;
+      const lo = Math.min(a, b) - k * Math.log(1 + Math.exp(-Math.abs(a - b) / k));
+      if (this.restAnkleY === null) {
+        this.restAnkleY = lo;
+        this.bodyY = 0;
+      }
+      const target = this.restAnkleY - lo;
+      // Follow quickly but never jump.
+      this.bodyY = dt > 0 ? this.bodyY + (target - this.bodyY) * (1 - Math.exp(-dt * 18)) : target;
+      this.model.position.y = this.bodyY + breathe * 0.004;
     }
   }
 
@@ -269,7 +282,10 @@ export class Hero {
 
   update(dt: number, speed: number) {
     if (!this.ready) return;
-    this.applyPose(speed, dt);
+    // Ease the speed the animation sees, so starting, stopping and switching
+    // between walk and run blend over a few frames instead of snapping.
+    this.animSpeed += (speed - this.animSpeed) * (1 - Math.exp(-dt * 7));
+    this.applyPose(this.animSpeed, dt);
   }
 }
 
