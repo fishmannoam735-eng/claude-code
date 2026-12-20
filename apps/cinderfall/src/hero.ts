@@ -37,9 +37,8 @@ export class Hero {
   }
 
   async load(url: string, onProgress?: (f: number) => void): Promise<void> {
-    const gltf = await new GLTFLoader().loadAsync(url, (e) => {
-      if (e.total) onProgress?.(e.loaded / e.total);
-    });
+    const glb = await fetchAsGlb(url, onProgress);
+    const gltf = await new GLTFLoader().parseAsync(glb, '');
     const model = gltf.scene;
     model.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
@@ -218,6 +217,62 @@ export class Hero {
     if (!this.ready) return;
     this.applyPose(speed, dt);
   }
+}
+
+/**
+ * The model is stored as a glTF JSON file with its binary data inlined as one
+ * base64 data: URI (the artifact host serves .json but not .glb). The host's
+ * security policy blocks fetching data: URIs, which is what the glTF loader
+ * would do with it, so decode it here and hand the loader a GLB in memory.
+ */
+async function fetchAsGlb(url: string, onProgress?: (f: number) => void): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Hero model: HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 3_000_000;
+  let text: string;
+  if (res.body) {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      onProgress?.(Math.min(got / total, 1));
+    }
+    text = new TextDecoder().decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
+  } else {
+    text = await res.text();
+  }
+  const json = JSON.parse(text);
+  const uri: string = json.buffers?.[0]?.uri ?? '';
+  const comma = uri.indexOf(',');
+  if (!uri.startsWith('data:') || comma < 0) throw new Error('Hero model: no embedded buffer');
+  const b64 = atob(uri.slice(comma + 1));
+  const bin = new Uint8Array(b64.length);
+  for (let i = 0; i < b64.length; i++) bin[i] = b64.charCodeAt(i);
+  json.buffers[0] = { byteLength: bin.length };
+
+  // GLB container: header, JSON chunk (padded with spaces), BIN chunk (padded with zeros).
+  const enc = new TextEncoder().encode(JSON.stringify(json));
+  const jsonLen = (enc.length + 3) & ~3;
+  const binLen = (bin.length + 3) & ~3;
+  const out = new ArrayBuffer(12 + 8 + jsonLen + 8 + binLen);
+  const dv = new DataView(out);
+  const u8 = new Uint8Array(out);
+  dv.setUint32(0, 0x46546c67, true); // 'glTF'
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, out.byteLength, true);
+  dv.setUint32(12, jsonLen, true);
+  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  u8.set(enc, 20);
+  u8.fill(0x20, 20 + enc.length, 20 + jsonLen);
+  const binAt = 20 + jsonLen;
+  dv.setUint32(binAt, binLen, true);
+  dv.setUint32(binAt + 4, 0x004e4942, true); // 'BIN'
+  u8.set(bin, binAt + 8);
+  return out;
 }
 
 /** A stand-in figure if the model cannot load (old phone, no network). */

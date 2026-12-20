@@ -105,6 +105,8 @@ async function load() {
   } catch (e) {
     console.warn('Hero model failed to load; using a stand-in.', e);
     heroObj = placeholderHero();
+    // Say so on screen, so a stand-in is never mistaken for the real hero.
+    $('controls-hint').textContent = `Hero model did not load (${e instanceof Error ? e.message : String(e)}); showing a stand-in.`;
   }
   scene.add(heroObj);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
