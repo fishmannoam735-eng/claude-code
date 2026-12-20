@@ -387,6 +387,8 @@ export class Hero {
     // Collarbones rest unless a swing lifts them (set again below).
     this.setJoint('RightShoulder', null);
     this.setJoint('LeftShoulder', null);
+    // The left hand rests too (a two-handed swing turns it).
+    this.setJoint('LeftHand', null);
     // A swing turns the shoulders into the cut and leans the body behind it.
     const ay = aw * atk.yaw * D;
     const al = aw * atk.lean * D;
