@@ -43,6 +43,15 @@ export class Player {
     return this.heroAnim;
   }
 
+  /** Put the real hero in place of the stand-in once it has loaded. */
+  swapHero(obj: THREE.Object3D, anim: Hero) {
+    this.hero.parent?.add(obj);
+    this.hero.removeFromParent();
+    this.hero = obj;
+    this.heroAnim = anim;
+    anim.combat = this.combat;
+  }
+
   update(dt: number, input: Input) {
     // Look.
     const look = input.consumeLook();

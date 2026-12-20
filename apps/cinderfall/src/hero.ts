@@ -686,7 +686,23 @@ export class Hero {
  * would do with it, so decode it here and hand the loader a GLB in memory.
  */
 async function fetchAsGlb(url: string, onProgress?: (f: number) => void): Promise<ArrayBuffer> {
-  const res = await fetch(url);
+  // A phone on a weak connection can drop a 3 MB download part way: try again
+  // a few times before giving up.
+  let last: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await fetchAsGlbOnce(url, onProgress, attempt > 0);
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+  throw last;
+}
+
+async function fetchAsGlbOnce(url: string, onProgress: ((f: number) => void) | undefined, fresh: boolean): Promise<ArrayBuffer> {
+  // On a retry, skip any half-stored copy in the cache.
+  const res = await fetch(url, fresh ? { cache: 'reload' } : undefined);
   if (!res.ok) throw new Error(`Hero model: HTTP ${res.status}`);
   const total = Number(res.headers.get('content-length')) || 3_000_000;
   let text: string;
@@ -705,6 +721,7 @@ async function fetchAsGlb(url: string, onProgress?: (f: number) => void): Promis
   } else {
     text = await res.text();
   }
+  if (res.headers.get('content-length') && text.length < total * 0.98) throw new Error(`Hero model: download cut short (${text.length} of ${total} bytes)`);
   const json = JSON.parse(text);
   const uri: string = json.buffers?.[0]?.uri ?? '';
   const comma = uri.indexOf(',');

@@ -60,6 +60,8 @@ let post: Post | null = null;
 let sun: THREE.DirectionalLight;
 let fill: THREE.DirectionalLight;
 let grassMat: THREE.MeshStandardMaterial | null = null;
+/** Why the knight model failed to load, shown in the game until it loads. */
+let heroError = '';
 let dummy: Dummy;
 const burst = new Burst();
 const trail = new Trail();
@@ -109,15 +111,35 @@ async function load() {
   await nextFrame();
 
   // The hero.
-  const hero = new Hero(q.textureSize);
+  const heroUrl = new URL('models/hero.gltf.json', location.href).href;
+  let hero = new Hero(q.textureSize);
   let heroObj: THREE.Object3D = hero.root;
   try {
-    await hero.load(new URL('models/hero.gltf.json', location.href).href, (f) => setProgress(0.62 + f * 0.3));
+    await hero.load(heroUrl, (f) => setProgress(0.62 + f * 0.3));
   } catch (e) {
     console.warn('Hero model failed to load; using a stand-in.', e);
     heroObj = placeholderHero();
+    heroError = e instanceof Error ? e.message : String(e);
     // Say so on screen, so a stand-in is never mistaken for the real hero.
-    $('controls-hint').textContent = `Hero model did not load (${e instanceof Error ? e.message : String(e)}); showing a stand-in.`;
+    $('controls-hint').textContent = `Knight model did not load (${heroError}); showing a stand-in and trying again.`;
+    // Keep trying in the background; swap the knight in when he arrives.
+    const retry = async (n: number) => {
+      const h = new Hero(q.textureSize);
+      try {
+        await h.load(heroUrl);
+        hero = h;
+        heroError = '';
+        renderer.compile(scene, camera);
+        player.swapHero(h.root, h);
+        hintEl.textContent = 'Knight model loaded.';
+        hintEl.classList.remove('gone');
+        setTimeout(() => hintEl.classList.add('gone'), 3000);
+      } catch (e2) {
+        heroError = e2 instanceof Error ? e2.message : String(e2);
+        if (n < 6) setTimeout(() => retry(n + 1), 4000);
+      }
+    };
+    setTimeout(() => retry(1), 3000);
   }
   scene.add(heroObj);
   // A training dummy a few steps ahead of where you start.
@@ -349,7 +371,9 @@ function begin() {
   hintEl.textContent = touch
     ? 'Left thumb to move · right thumb to look · buttons on the right: light and heavy attack'
     : 'WASD move · Shift run · mouse look · left click light attack · right click heavy attack';
-  setTimeout(() => hintEl.classList.add('gone'), 7000);
+  if (heroError) {
+    hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
+  } else setTimeout(() => hintEl.classList.add('gone'), 7000);
   if (touch) {
     document.documentElement.requestFullscreen?.().catch(() => {});
     (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
