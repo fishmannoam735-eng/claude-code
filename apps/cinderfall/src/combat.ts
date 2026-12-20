@@ -41,6 +41,8 @@ export interface AttackDef {
   twoHand: boolean;
   /** How low the hips sink (metres) at the moment of the strike. */
   drop: number;
+  /** Foot steps: the foot moves during t0..t1 to `to` metres ahead of the hips (where the hips are at t1). */
+  steps: { foot: 'Left' | 'Right'; t0: number; t1: number; to: number; lift: number }[];
 }
 
 const n3 = (x: number, y: number, z: number): [number, number, number] => {
@@ -50,71 +52,87 @@ const n3 = (x: number, y: number, z: number): [number, number, number] => {
 
 export const ATTACKS: AttackDef[] = [
   {
-    // Light 1: a forehand cut from high on his right, down across to low left.
+    // Light 1: a full forehand cut. The sword goes back over the right
+    // shoulder, comes round through the front and finishes low on the left.
+    // A long sword is heavy: the windup takes its time, then a half step in.
     name: 'light-1',
     heavy: false,
-    dur: 0.66,
+    dur: 0.98,
     ahead: [0, 0, 1],
     side: n3(-0.75, 0.66, 0),
     edge: 1,
     keys: [
-      { t: 0.15, fist: [-0.3, 1.47, 0.02], a: 112, yaw: -28, lean: -2 },
-      { t: 0.27, fist: [-0.1, 1.25, 0.46], a: 0, yaw: 4, lean: 8 },
-      { t: 0.36, fist: [0.13, 0.98, 0.34], a: -72, yaw: 26, lean: 12 },
-      { t: 0.48, fist: [0.06, 1.0, 0.3], a: -62, yaw: 20, lean: 9 },
+      { t: 0.27, fist: [-0.3, 1.5, -0.1], a: 150, yaw: -40, lean: -4 },
+      { t: 0.45, fist: [-0.1, 1.25, 0.48], a: 0, yaw: 5, lean: 10 },
+      { t: 0.57, fist: [0.2, 0.96, 0.3], a: -102, yaw: 38, lean: 14 },
+      { t: 0.72, fist: [0.15, 0.99, 0.27], a: -94, yaw: 32, lean: 11 },
     ],
-    hit: [0.19, 0.34],
-    lunge: [0.14, 0.32, 0.32],
+    hit: [0.35, 0.55],
+    lunge: [0.3, 0.5, 0.3],
+    steps: [
+      { foot: 'Left', t0: 0.3, t1: 0.5, to: 0.2, lift: 0.07 },
+      { foot: 'Right', t0: 0.54, t1: 0.74, to: -0.15, lift: 0.05 },
+    ],
     cost: 18,
     damage: 12,
-    chainAt: 0.3,
+    chainAt: 0.52,
     next: 1,
     twoHand: false,
-    drop: 0.03,
+    drop: 0.04,
   },
   {
-    // Light 2: a backhand cut, low left to high right, coming back across.
+    // Light 2: the full backhand on the way back: from low on the left,
+    // round through the front, up to high on the right.
     name: 'light-2',
     heavy: false,
-    dur: 0.66,
+    dur: 0.98,
     ahead: [0, 0, 1],
     side: n3(0.8, -0.35, 0),
     edge: -1,
     keys: [
-      { t: 0.13, fist: [0.16, 1.05, 0.22], a: 108, yaw: 30, lean: 8 },
-      { t: 0.25, fist: [-0.08, 1.24, 0.5], a: 0, yaw: 0, lean: 8 },
-      { t: 0.34, fist: [-0.34, 1.38, 0.24], a: -78, yaw: -26, lean: 4 },
-      { t: 0.46, fist: [-0.3, 1.3, 0.22], a: -70, yaw: -20, lean: 3 },
+      { t: 0.25, fist: [0.2, 1.0, 0.12], a: 150, yaw: 40, lean: 10 },
+      { t: 0.43, fist: [-0.08, 1.24, 0.5], a: 0, yaw: 0, lean: 8 },
+      { t: 0.55, fist: [-0.36, 1.44, 0.16], a: -110, yaw: -38, lean: 2 },
+      { t: 0.7, fist: [-0.33, 1.4, 0.15], a: -100, yaw: -32, lean: 2 },
     ],
-    hit: [0.17, 0.32],
-    lunge: [0.12, 0.3, 0.3],
+    hit: [0.33, 0.53],
+    lunge: [0.28, 0.48, 0.3],
+    steps: [
+      { foot: 'Left', t0: 0.28, t1: 0.48, to: 0.2, lift: 0.07 },
+      { foot: 'Right', t0: 0.52, t1: 0.72, to: -0.15, lift: 0.05 },
+    ],
     cost: 18,
     damage: 12,
-    chainAt: 0.28,
+    chainAt: 0.52,
     next: 0,
     twoHand: false,
-    drop: 0.03,
+    drop: 0.04,
   },
   {
-    // Heavy: both hands, raised high behind the head, brought straight down.
+    // Heavy: both hands, sword raised behind the head, then a full step
+    // through with the right foot as it comes straight down.
     name: 'heavy',
     heavy: true,
-    dur: 1.28,
+    dur: 1.5,
     ahead: [0, 0, 1],
     side: [0, 1, 0],
     edge: 1,
     keys: [
-      { t: 0.42, fist: [-0.07, 1.74, -0.02], a: 150, yaw: -12, lean: -8 },
-      { t: 0.56, fist: [-0.07, 1.78, -0.05], a: 160, yaw: -14, lean: -10 },
-      { t: 0.7, fist: [-0.05, 1.2, 0.52], a: 2, yaw: 0, lean: 20 },
-      { t: 0.8, fist: [-0.04, 0.86, 0.48], a: -48, yaw: 2, lean: 26 },
-      { t: 1.0, fist: [-0.05, 0.9, 0.44], a: -44, yaw: 2, lean: 22 },
+      { t: 0.5, fist: [-0.1, 1.6, -0.06], a: 148, yaw: -12, lean: -7 },
+      { t: 0.66, fist: [-0.1, 1.63, -0.08], a: 156, yaw: -14, lean: -9 },
+      { t: 0.82, fist: [-0.05, 1.2, 0.52], a: 2, yaw: 0, lean: 20 },
+      { t: 0.93, fist: [-0.04, 0.88, 0.48], a: -48, yaw: 2, lean: 26 },
+      { t: 1.16, fist: [-0.05, 0.92, 0.44], a: -44, yaw: 2, lean: 22 },
     ],
-    hit: [0.6, 0.8],
-    lunge: [0.56, 0.74, 0.45],
+    hit: [0.72, 0.93],
+    lunge: [0.66, 0.88, 0.58],
+    steps: [
+      { foot: 'Right', t0: 0.64, t1: 0.88, to: 0.24, lift: 0.1 },
+      { foot: 'Left', t0: 0.95, t1: 1.18, to: -0.18, lift: 0.06 },
+    ],
     cost: 34,
     damage: 30,
-    chainAt: 0.98,
+    chainAt: 1.15,
     next: 0,
     twoHand: true,
     drop: 0.08,
@@ -253,4 +271,11 @@ function copyKey(k: AttackKey, out: { fist: number[]; a: number; yaw: number; le
   out.yaw = k.yaw;
   out.lean = k.lean;
   return out;
+}
+
+/** How far the attack's step has carried the body forward by time t (metres). */
+export function travelAt(a: AttackDef, t: number): number {
+  const [t0, t1, d] = a.lunge;
+  const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+  return d * (u - Math.sin(u * Math.PI * 2) / (Math.PI * 2));
 }
