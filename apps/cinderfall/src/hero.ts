@@ -68,6 +68,8 @@ export class Hero {
   private stanceAt0 = { Left: 0, Right: 0 };
   /** Each arm's direction and rotation in the bind (A) pose, for turning arms from it. */
   private armBind = new Map<string, THREE.Vector3>();
+  /** Per hand: the forearm's direction (elbow to wrist) in the hand's own space, in the bind pose. */
+  private foreInHand = new Map<string, THREE.Vector3>();
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -120,6 +122,12 @@ export class Hero {
 
     for (const side of ['Left', 'Right']) {
       if (this.joints.has(`${side}Arm`) && this.joints.has(`${side}ForeArm`)) this.armBind.set(side, this.dirOf(`${side}Arm`, `${side}ForeArm`));
+    }
+    for (const side of ['Left', 'Right']) {
+      const hj = this.joints.get(`${side}Hand`);
+      if (!hj || !this.joints.has(`${side}ForeArm`)) continue;
+      const dir = this.dirOf(`${side}ForeArm`, `${side}Hand`);
+      this.foreInHand.set(side, dir.applyQuaternion(hj.parentRest.clone().multiply(hj.rest).invert()));
     }
     this.computeBasePose();
     this.measureLegs();
@@ -589,11 +597,25 @@ export class Hero {
     const elbow = this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3());
     const shoulder = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
     const curPole = elbow.sub(shoulder.add(wristNow).multiplyScalar(0.5));
+    // Put the elbow where the forearm already points the way the hand needs
+    // to hold the sword, so the wrist hardly has to bend.
+    const fih = this.foreInHand.get('Right');
+    if (fih) {
+      const handWant = Q.clone().multiply(this.sword.quaternion.clone().invert());
+      const foreDir = fih.clone().applyQuaternion(handWant);
+      const b = this.cPos(hand, new THREE.Vector3()).distanceTo(this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3()));
+      const sh = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
+      const natural = W.clone().addScaledVector(foreDir, -b).sub(sh).normalize();
+      pole.lerp(natural, 0.75).normalize();
+    }
     pole.lerp(curPole.normalize(), 1 - w);
     this.reachArm('Right', W, pole);
-    // Turn the hand so the sword lies along the wanted frame.
+    // Turn the hand so the sword lies along the wanted frame...
     const cur = this.cQuat(this.sword, new THREE.Quaternion());
     this.turnBone(hand, Q.clone().multiply(cur.invert()));
+    // ...as far as a real wrist allows: the rest of the turn comes from the
+    // forearm, and the sword follows the hand rather than the other way round.
+    this.limitWrist('Right', w);
 
     // Two-handed: the left hand closes on the grip just above the right.
     if (atk.two > 0.001) {
@@ -612,6 +634,42 @@ export class Hero {
         : new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8);
       this.reachArm('Left', lw, lPole.normalize());
     }
+  }
+
+  /**
+   * Keep the wrist within what a wrist can do: it bends only a little
+   * (about 25°) and hardly twists (about 20°). Turning the hand over is the
+   * forearm's job (up to about 80°); anything beyond that is not done.
+   */
+  private limitWrist(side: 'Left' | 'Right', w: number) {
+    const hj = this.joints.get(`${side}Hand`);
+    const fj = this.joints.get(`${side}ForeArm`);
+    const axis = this.foreInHand.get(side);
+    if (!hj || !fj || !axis) return;
+    const D = hj.rest.clone().invert().multiply(hj.bone.quaternion);
+    let tw = 2 * Math.atan2(D.x * axis.x + D.y * axis.y + D.z * axis.z, D.w);
+    tw = Math.atan2(Math.sin(tw), Math.cos(tw));
+    const twistQ = new THREE.Quaternion().setFromAxisAngle(axis, tw);
+    const swingQ = D.clone().multiply(twistQ.clone().invert());
+    if (swingQ.w < 0) swingQ.set(-swingQ.x, -swingQ.y, -swingQ.z, -swingQ.w);
+    const swing = 2 * Math.acos(Math.min(1, swingQ.w));
+    // Limits ease in with the swing, so the walking pose is untouched.
+    const k = Math.min(1, w * 3);
+    const maxSwing = lerp(Math.PI, 0.44, k);
+    const maxTwist = lerp(Math.PI, 0.35, k);
+    const maxPron = 1.4;
+    const wristTw = Math.max(-maxTwist, Math.min(maxTwist, tw));
+    const pron = Math.max(-maxPron, Math.min(maxPron, tw - wristTw));
+    const keepTw = Math.max(-maxTwist, Math.min(maxTwist, tw - pron));
+    if (swing > maxSwing) swingQ.slerp(new THREE.Quaternion(), 1 - maxSwing / swing);
+    // Forearm turns the hand over about its own length.
+    if (Math.abs(pron) > 1e-3) {
+      const e = this.cPos(fj.bone, new THREE.Vector3());
+      const a = this.cPos(hj.bone, new THREE.Vector3()).sub(e).normalize();
+      this.turnBone(fj.bone, new THREE.Quaternion().setFromAxisAngle(a, pron));
+    }
+    hj.bone.quaternion.copy(hj.rest).multiply(swingQ).multiply(new THREE.Quaternion().setFromAxisAngle(axis, keepTw));
+    hj.bone.updateMatrixWorld(true);
   }
 
   /** A marker inside the sword fist, carried by the sword. */
