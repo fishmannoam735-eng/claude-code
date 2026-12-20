@@ -68,12 +68,6 @@ export class Hero {
   private stanceAt0 = { Left: 0, Right: 0 };
   /** Each arm's direction and rotation in the bind (A) pose, for turning arms from it. */
   private armBind = new Map<string, THREE.Vector3>();
-  /** Maps the right hand's own axes onto the left hand's mirrored ones (from the bind pose). */
-  private handMirror = new THREE.Matrix3();
-  /** Per arm: the hand's axis that lines up with the elbow hinge in the bind pose (hand's own space). */
-  private handHingeLocal = new Map<string, THREE.Vector3>();
-  /** Per arm: where the elbow pointed last frame (keeps the choice steady). */
-  private prevElbow = new Map<string, THREE.Vector3>();
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -126,26 +120,6 @@ export class Hero {
 
     for (const side of ['Left', 'Right']) {
       if (this.joints.has(`${side}Arm`) && this.joints.has(`${side}ForeArm`)) this.armBind.set(side, this.dirOf(`${side}Arm`, `${side}ForeArm`));
-    }
-    {
-      // Left and right hands are mirror images; record how their own axes
-      // relate, to place the left hand as the mirror of the right on the grip.
-      const r = this.joints.get('RightHand');
-      const l = this.joints.get('LeftHand');
-      if (r && l) {
-        const mr = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(r.parentRest.clone().multiply(r.rest)));
-        const ml = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(l.parentRest.clone().multiply(l.rest)));
-        const px = new THREE.Matrix3().set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
-        this.handMirror.copy(mr.transpose()).multiply(px).multiply(ml);
-      }
-    }
-    for (const side of ['Left', 'Right']) {
-      const u0 = this.armBind.get(side);
-      const hj = this.joints.get(`${side}Hand`);
-      if (!u0 || !hj) continue;
-      const h0 = new THREE.Vector3().crossVectors(u0, new THREE.Vector3(0, 0, 1)).normalize();
-      const qb = hj.parentRest.clone().multiply(hj.rest);
-      this.handHingeLocal.set(side, h0.applyQuaternion(qb.invert()));
     }
     this.computeBasePose();
     this.measureLegs();
@@ -268,9 +242,7 @@ export class Hero {
    * Character faces +z: a thigh swinging forward is rotation -x, a knee
    * bending is +x, toes lifting is -x.
    */
-  private lastDt = 1 / 60;
   private applyPose(speed: number, dt: number) {
-    if (dt > 0) this.lastDt = dt;
     this.updateAttackPose();
     // Walking off ends the held stance (quickly, so the walk takes over).
     if (!this.combat?.attack && speed > 0.25 && dt > 0) this.stanceW = Math.max(0, this.stanceW - dt * 5);
@@ -415,8 +387,6 @@ export class Hero {
     // Collarbones rest unless a swing lifts them (set again below).
     this.setJoint('RightShoulder', null);
     this.setJoint('LeftShoulder', null);
-    // The left hand rests too (a two-handed swing turns it).
-    this.setJoint('LeftHand', null);
     // A swing turns the shoulders into the cut and leans the body behind it.
     const ay = aw * atk.yaw * D;
     const al = aw * atk.lean * D;
@@ -425,7 +395,7 @@ export class Hero {
     this.setJoint('Spine01', this.qx(lean * 0.3 + al * 0.25 + breathe * 0.01, -turn * 0.5 + ay * 0.25, -tilt * 0.4));
     this.setJoint('Spine02', this.qx(lean * 0.2 + al * 0.15, -turn * 0.4 + ay * 0.2, 0));
     // The head stays up, eyes ahead, whatever the lean.
-    this.setJoint('neck', this.qx(-(lean + hipLean + al) * 0.5, turn * 0.3 - ay * 0.5, 0));
+    this.setJoint('neck', this.qx(-(lean + hipLean + al) * 0.5, turn * 0.3 - ay * 0.35, 0));
     this.setJoint('Head', this.qx(-(lean + hipLean + al) * 0.35 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
     // The legs were solved for a hip at height hh above the ground.
@@ -444,7 +414,6 @@ export class Hero {
     if (!c || !a) {
       now.w = 0;
       now.two = 0;
-      this.prevElbow.clear();
       return;
     }
     if (c.serial !== this.atkSerial) {
@@ -541,7 +510,7 @@ export class Hero {
    * from the hanging pose instead can twist the shoulder half a turn when
    * the arm goes overhead, which tears the shoulder armour out of place.
    */
-  private aimUpperArm(side: string, bone: THREE.Object3D, want: THREE.Vector3, hinge: THREE.Vector3) {
+  private aimUpperArm(side: string, bone: THREE.Object3D, want: THREE.Vector3) {
     const j = this.joints.get(`${side}Arm`)!;
     const bind = this.armBind.get(side);
     if (!bind) {
@@ -551,17 +520,8 @@ export class Hero {
     // The chest's own turn since the bind pose.
     const parentQ = this.cQuat(bone.parent!, new THREE.Quaternion());
     const chestDelta = parentQ.clone().multiply(j.parentRestInv);
-    const inv = chestDelta.clone().invert();
-    const local = want.clone().normalize().applyQuaternion(inv);
+    const local = want.clone().normalize().applyQuaternion(chestDelta.clone().invert());
     const R = new THREE.Quaternion().setFromUnitVectors(bind, local);
-    // Roll the arm about its length so the elbow's hinge lies across the
-    // plane the arm bends in: the elbow then bends like a hinge, never twisted.
-    const h0 = new THREE.Vector3().crossVectors(bind, new THREE.Vector3(0, 0, 1)).normalize().applyQuaternion(R);
-    const h = hinge.clone().applyQuaternion(inv);
-    h.addScaledVector(local, -h.dot(local)).normalize();
-    h0.addScaledVector(local, -h0.dot(local)).normalize();
-    const roll = Math.atan2(new THREE.Vector3().crossVectors(h0, h).dot(local), h0.dot(h));
-    R.premultiply(new THREE.Quaternion().setFromAxisAngle(local, roll));
     this.toParent(j, R, this.tmpQ);
     bone.quaternion.copy(this.tmpQ).multiply(j.rest);
     bone.updateMatrixWorld(true);
@@ -571,7 +531,7 @@ export class Hero {
    * Two-bone arm IK: put the wrist at W with the elbow bending towards
    * `pole`, then (sword hand) turn the hand so the sword lies along `frame`.
    */
-  private reachArm(side: 'Left' | 'Right', W: THREE.Vector3, pole: THREE.Vector3, handQ?: THREE.Quaternion) {
+  private reachArm(side: 'Left' | 'Right', W: THREE.Vector3, pole: THREE.Vector3) {
     const arm = this.joints.get(`${side}Arm`)?.bone;
     const fore = this.joints.get(`${side}ForeArm`)?.bone;
     const hand = this.joints.get(`${side}Hand`)?.bone;
@@ -586,98 +546,13 @@ export class Hero {
     const n = dv.normalize();
     const cosA = (a * a + d * d - b * b) / (2 * a * d);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    let p = pole.clone().addScaledVector(n, -pole.dot(n)).normalize();
-    if (handQ) p = this.chooseElbow(side, arm, S, n, a, b, cosA, sinA, d, p, handQ);
+    const p = pole.clone().addScaledVector(n, -pole.dot(n)).normalize();
     const E = S.clone().addScaledVector(n, a * cosA).addScaledVector(p, a * sinA);
     const Wc = S.clone().addScaledVector(n, d);
-    const dirU = E.clone().sub(S).normalize();
-    const dirF = Wc.clone().sub(E).normalize();
-    const hinge = new THREE.Vector3().crossVectors(dirU, dirF);
-    // Arm almost straight: take the bend plane from the pole instead.
-    if (hinge.lengthSq() < 0.01) hinge.crossVectors(p, dirU);
-    hinge.normalize();
-    this.aimUpperArm(side, arm, E.clone().sub(S), hinge);
-    // Forearm: from its own rest angle to the upper arm, bend about the
-    // hinge only (no twist yet: turning the hand over comes after).
-    const fj = this.joints.get(`${side}ForeArm`)!;
-    fore.quaternion.copy(fj.rest);
-    fore.updateMatrixWorld(true);
+    this.aimUpperArm(side, arm, E.clone().sub(S));
     const E1 = this.cPos(fore, new THREE.Vector3());
     const H1 = this.cPos(hand, new THREE.Vector3());
     this.aimBone(fore, H1.sub(E1), Wc.sub(E1));
-  }
-
-  /**
-   * Where should the elbow go? Any point on a circle round the shoulder-wrist
-   * line reaches the wrist; pick the one that lets the hand hold the sword
-   * with the least turning of the forearm and of the upper arm, close to the
-   * natural elbow direction and to last frame's choice.
-   */
-  private chooseElbow(
-    side: string,
-    arm: THREE.Object3D,
-    S: THREE.Vector3,
-    n: THREE.Vector3,
-    a: number,
-    b: number,
-    cosA: number,
-    sinA: number,
-    d: number,
-    pref: THREE.Vector3,
-    handQ: THREE.Quaternion,
-  ): THREE.Vector3 {
-    const kLocal = this.handHingeLocal.get(side);
-    const u0 = this.armBind.get(side);
-    const j = this.joints.get(`${side}Arm`);
-    if (!kLocal || !u0 || !j) return pref;
-    const chestInv = this.cQuat(arm.parent!, new THREE.Quaternion()).multiply(j.parentRestInv).invert();
-    const k = kLocal.clone().applyQuaternion(handQ);
-    const c1 = pref;
-    const c2 = new THREE.Vector3().crossVectors(n, c1);
-    const prev = this.prevElbow.get(side);
-    const W = S.clone().addScaledVector(n, d);
-    const zf = new THREE.Vector3(0, 0, 1);
-    const ang = (u: THREE.Vector3, v: THREE.Vector3, axis: THREE.Vector3) => {
-      const uu = u.clone().addScaledVector(axis, -u.dot(axis));
-      const vv = v.clone().addScaledVector(axis, -v.dot(axis));
-      return Math.atan2(new THREE.Vector3().crossVectors(uu, vv).dot(axis), uu.dot(vv));
-    };
-    let best = pref;
-    let bestCost = Infinity;
-    // First frame: search the whole circle. After that the elbow may only
-    // move a little each frame, so it glides to a better place, never jumps.
-    let thetas: number[];
-    if (prev) {
-      const pp = prev.clone().addScaledVector(n, -prev.dot(n)).normalize();
-      const th0 = Math.atan2(pp.dot(c2), pp.dot(c1));
-      const step = Math.min(0.7, 0.21 * this.lastDt * 60);
-      thetas = Array.from({ length: 11 }, (_, i) => th0 + step * (i / 5 - 1));
-    } else thetas = Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2);
-    for (const th of thetas) {
-      const pd = c1.clone().multiplyScalar(Math.cos(th)).addScaledVector(c2, Math.sin(th));
-      const E = S.clone().addScaledVector(n, a * cosA).addScaledVector(pd, a * sinA);
-      const dirU = E.clone().sub(S).normalize();
-      const dirF = W.clone().sub(E).normalize();
-      const h = new THREE.Vector3().crossVectors(dirU, dirF);
-      if (h.lengthSq() < 1e-4) h.crossVectors(pd, dirU);
-      h.normalize();
-      // Forearm turn needed to bring the hand's hinge axis round to the elbow's.
-      const pron = ang(h, k, dirF);
-      // Upper-arm roll needed (from its A-pose, by the shortest way).
-      const loc = dirU.clone().applyQuaternion(chestInv);
-      const R1 = new THREE.Quaternion().setFromUnitVectors(u0, loc);
-      const h0 = new THREE.Vector3().crossVectors(u0, zf).normalize().applyQuaternion(R1);
-      const roll = ang(h0, h.clone().applyQuaternion(chestInv), loc);
-      const dev = Math.acos(Math.max(-1, Math.min(1, pd.dot(pref))));
-      const tmp = prev ? Math.acos(Math.max(-1, Math.min(1, pd.dot(prev)))) : 0;
-      const cost = pron * pron + 0.8 * roll * roll + 0.5 * dev * dev + 2 * tmp * tmp;
-      if (cost < bestCost) {
-        bestCost = cost;
-        best = pd;
-      }
-    }
-    this.prevElbow.set(side, best.clone());
-    return best;
   }
 
   private applyAttackArms() {
@@ -698,11 +573,7 @@ export class Hero {
     const high = Math.min(1, Math.max(0, (F.y - 1.3) / 0.35));
     // Arms raised: the collarbones lift with them, as real shoulders do.
     const lift = w * high * 16 * (Math.PI / 180);
-    // The shoulder goes with the arm: forward as the cut reaches out in
-    // front, back as the sword is drawn behind.
-    const reach = Math.min(1, Math.max(-1, (F.z - 0.12) / 0.36));
-    const protract = w * (reach > 0 ? reach * 20 : reach * 12) * (Math.PI / 180);
-    this.setJoint('RightShoulder', this.qx(0, protract, -lift));
+    this.setJoint('RightShoulder', this.qx(0, 0, -lift));
     if (atk.two > 0.001) this.setJoint('LeftShoulder', this.qx(0, 0, lift * atk.two));
     this.root.updateMatrixWorld(true);
     // Elbow: down and a little out; as the hands go up, out and forward
@@ -712,73 +583,25 @@ export class Hero {
     const shoulder = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
     const curPole = elbow.sub(shoulder.add(wristNow).multiplyScalar(0.5));
     pole.lerp(curPole.normalize(), 1 - w);
-    const swordInHand = this.sword.quaternion.clone().invert();
-    this.reachArm('Right', W, pole, Q.clone().multiply(swordInHand));
+    this.reachArm('Right', W, pole);
     // Turn the hand so the sword lies along the wanted frame.
     const cur = this.cQuat(this.sword, new THREE.Quaternion());
     this.turnBone(hand, Q.clone().multiply(cur.invert()));
 
-    this.spreadTwist('Right');
-
-    // Two-handed: the left hand closes on the grip just above the right, as
-    // its mirror image (reflected across the plane of the blade and edge).
+    // Two-handed: the left hand closes on the grip just above the right.
     if (atk.two > 0.001) {
-      const two = atk.two;
-      const S = this.cQuat(this.sword, new THREE.Quaternion());
-      const Y = new THREE.Vector3(0, 1, 0).applyQuaternion(S);
-      const Zs = new THREE.Vector3(0, 0, 1).applyQuaternion(S);
-      // Reflection across the plane holding the blade and the edge.
-      const refl = new THREE.Matrix3().set(
-        1 - 2 * Zs.x * Zs.x, -2 * Zs.x * Zs.y, -2 * Zs.x * Zs.z,
-        -2 * Zs.y * Zs.x, 1 - 2 * Zs.y * Zs.y, -2 * Zs.y * Zs.z,
-        -2 * Zs.z * Zs.x, -2 * Zs.z * Zs.y, 1 - 2 * Zs.z * Zs.z,
-      );
-      const fistR = this.cPos(this.fistMark, new THREE.Vector3());
-      const wristR = this.cPos(hand, new THREE.Vector3());
-      const fistL = fistR.clone().addScaledVector(Y, 0.115);
-      const wantW = wristR.sub(fistR).applyMatrix3(refl).add(fistL);
-      const mr = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(this.cQuat(hand, new THREE.Quaternion())));
-      const ml = refl.clone().multiply(mr).multiply(this.handMirror);
-      const e = ml.elements;
-      const wantQ = new THREE.Quaternion().setFromRotationMatrix(
-        new THREE.Matrix4().set(e[0], e[3], e[6], 0, e[1], e[4], e[7], 0, e[2], e[5], e[8], 0, 0, 0, 0, 1),
-      );
-      const lHand = this.joints.get('LeftHand')!.bone;
-      const lw = this.cPos(lHand, new THREE.Vector3()).lerp(wantW, two);
-      const lh = Math.min(1, Math.max(0, (lw.y - 1.3) / 0.35));
-      this.setJoint('LeftShoulder', this.qx(0, -protract * two, lift * two));
-      lHand.parent?.parent?.parent?.updateMatrixWorld(true);
-      const curL0 = this.cQuat(lHand, new THREE.Quaternion());
-      this.reachArm('Left', lw, new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8).normalize(), curL0.slerp(wantQ, two));
-      const curL = this.cQuat(lHand, new THREE.Quaternion());
-      const toQ = curL.clone().slerp(wantQ, two);
-      this.turnBone(lHand, toQ.multiply(curL.invert()));
-      this.spreadTwist('Left');
+      const sq = this.cQuat(this.sword, new THREE.Quaternion());
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sq);
+      const fist = this.cPos(this.fistMark, new THREE.Vector3());
+      const grip = fist.addScaledVector(up, 0.12);
+      const ls = this.cPos(this.joints.get('LeftArm')!.bone, new THREE.Vector3());
+      const lw = this.cPos(this.joints.get('LeftHand')!.bone, new THREE.Vector3());
+      const toShoulder = ls.clone().sub(grip).normalize();
+      const target = grip.addScaledVector(toShoulder, 0.08);
+      lw.lerp(target, atk.two);
+      const lh = Math.min(1, Math.max(0, (grip.y - 1.3) / 0.35));
+      this.reachArm('Left', lw, new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8).normalize());
     }
-  }
-
-  /**
-   * A wrist cannot twist far; turning the hand over is done by the forearm.
-   * Move any twist of the hand beyond ±30° (about the forearm's length)
-   * into the forearm, leaving the hand pointing exactly as it was.
-   */
-  private spreadTwist(side: 'Left' | 'Right') {
-    const fj = this.joints.get(`${side}ForeArm`);
-    const hj = this.joints.get(`${side}Hand`);
-    if (!fj || !hj) return;
-    const E = this.cPos(fj.bone, new THREE.Vector3());
-    const axis = this.cPos(hj.bone, new THREE.Vector3()).sub(E).normalize();
-    const Qf = this.cQuat(fj.bone, new THREE.Quaternion());
-    const Qh = this.cQuat(hj.bone, new THREE.Quaternion());
-    const D = Qh.multiply(Qf.multiply(hj.rest).invert());
-    let phi = 2 * Math.atan2(D.x * axis.x + D.y * axis.y + D.z * axis.z, D.w);
-    phi = Math.atan2(Math.sin(phi), Math.cos(phi));
-    const keep = Math.max(-0.44, Math.min(0.44, phi));
-    const excess = phi - keep;
-    if (Math.abs(excess) < 1e-3) return;
-    const rot = new THREE.Quaternion().setFromAxisAngle(axis, excess);
-    this.turnBone(fj.bone, rot);
-    this.turnBone(hj.bone, rot.invert());
   }
 
   /** A marker inside the sword fist, carried by the sword. */
