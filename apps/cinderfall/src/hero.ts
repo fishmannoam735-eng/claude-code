@@ -253,6 +253,7 @@ export class Hero {
    * bending is +x, toes lifting is -x.
    */
   private applyPose(speed: number, dt: number) {
+    this.poseDt = dt;
     this.updateAttackPose();
     // Walking off ends the held stance (quickly, so the walk takes over).
     if (!this.combat?.attack && speed > 0.25 && dt > 0) this.stanceW = Math.max(0, this.stanceW - dt * 5);
@@ -273,7 +274,7 @@ export class Hero {
     // Part of the stride each foot spends on the ground.
     const beta = lerp(0.6, 0.36, run);
     // How high the foot lifts in the swing: a running knee comes up high.
-    const lift = moving * lerp(0.085, 0.4, run);
+    const lift = moving * lerp(0.12, 0.4, run);
 
     // Foot targets for both legs, relative to the ground under the hip.
     const feet: { side: 'Left' | 'Right'; t: number; fx: number; fy: number; pitch: number; stance: boolean; free: number }[] = [];
@@ -371,7 +372,9 @@ export class Hero {
       // keeps its natural angle to the shin, toes pointing a touch down.
       const flat = lerp(f.pitch, 0, Math.max(aw, this.stanceW)) - hipRot - kneeRot;
       // The sole stays flat on the ground however wide the legs open.
-      this.setJoint(`${f.side}Foot`, this.qx(lerp(flat, 0.12 * moving, f.free), 0, wide * (f.side === 'Left' ? -1 : 1)));
+      // In the swing the toes come up (the ankle flexes) so they clear the
+      // ground as the foot passes under the body, rather than scuffing it.
+      this.setJoint(`${f.side}Foot`, this.qx(lerp(flat, lerp(-0.22, 0.12, run) * moving, f.free), 0, wide * (f.side === 'Left' ? -1 : 1)));
     }
 
     // Arms swing against the legs: the left arm comes forward with the right leg.
@@ -417,7 +420,8 @@ export class Hero {
     if (this.model && this.legs) this.model.position.y = this.hipH - aw * atk.drop - this.legs.rest + breathe * 0.004;
 
     if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
-    else if (speed < 0.1) {
+    else this.lastRoll = 0;
+    if (!(aw > 0.001 || atk.two > 0.001) && speed < 0.1) {
       // Standing with the sword: remember how the hand holds it. A wrist in
       // a swing bends only a little away from this.
       const hj = this.joints.get('RightHand');
@@ -467,7 +471,9 @@ export class Hero {
     this.stanceW = 1;
     const s = sampleAttack(a, c.t, this.atkSample);
     const last = a.keys[a.keys.length - 1].t;
-    const kIn = smooth01(c.t / (a.keys[0].t * 0.9));
+    // Blends in over a little more than the time to the first key, so the
+    // swing is already moving as it takes over (no stop at the first key).
+    const kIn = smooth01(c.t / (a.keys[0].t * 1.5));
     const kOut = 1 - smooth01((c.t - last) / (a.dur - last));
     // The swing plane gives the blade direction; the edge leads the motion.
     const r = s.a * (Math.PI / 180);
@@ -718,6 +724,9 @@ export class Hero {
   }
 
   private lastSwordQ: THREE.Quaternion | null = null;
+  private lastRoll = 0;
+  /** The frame time of the pose being built (0 when posed for a still). */
+  private poseDt = 0;
 
   /**
    * Point the blade along B the way a real arm does: the hand keeps its
@@ -739,10 +748,23 @@ export class Hero {
     const b0 = blade();
     const p0 = b0.addScaledVector(f, -b0.dot(f));
     const p1 = B.clone().addScaledVector(f, -B.dot(f));
-    if (p0.lengthSq() > 1e-4 && p1.lengthSq() > 1e-4) {
+    {
       let roll = Math.atan2(f.dot(p0.clone().cross(p1)), p0.dot(p1));
-      const maxRoll = lerp(Math.PI, 1.4, k);
-      roll = Math.max(-maxRoll, Math.min(maxRoll, roll));
+      // Keep the roll continuous from frame to frame: take the turn nearest
+      // the last one (never the long way round), and where the blade lies
+      // almost along the forearm (the roll is ill-defined) keep the last one.
+      const prev = this.lastRoll;
+      roll = prev + Math.atan2(Math.sin(roll - prev), Math.cos(roll - prev));
+      const sure = smooth01(Math.min(p0.length(), p1.length()) / 0.3);
+      roll = lerp(prev, roll, sure);
+      // A forearm turns about 90° each way, easing into its limit.
+      roll = 1.6 * Math.tanh(roll / 1.6);
+      // And no faster than a real one can (about 800°/s).
+      if (this.poseDt > 0) {
+        const step = 14 * this.poseDt;
+        roll = prev + Math.max(-step, Math.min(step, roll - prev));
+      }
+      this.lastRoll = roll;
       this.turnBone(fj.bone, new THREE.Quaternion().setFromAxisAngle(f, roll));
     }
     // Wrist: the last little way.
@@ -794,7 +816,7 @@ export class Hero {
     handJ.bone.add(this.sword);
 
     // Turn the wrist so that, standing, the bar across the palm points
-    // forward and down. Rotations in setJoint act before the parents' own
+    // forward, down and a little out. Rotations in setJoint act before the parents' own
     // motion, so convert the world turn into that frame.
     this.swordWrist.identity();
     this.applyPose(0, 0);
@@ -802,7 +824,9 @@ export class Hero {
     const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion());
     const handQ = handJ.bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(rootQ.clone().invert());
     const wNow = y.clone().applyQuaternion(handQ).normalize();
-    const want = new THREE.Vector3(0.03, -0.5, 1).normalize();
+    // As a swordsman carries a long sword at rest: blade forward and down at
+    // about 42°, angled a little out to the side (about 15°).
+    const want = new THREE.Vector3(-0.19, -0.67, 0.72).normalize();
     const delta = new THREE.Quaternion().setFromUnitVectors(wNow, want);
     const restQ = handJ.parentRest.clone().multiply(handJ.rest);
     const P = handQ.clone().multiply(restQ.clone().invert());

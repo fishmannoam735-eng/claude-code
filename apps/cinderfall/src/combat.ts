@@ -135,18 +135,18 @@ export const ATTACKS: AttackDef[] = [
       // Blade raised upright in front of the face.
       { t: 0.38, fist: [-0.04, 1.32, 0.3], a: 0, dir: n3(0.0, 1, 0.1), yaw: -5, lean: 0 },
       // Hands to the right shoulder, blade up and back over it.
-      { t: 0.52, fist: [-0.18, 1.55, 0.12], a: 0, dir: n3(-0.2, 0.8, -0.55), yaw: -15, lean: -2 },
+      { t: 0.49, fist: [-0.18, 1.55, 0.12], a: 0, dir: n3(-0.2, 0.8, -0.55), yaw: -15, lean: -2 },
       // Coiled: hands above the right side of the head, blade level behind it pointing left.
-      { t: 0.66, fist: [-0.12, 1.78, 0.02], a: 0, dir: n3(0.85, 0.15, -0.5), yaw: -28, lean: -6 },
-      { t: 0.86, fist: [-0.13, 1.8, 0.0], a: 0, dir: n3(0.88, 0.2, -0.43), yaw: -30, lean: -7 },
-      // Drops back over the right shoulder, blade up behind.
-      { t: 0.98, fist: [-0.14, 1.62, 0.18], a: 0, dir: n3(-0.3, 0.75, -0.6), yaw: -12, lean: 4 },
-      // Over the top: blade upright, hands driving forward...
-      { t: 1.08, fist: [-0.06, 1.48, 0.42], a: 0, dir: n3(-0.05, 0.95, 0.3), yaw: -2, lean: 12 },
+      // (The coil keeps drifting a little further back: a breath, not a stop.)
+      { t: 0.7, fist: [-0.12, 1.78, 0.02], a: 0, dir: n3(0.85, 0.15, -0.5), yaw: -27, lean: -6 },
+      { t: 0.86, fist: [-0.13, 1.81, -0.01], a: 0, dir: n3(0.9, 0.22, -0.38), yaw: -31, lean: -8 },
+      // Then one unbroken, gathering swing: the blade rises up and over the
+      // top, hands driving forward...
+      { t: 1.04, fist: [-0.09, 1.56, 0.34], a: 0, dir: n3(-0.1, 0.97, 0.2), yaw: -6, lean: 10 },
       // ...the blow: arms out, blade level ahead.
-      { t: 1.16, fist: [-0.04, 1.22, 0.62], a: 0, dir: n3(-0.04, 0.05, 1), yaw: 0, lean: 22 },
+      { t: 1.14, fist: [-0.04, 1.22, 0.62], a: 0, dir: n3(-0.04, 0.05, 1), yaw: 0, lean: 22 },
       // Follows through a little below level, and holds.
-      { t: 1.26, fist: [-0.03, 1.1, 0.58], a: 0, dir: n3(0.0, -0.3, 0.95), yaw: 2, lean: 26 },
+      { t: 1.28, fist: [-0.03, 1.1, 0.58], a: 0, dir: n3(0.0, -0.3, 0.95), yaw: 2, lean: 26 },
       { t: 1.5, fist: [-0.03, 1.1, 0.55], a: 0, dir: n3(0.0, -0.32, 0.95), yaw: 2, lean: 22 },
     ],
     hit: [1.04, 1.28],
@@ -280,7 +280,9 @@ export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: 
   // uneven spacing); the first and last keys are held still.
   const tan = (pa: number, pb: number, ta: number, tb: number) => (tb > ta ? ((pb - pa) / (tb - ta)) * h : 0);
   const f = (v0: number, v1: number, v2: number, v3: number) => {
-    const m1 = i === 0 ? 0 : tan(v0, v2, k0.t, k2.t);
+    // The first key is passed through, not stopped at (the swing blends in
+    // from the stance around it), so leave it already moving.
+    const m1 = i === 0 ? (v2 - v1) * 0.5 : tan(v0, v2, k0.t, k2.t);
     const m2 = i + 1 === k.length - 1 ? 0 : tan(v1, v3, k1.t, k3.t);
     const u2 = u * u;
     const u3 = u2 * u;
