@@ -9,7 +9,8 @@ import { leatherMaps, steelMaps } from './textures';
 const BLADE_LEN = 0.78;
 const BLADE_W = 0.056;
 const BLADE_T = 0.009;
-const GRIP_LEN = 0.14;
+// Long enough that the crossguard clears the armoured glove.
+const GRIP_LEN = 0.19;
 
 function bladeGeometry(): THREE.BufferGeometry {
   // Cross-section: a flattened hexagon (two edges, a fuller down the middle).
@@ -70,7 +71,7 @@ function guardGeometry(): THREE.BufferGeometry {
     new THREE.Vector3(0.08, 0.004, 0),
     new THREE.Vector3(0.115, 0.022, 0),
   ]);
-  const g = new THREE.TubeGeometry(curve, 24, 0.011, 6, false);
+  const g = new THREE.TubeGeometry(curve, 24, 0.013, 6, false);
   // Square it off a little and flare the ends.
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
@@ -103,6 +104,8 @@ export function buildSword(textureSize: number): THREE.Group {
 
   const sword = new THREE.Group();
   sword.name = 'sword';
+  // The hero's gauntlets are large; at true size the hilt vanishes inside them.
+  sword.scale.setScalar(1.15);
 
   const blade = new THREE.Mesh(bladeGeometry(), steelMat);
   blade.position.y = GRIP_LEN / 2 + 0.018;
