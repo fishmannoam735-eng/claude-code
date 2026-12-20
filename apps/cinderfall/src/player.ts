@@ -6,7 +6,7 @@ import type { Hero } from './hero';
 
 // Moving the hero and the camera that follows behind his shoulder.
 
-const WALK = 1.9;
+const WALK = 1.55;
 const RUN = 4.8;
 const RADIUS = 0.38;
 

@@ -30,10 +30,11 @@ export class Hero {
   /** Pose adjustments that turn the A-pose into a relaxed stance. */
   private base = new Map<string, THREE.Quaternion>();
   ready = false;
-  private restAnkleY: number | null = null;
   private animSpeed = 0;
+  private hipH = 0;
+  /** Leg bone lengths and rest directions (side view), measured once. */
+  private legs: Record<'Left' | 'Right', LegGeom> & { rest: number } | null = null;
   private swordWrist = new THREE.Quaternion();
-  private bodyY = 0;
   private tmpV = new THREE.Vector3();
 
   private ankleY(name: string): number {
@@ -86,6 +87,7 @@ export class Hero {
     });
 
     this.computeBasePose();
+    this.measureLegs();
     this.applyPose(0, 0);
     model.updateMatrixWorld(true);
     this.attachSword();
@@ -166,6 +168,39 @@ export class Hero {
   }
 
   /**
+   * Record the legs as they stand (base pose only): thigh from hip to knee,
+   * and the shin from the knee straight down to ankle height. (This rig's
+   * foot bone sits behind the heel, so the point under the knee is the one
+   * that should land on the ground.)
+   */
+  private measureLegs() {
+    for (const n of ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot']) this.setJoint(n, null);
+    this.model?.position.set(0, 0, 0);
+    this.root.updateMatrixWorld(true);
+    const at = (n: string) => {
+      const b = this.joints.get(n)?.bone;
+      if (!b) return null;
+      return this.root.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+    };
+    const out: Partial<Record<'Left' | 'Right', LegGeom>> = {};
+    let rest = 0;
+    for (const side of ['Left', 'Right'] as const) {
+      const hip = at(`${side}UpLeg`);
+      const knee = at(`${side}Leg`);
+      const foot = at(`${side}Foot`);
+      if (!hip || !knee || !foot) return;
+      const T: [number, number] = [knee.y - hip.y, knee.z - hip.z];
+      // The foot mesh hangs on the foot bone, so that is the point to plant.
+      const S: [number, number] = [foot.y - knee.y, foot.z - knee.z];
+      const dRest = Math.hypot(foot.y - hip.y, foot.z - hip.z);
+      out[side] = { a: Math.hypot(T[0], T[1]), b: Math.hypot(S[0], S[1]), T, S, aT: Math.atan2(T[1], T[0]), aS: Math.atan2(S[1], S[0]), dRest, zOff: foot.z - hip.z };
+      rest = hip.y - foot.y;
+    }
+    this.legs = { Left: out.Left!, Right: out.Right!, rest };
+    this.hipH = rest;
+  }
+
+  /**
    * Walk and run from keyframed gait curves (joint angles in degrees over one
    * stride, taken from human gait data), so the knee, ankle and hip move in
    * the right order instead of as plain sine waves.
@@ -175,30 +210,96 @@ export class Hero {
   private applyPose(speed: number, dt: number) {
     const moving = Math.min(speed / 1.2, 1);
     const run = smooth01((speed - 2.4) / 1.8);
-    // Strides per second (one stride = a step with each foot).
-    const cadence = lerp(0.5 + speed * 0.2, 1.2 + speed * 0.06, run);
+    // Stride length grows with speed; the stride rate follows from it, so the
+    // foot on the ground moves back exactly as fast as the body moves forward:
+    // it stays planted, no sliding, no shuffling.
+    const stride = lerp(0.75 + speed * 0.38, 1.3 + speed * 0.44, run);
+    const cadence = speed / stride;
     if (moving > 0.02) this.phase = (this.phase + dt * cadence) % 1;
     this.time += dt;
     const breathe = Math.sin(this.time * 1.6) * (1 - moving);
     const D = Math.PI / 180;
-    // Amplitude grows from a short step at low speed to a full stride.
-    const amp = moving * lerp(Math.min(0.55 + speed * 0.24, 1), 1, run);
+    const S = stride * moving;
+    // Part of the stride each foot spends on the ground.
+    const beta = lerp(0.6, 0.36, run);
+    // How high the foot lifts in the swing: a running knee comes up high.
+    const lift = moving * lerp(0.085, 0.4, run);
 
+    // Foot targets for both legs, relative to the ground under the hip.
+    const feet: { side: 'Left' | 'Right'; t: number; fx: number; fy: number; pitch: number; stance: boolean }[] = [];
     for (const [side, off] of [
       ['Left', 0],
       ['Right', 0.5],
     ] as const) {
       const t = (this.phase + off) % 1;
-      const hip = lerp(curve(WALK_HIP, t), curve(RUN_HIP, t), run) * amp;
-      const knee = lerp(curve(WALK_KNEE, t), curve(RUN_KNEE, t), run) * amp + 3;
-      const ankle = lerp(curve(WALK_ANKLE, t), curve(RUN_ANKLE, t), run) * amp;
-      // Feet fall close to one line under the body when walking, as people do;
-      // the armour's wide hips otherwise make him walk with his legs apart.
-      const inward = (2.5 + moving * 3.5) * D * (side === 'Left' ? -1 : 1);
-      this.setJoint(`${side}UpLeg`, this.qx(-hip * D, 0, inward));
-      this.setJoint(`${side}Leg`, this.qx(knee * D));
-      // Keep the sole level with the ground: undo thigh and knee, then add ankle.
-      this.setJoint(`${side}Foot`, this.qx((hip - knee - ankle) * D * 0.85));
+      let fx: number, fy: number, pitch: number;
+      const stance = t < beta;
+      if (stance) {
+        // Planted: slides back under the body at walking speed.
+        fx = (S * beta) / 2 - S * t;
+        fy = 0;
+        // Heel peels up just before the foot leaves the ground.
+        pitch = smooth01((t - (beta - 0.14)) / 0.14) * lerp(0.3, 0.45, run) * moving;
+      } else {
+        const u = (t - beta) / (1 - beta);
+        // Hermite curve: leaves and lands at the same speed the planted
+        // foot moves, so there is no jolt at lift-off or touch-down.
+        const p0 = (-S * beta) / 2;
+        const p1 = (S * beta) / 2;
+        // Leaves the ground still drifting back a little, lands moving back a little.
+        const m = -S * (1 - beta) * 0.45;
+        const u2 = u * u;
+        const u3 = u2 * u;
+        fx = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m;
+        // Knee drive when running: the foot reaches a little further mid-swing.
+        fx += run * moving * 0.25 * Math.sin(Math.PI * u) ** 2;
+        // Lift: rises smoothly from the toe-off, highest a little before
+        // mid-swing (heel up behind), then settles onto the ground.
+        fy = lift * 10.9 * Math.pow(u, 1.5) * (1 - u) * (1 - u);
+        pitch = lerp(lerp(0.3, 0.45, run) * moving, -0.08 * moving, smooth01(u / 0.8));
+      }
+      feet.push({ side, t, fx, fy, pitch, stance });
+    }
+
+    // Hip height: walking, as high as the standing legs allow (it rises over
+    // each step and dips as the next foot lands); running, a steady bounce.
+    const legs = this.legs;
+    let hh = 0;
+    if (legs) {
+      // Walking: highest as each leg passes under the body (mid-stance),
+      // lowest as the weight changes feet. A smooth curve, so no jolts.
+      const midStance = beta / 2;
+      const walkH = legs.rest * 0.97 + Math.cos((this.phase - midStance) * Math.PI * 4) * legs.rest * 0.02;
+      const step = (this.phase * 2 + 1) % 1;
+      const runH = legs.rest * 0.93 - Math.cos((step - 0.15) * Math.PI * 2) * 0.03;
+      const want = lerp(walkH, runH, run * moving);
+      this.hipH = dt > 0 ? this.hipH + (want - this.hipH) * (1 - Math.exp(-dt * 20)) : want;
+      hh = this.hipH;
+    }
+
+    for (const f of feet) {
+      // Feet fall close to one line under the body when walking, as people do.
+      const inward = (2.5 + moving * 3.5) * D * (f.side === 'Left' ? -1 : 1);
+      const leg = legs?.[f.side];
+      if (!leg) continue;
+      // Two-bone IK in the side view: hip -> knee -> ankle point.
+      const py = -(hh - f.fy);
+      const pz = f.fx + leg.zOff;
+      // Soft limit: as the target goes out of reach the leg eases straight,
+      // rather than snapping straight (which jolts).
+      const raw = Math.hypot(py, pz);
+      const k = 0.02;
+      const d = Math.max(leg.dRest - k * Math.log(1 + Math.exp((leg.dRest - raw) / k)) - 0.004, Math.abs(leg.a - leg.b) + 0.05);
+      const c = (d * d - leg.a * leg.a - leg.b * leg.b) / 2;
+      const r = Math.acos(Math.min(1, Math.max(-1, c / (leg.a * leg.b))));
+      const kneeRot = leg.aT + r - leg.aS;
+      const qy = leg.T[0] + (leg.S[0] * Math.cos(kneeRot) - leg.S[1] * Math.sin(kneeRot));
+      const qz = leg.T[1] + (leg.S[0] * Math.sin(kneeRot) + leg.S[1] * Math.cos(kneeRot));
+      const hipRot = Math.atan2(pz, py) - Math.atan2(qz, qy);
+      this.setJoint(`${f.side}UpLeg`, this.qx(hipRot, 0, inward));
+      this.setJoint(`${f.side}Leg`, this.qx(kneeRot));
+      // Sole level with the ground, plus the heel lift / toe point.
+      this.setJoint(`${f.side}Foot`, this.qx(f.pitch - hipRot - kneeRot));
     }
 
     // Arms swing against the legs: the left arm comes forward with the right leg.
@@ -220,7 +321,7 @@ export class Hero {
     this.setJoint('RightHand', this.swordWrist);
 
     // Body: slight lean, the pelvis turns with the forward leg, shoulders counter it.
-    const lean = moving * lerp(3, 12, run) * D;
+    const lean = moving * lerp(3, 17, run) * D;
     const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(3, 6, run) * D;
     // No side-to-side roll: with the heavy armour it reads as a waddle.
     const tilt = 0;
@@ -231,39 +332,10 @@ export class Hero {
     this.setJoint('neck', this.qx(-lean * 0.6, turn * 0.3, 0));
     this.setJoint('Head', this.qx(-lean * 0.4 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
-    // Keep the standing foot on the ground: drop or raise the whole body so
-    // the lower ankle sits at its standing height. This also gives the natural
-    // rise and fall of the hips over a stride.
-    if (this.model) {
-      this.model.position.y = 0;
-      this.root.updateMatrixWorld(true);
-      // A soft minimum of the two ankles, so the hand-over from one standing
-      // foot to the other is a curve, not a corner.
-      const a = this.ankleY('LeftFoot');
-      const b = this.ankleY('RightFoot');
-      const k = 0.025;
-      const lo = Math.min(a, b) - k * Math.log(1 + Math.exp(-Math.abs(a - b) / k));
-      if (this.restAnkleY === null) {
-        this.restAnkleY = lo;
-        this.bodyY = 0;
-      }
-      const target = this.restAnkleY - lo;
-      // Follow quickly but never jump.
-      // Running: a smooth bounce (low as each foot takes the weight, high in
-      // the air between steps) instead of pinning a foot, which jerks.
-      const step = (this.phase * 2 + 1) % 1; // 0 when a foot touches down
-      const runY = -0.045 - Math.cos((step - 0.17) * Math.PI * 2) * 0.03;
-      const want = lerp(target, runY, run * moving);
-      this.bodyY = dt > 0 ? this.bodyY + (want - this.bodyY) * (1 - Math.exp(-dt * 18)) : want;
-      this.model.position.y = this.bodyY + breathe * 0.004;
-    }
+    // The legs were solved for a hip at height hh above the ground.
+    if (this.model && this.legs) this.model.position.y = this.hipH - this.legs.rest + breathe * 0.004;
   }
 
-  /**
-   * The model has no finger bones, so its glove is open. Bend the glove's
-   * fingers in the mesh itself, once, round a bar across the palm, and put
-   * the sword's grip in that bar. The sword then rides on the hand bone.
-   */
   private attachSword() {
     const handJ = this.joints.get('RightHand');
     const foreJ = this.joints.get('RightForeArm');
@@ -386,30 +458,6 @@ export function placeholderHero(): THREE.Group {
   return g;
 }
 
-// Gait curves: [stride fraction, degrees]. 0 = this foot touches down.
-// Walk: stance until about 0.6, then swing.
-const WALK_HIP: [number, number][] = [[0, 31], [0.15, 24], [0.5, -15], [0.6, -8], [0.72, 20], [0.88, 33], [1, 31]];
-const WALK_KNEE: [number, number][] = [[0, 3], [0.15, 15], [0.4, 4], [0.6, 32], [0.71, 52], [0.86, 20], [1, 3]];
-const WALK_ANKLE: [number, number][] = [[0, 0], [0.08, -6], [0.4, 9], [0.6, -16], [0.72, 2], [1, 0]];
-// Run: short stance (to about 0.35), then a long swing with the heel tucked high.
-const RUN_HIP: [number, number][] = [[0, 26], [0.15, 10], [0.35, -18], [0.45, -14], [0.7, 30], [0.85, 40], [1, 26]];
-const RUN_KNEE: [number, number][] = [[0, 24], [0.15, 38], [0.35, 22], [0.5, 70], [0.63, 92], [0.78, 66], [0.9, 36], [1, 24]];
-const RUN_ANKLE: [number, number][] = [[0, 4], [0.12, 14], [0.33, -22], [0.5, -8], [1, 4]];
-
-/** Smooth (Catmull-Rom) interpolation through looping keyframes. */
-function curve(keys: [number, number][], t: number): number {
-  const n = keys.length - 1; // last key repeats the first
-  let i = 0;
-  while (i < n - 1 && t > keys[i + 1][0]) i++;
-  const [t1, v1] = keys[i];
-  const [t2, v2] = keys[i + 1];
-  const v0 = keys[(i - 1 + n) % n][1];
-  const v3 = keys[(i + 2) % n === 0 ? 1 : (i + 2) % n][1];
-  const u = (t - t1) / (t2 - t1 || 1);
-  const u2 = u * u;
-  const u3 = u2 * u;
-  return 0.5 * (2 * v1 + (-v0 + v2) * u + (2 * v0 - 5 * v1 + 4 * v2 - v3) * u2 + (-v0 + 3 * v1 - 3 * v2 + v3) * u3);
-}
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
@@ -537,4 +585,18 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
     axis: w.clone().applyMatrix3(rot).normalize(),
     along: d.clone().applyMatrix3(rot).normalize(),
   };
+}
+
+interface LegGeom {
+  /** Thigh and shin lengths. */
+  a: number;
+  b: number;
+  /** Thigh and shin vectors at rest, as (y, z), and their angles. */
+  T: [number, number];
+  S: [number, number];
+  aT: number;
+  aS: number;
+  /** Hip-to-foot distance standing (the leg is never straightened past it), and the foot's offset behind the hip. */
+  dRest: number;
+  zOff: number;
 }
