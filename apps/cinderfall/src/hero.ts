@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildSword, HAND_AT, GRIP_R } from './sword';
 
 // The hero: the 3D model made from your A-pose picture, animated in code.
@@ -10,11 +9,6 @@ import { buildSword, HAND_AT, GRIP_R } from './sword';
 // bone's parent space, so the code does not depend on how the bones' own
 // axes happen to point.
 
-const UP = new THREE.Vector3(0, 1, 0);
-/** Where the grip sits relative to the wrist joint, in metres. */
-const GRIP_DOWN = 0.085;
-const GRIP_IN = 0.035;
-const GRIP_FWD = 0.02;
 
 interface Joint {
   bone: THREE.Bone;
@@ -38,6 +32,7 @@ export class Hero {
   ready = false;
   private restAnkleY: number | null = null;
   private animSpeed = 0;
+  private swordWrist = new THREE.Quaternion();
   private bodyY = 0;
   private tmpV = new THREE.Vector3();
 
@@ -124,7 +119,17 @@ export class Hero {
       const outX = Math.sign(cur.x) || s;
       // Just clear of the armour at the hips, not held out.
       const target = new THREE.Vector3(outX * 0.1, -1, 0.04).normalize();
-      this.base.set(arm, new THREE.Quaternion().setFromUnitVectors(cur, target));
+      const A = new THREE.Quaternion().setFromUnitVectors(cur, target);
+      this.base.set(arm, A);
+      // The forearm keeps its A-pose angle relative to the upper arm, which
+      // leaves the hands sticking out; hang it straight down beside the thigh.
+      const hand = `${side}Hand`;
+      if (this.joints.has(hand)) {
+        const foreCur = this.dirOf(fore, hand);
+        const foreTarget = new THREE.Vector3(outX * 0.03, -1, 0.02).normalize();
+        const Ainv = A.clone().invert();
+        this.base.set(fore, new THREE.Quaternion().setFromUnitVectors(foreCur.clone().applyQuaternion(A).applyQuaternion(Ainv), foreTarget.applyQuaternion(Ainv)));
+      }
     }
     // Legs: the A-pose stands wide; bring each thigh under the hip.
     for (const side of ['Left', 'Right'] as const) {
@@ -201,11 +206,14 @@ export class Hero {
     const rightSwing = Math.cos(lt * Math.PI * 2) * armAmp * lerp(0.45, 0.25, run);
     this.setJoint('RightArm', this.qx(-rightSwing + run * moving * 0.14, 0, -breathe * 0.02 - run * moving * 0.08));
     this.setJoint('RightForeArm', this.qx(-(lerp(22, 30, run * moving) * D + Math.max(0, rightSwing) * 0.3)));
+    // Wrist turned so the blade points forward and down (worked out once in attachSword).
+    this.setJoint('RightHand', this.swordWrist);
 
     // Body: slight lean, the pelvis turns with the forward leg, shoulders counter it.
     const lean = moving * lerp(3, 9, run) * D;
-    const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(5, 8, run) * D;
-    const tilt = Math.sin(lt * Math.PI * 4) * moving * 2.5 * D * (1 - run * 0.5);
+    const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(3, 6, run) * D;
+    // No side-to-side roll: with the heavy armour it reads as a waddle.
+    const tilt = 0;
     this.setJoint('Hips', this.qx(0, turn, tilt));
     this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, -turn * 0.6, -tilt * 0.6));
     this.setJoint('Spine01', this.qx(lean * 0.3 + breathe * 0.01, -turn * 0.5, -tilt * 0.4));
@@ -236,48 +244,55 @@ export class Hero {
     }
   }
 
+  /**
+   * The model has no finger bones, so its glove is open. Bend the glove's
+   * fingers in the mesh itself, once, round a bar across the palm, and put
+   * the sword's grip in that bar. The sword then rides on the hand bone.
+   */
   private attachSword() {
-    const hand = this.joints.get('RightHand')?.bone;
-    const fore = this.joints.get('RightForeArm')?.bone;
-    if (!hand || !fore) {
+    const handJ = this.joints.get('RightHand');
+    const foreJ = this.joints.get('RightForeArm');
+    let mesh: THREE.SkinnedMesh | null = null;
+    this.model?.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh && !mesh) mesh = o as THREE.SkinnedMesh;
+    });
+    const grip = handJ && foreJ && mesh ? curlHand(mesh, 'RightHand', 'RightForeArm', GRIP_R * this.sword.scale.x) : null;
+    if (!grip || !handJ) {
       this.root.add(this.sword);
-      this.sword.position.set(-0.35, 0.9, 0.2);
+      this.sword.position.set(-0.3, 0.9, 0.2);
       return;
     }
-    const wrist = new THREE.Vector3();
-    const elbow = new THREE.Vector3();
-    hand.getWorldPosition(wrist);
-    fore.getWorldPosition(elbow);
-    const along = wrist.clone().sub(elbow).normalize();
-    // Grip sits in the palm, a hand's width past the wrist.
-    // Grip in the palm: down past the wrist, then in towards the body (the
-    // palm of a hanging arm faces the thigh) and a little forward, where the
-    // curled fingers would close round it.
-    const local = this.root.worldToLocal(wrist.clone());
-    const inward = new THREE.Vector3(-Math.sign(local.x) || 1, 0, 0);
-    const gripPos = this.root
-      .worldToLocal(wrist.clone().addScaledVector(along, GRIP_DOWN))
-      .addScaledVector(inward, GRIP_IN)
-      .add(new THREE.Vector3(0, 0, GRIP_FWD));
-    // Blade held low, pointing forward and down, as in the title art
-    // (character space: +z is forward).
-    const bladeDir = new THREE.Vector3(0.05, -0.55, 1).normalize();
-    this.sword.quaternion.setFromUnitVectors(UP, bladeDir);
-    // Edge facing forward: turn the flat of the blade towards the body.
-    this.sword.rotateY(Math.PI / 2);
-    // The sword's origin is the middle of the grip; the fist closes towards
-    // the pommel end, so slide the sword forward along the blade.
-    this.sword.position.copy(gripPos).addScaledVector(bladeDir, -HAND_AT * this.sword.scale.x);
-    this.root.add(this.sword);
-    this.root.updateMatrixWorld(true);
+    // Sword axes in the hand bone's space: blade along the bar towards the
+    // thumb, edges in line with the fingers.
+    const y = grip.axis.clone();
+    const x = grip.along.clone().addScaledVector(y, -grip.along.dot(y)).normalize();
+    const z = new THREE.Vector3().crossVectors(x, y);
+    this.sword.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    // The sword's origin is the middle of the grip; the fist sits towards the pommel.
+    // The skeleton is built in centimetres and scaled down, so size the
+    // sword for the bone's own units.
+    this.model!.updateMatrixWorld(true);
+    const boneScale = handJ.bone.getWorldScale(new THREE.Vector3()).x / this.root.getWorldScale(new THREE.Vector3()).x;
+    const s = this.sword.scale.x;
+    this.sword.scale.setScalar(s / boneScale);
+    this.sword.position.copy(grip.centre).addScaledVector(y, (-HAND_AT * s) / boneScale);
+    handJ.bone.add(this.sword);
 
-    // The model's hand is an open glove with no finger bones, so it cannot
-    // close. Fold it away into the wrist and put a closed armoured fist round
-    // the grip instead. The sword then follows the forearm.
-    hand.scale.setScalar(0.001);
-    const fist = buildFist(this.root, this.sword, local);
-    this.sword.attach(fist);
-    fore.attach(this.sword);
+    // Turn the wrist so that, standing, the bar across the palm points
+    // forward and down. Rotations in setJoint act before the parents' own
+    // motion, so convert the world turn into that frame.
+    this.swordWrist.identity();
+    this.applyPose(0, 0);
+    this.root.updateMatrixWorld(true);
+    const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion());
+    const handQ = handJ.bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(rootQ.clone().invert());
+    const wNow = y.clone().applyQuaternion(handQ).normalize();
+    const want = new THREE.Vector3(0.03, -0.5, 1).normalize();
+    const delta = new THREE.Quaternion().setFromUnitVectors(wNow, want);
+    const restQ = handJ.parentRest.clone().multiply(handJ.rest);
+    const P = handQ.clone().multiply(restQ.clone().invert());
+    this.swordWrist.copy(P.clone().invert().multiply(delta).multiply(P));
+    this.applyPose(0, 0);
   }
 
   update(dt: number, speed: number) {
@@ -388,67 +403,123 @@ function smooth01(x: number) {
   return t * t * (3 - 2 * t);
 }
 
+
 /**
- * A closed gauntlet fist round the sword grip, built in the hero's space:
- * four curled fingers ringing the grip, the back of the hand reaching up to
- * the wrist, and the thumb across the fingers.
+ * Curl a glove's fingers round a bar across the palm by bending the mesh in
+ * its bind pose (a bend deformer, like closing a strip of card round a pen).
+ * Returns the bar in the hand bone's own space: its centre, its axis (pointing
+ * to the thumb side, which faces forward in the rest pose) and the direction
+ * along the fingers.
  */
-function buildFist(root: THREE.Object3D, sword: THREE.Object3D, wristLocal: THREE.Vector3): THREE.Group {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x4a3e34, metalness: 0.55, roughness: 0.45, envMapIntensity: 2.2 });
-  const plate = new THREE.MeshStandardMaterial({ color: 0x6a5c50, metalness: 0.8, roughness: 0.32, envMapIntensity: 2.2 });
-  const s = sword.scale.x;
-  const toRoot = (v: THREE.Vector3) => root.worldToLocal(sword.localToWorld(v));
-  const centre = toRoot(new THREE.Vector3(0, HAND_AT, 0));
-  const axis = toRoot(new THREE.Vector3(0, HAND_AT + 1, 0)).sub(centre).normalize();
-  // From the grip towards the wrist, square to the grip.
-  const toWrist = wristLocal.clone().sub(centre);
-  const reach = toWrist.length();
-  const up = toWrist.clone().addScaledVector(axis, -toWrist.dot(axis)).normalize();
-  const side = new THREE.Vector3().crossVectors(axis, up).normalize();
-  const basis = new THREE.Matrix4().makeBasis(side, axis, up);
-  const fist = new THREE.Group();
-  fist.position.copy(centre);
-  fist.quaternion.setFromRotationMatrix(basis);
-  // Fist space: y along the grip (towards the blade), z towards the wrist.
-  const gripR = GRIP_R * s;
-  // A capsule from a to b: one finger bone.
-  const bone = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
-    const d = b.clone().sub(a);
-    const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(d.length() - r, 0.001), 4, 10), m);
-    c.position.copy(a).add(b).multiplyScalar(0.5);
-    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    fist.add(c);
-  };
-  // Fingers wrap the grip: angle 0 is the palm side (towards the wrist, +z),
-  // growing over the outside (+x), under the grip and back to the palm.
-  const at = (deg: number, r: number, y: number) =>
-    new THREE.Vector3(Math.sin((deg * Math.PI) / 180) * r, y, Math.cos((deg * Math.PI) / 180) * r);
-  for (let i = 0; i < 4; i++) {
-    const y = 0.034 - i * 0.0225;
-    const t = 0.0118 - i * 0.0007;
-    const R = gripR + t * 0.95;
-    const joints = [at(40, R + 0.006, y), at(130, R, y), at(215, R, y), at(290, R * 0.92, y)];
-    for (let k = 0; k < 3; k++) bone(joints[k], joints[k + 1], t, k === 0 ? plate : mat);
-    // Knuckle.
-    const kn = new THREE.Mesh(new THREE.SphereGeometry(t * 1.15, 10, 8), plate);
-    kn.position.copy(joints[0]);
-    fist.add(kn);
+function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, barR: number) {
+  const sk = mesh.skeleton;
+  const hi = sk.bones.findIndex((b) => b.name === handName);
+  const fi = sk.bones.findIndex((b) => b.name === foreName);
+  if (hi < 0 || fi < 0) return null;
+  const g = mesh.geometry;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const nor = g.attributes.normal as THREE.BufferAttribute | undefined;
+  const si = g.attributes.skinIndex as THREE.BufferAttribute;
+  const sw = g.attributes.skinWeight as THREE.BufferAttribute;
+  // Bind-pose joint positions (the mesh's bind matrix is the identity here).
+  const handBind = sk.boneInverses[hi].clone().invert();
+  const wrist = new THREE.Vector3().setFromMatrixPosition(handBind);
+  const elbow = new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[fi].clone().invert());
+  const d = wrist.clone().sub(elbow).normalize();
+
+  const idx: number[] = [];
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k);
+    if (w > 0.5) idx.push(i);
   }
-  // Back of the hand: a rounded plate from the knuckles up to the wrist.
-  const len = Math.max(reach, 0.05);
-  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.042, 0.094, len, 3, 0.014), mat);
-  palm.position.set(0.006, 0.0, len / 2 + gripR * 0.6);
-  fist.add(palm);
-  const back = new THREE.Mesh(new RoundedBoxGeometry(0.012, 0.084, len * 0.8, 2, 0.005), plate);
-  back.position.set(0.028, 0.0, len / 2 + 0.01);
-  fist.add(back);
-  // Thumb: from the palm, folded over the index finger towards the guard.
-  bone(new THREE.Vector3(-0.022, 0.03, 0.03), new THREE.Vector3(-0.026, 0.055, -0.004), 0.0125, plate);
-  bone(new THREE.Vector3(-0.026, 0.055, -0.004), new THREE.Vector3(-0.012, 0.058, -0.03), 0.011, mat);
-  fist.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
-  });
-  root.add(fist);
-  root.updateMatrixWorld(true);
-  return fist;
+  if (idx.length < 20) return null;
+
+  // The hand is flat: its thinnest direction square to d is the palm normal.
+  const e1 = Math.abs(d.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const a1 = e1.addScaledVector(d, -e1.dot(d)).normalize();
+  const a2 = new THREE.Vector3().crossVectors(d, a1);
+  let maxU = 0;
+  let m1 = 0, m2 = 0;
+  for (const i of idx) {
+    p.fromBufferAttribute(pos, i).sub(wrist);
+    maxU = Math.max(maxU, p.dot(d));
+    m1 += p.dot(a1);
+    m2 += p.dot(a2);
+  }
+  m1 /= idx.length;
+  m2 /= idx.length;
+  let c11 = 0, c12 = 0, c22 = 0;
+  for (const i of idx) {
+    p.fromBufferAttribute(pos, i).sub(wrist);
+    const x = p.dot(a1) - m1;
+    const y = p.dot(a2) - m2;
+    c11 += x * x;
+    c12 += x * y;
+    c22 += y * y;
+  }
+  // Smallest eigenvector of the 2x2 covariance.
+  const tr = c11 + c22;
+  const det = c11 * c22 - c12 * c12;
+  const lmin = tr / 2 - Math.sqrt(Math.max(tr * tr / 4 - det, 0));
+  let ex = c12, ey = lmin - c11;
+  if (Math.abs(ex) + Math.abs(ey) < 1e-9) { ex = lmin - c22; ey = c12; }
+  const n = a1.clone().multiplyScalar(ex).addScaledVector(a2, ey).normalize();
+  // The palm faces in towards the body and down in the rest pose.
+  const inward = new THREE.Vector3(-Math.sign(wrist.x) || 1, -0.6, 0);
+  if (n.dot(inward) < 0) n.negate();
+  const w = new THREE.Vector3().crossVectors(d, n).normalize();
+  // Blade out of the thumb side, which faces forward (+z) at rest.
+  if (w.z < 0) w.negate();
+
+  // Knuckles a little past half the hand's length; bend the fingers beyond.
+  const u0 = maxU * 0.5;
+  let v0 = 0, wMid = 0, cnt = 0;
+  for (const i of idx) {
+    p.fromBufferAttribute(pos, i).sub(wrist);
+    if (p.dot(d) > u0) {
+      v0 += p.dot(n);
+      wMid += p.dot(w);
+      cnt++;
+    }
+  }
+  if (!cnt) return null;
+  v0 /= cnt;
+  wMid /= cnt;
+  // Fingers wrap a bar a little thicker than the grip (the glove's own thickness).
+  const R = barR + 0.014;
+  const q = new THREE.Quaternion();
+  for (const i of idx) {
+    p.fromBufferAttribute(pos, i).sub(wrist);
+    const u = p.dot(d);
+    if (u <= u0) continue;
+    const v = p.dot(n) - v0;
+    const ww = p.dot(w);
+    const theta = Math.min((u - u0) / R, Math.PI * 1.35);
+    const r = R - v;
+    const nu = u0 + r * Math.sin(theta);
+    const nv = v0 + R - r * Math.cos(theta);
+    const out = wrist.clone().addScaledVector(d, nu).addScaledVector(n, nv).addScaledVector(w, ww);
+    pos.setXYZ(i, out.x, out.y, out.z);
+    if (nor) {
+      // Turn the normal the same way: from d towards n by theta.
+      q.setFromAxisAngle(new THREE.Vector3().crossVectors(d, n).normalize(), theta);
+      p.fromBufferAttribute(nor, i).applyQuaternion(q);
+      nor.setXYZ(i, p.x, p.y, p.z);
+    }
+  }
+  pos.needsUpdate = true;
+  if (nor) nor.needsUpdate = true;
+  g.computeBoundingSphere();
+
+  // The bar, from bind space into the hand bone's space.
+  const inv = sk.boneInverses[hi];
+  const centre = wrist.clone().addScaledVector(d, u0).addScaledVector(n, v0 + R).addScaledVector(w, wMid).applyMatrix4(inv);
+  const rot = new THREE.Matrix3().setFromMatrix4(inv);
+  return {
+    centre,
+    axis: w.clone().applyMatrix3(rot).normalize(),
+    along: d.clone().applyMatrix3(rot).normalize(),
+  };
 }
