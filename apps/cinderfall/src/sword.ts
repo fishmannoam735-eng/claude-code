@@ -9,8 +9,11 @@ import { leatherMaps, steelMaps } from './textures';
 const BLADE_LEN = 0.78;
 const BLADE_W = 0.056;
 const BLADE_T = 0.009;
-// Long enough that the crossguard clears the armoured glove.
-const GRIP_LEN = 0.19;
+// A hand-and-a-half grip: the fist holds the back part, so a hand's length
+// of leather shows between the fist and the crossguard.
+export const GRIP_LEN = 0.25;
+/** Where the fist closes, measured from the middle of the grip (towards the pommel). */
+export const HAND_AT = -0.075;
 
 function bladeGeometry(): THREE.BufferGeometry {
   // Cross-section: a flattened hexagon (two edges, a fuller down the middle).
@@ -100,6 +103,7 @@ export function buildSword(textureSize: number): THREE.Group {
     normalMap: leather.normalMap,
     roughness: 0.75,
     metalness: 0,
+    color: 0xc79a6a,
   });
 
   const sword = new THREE.Group();
@@ -117,6 +121,13 @@ export function buildSword(textureSize: number): THREE.Group {
 
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.015, GRIP_LEN, 12, 1), leatherMat);
   sword.add(grip);
+  // Thin wire bands round the leather so the grip catches the light.
+  for (let i = 1; i <= 5; i++) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.0148, 0.0022, 6, 16), ironMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = -GRIP_LEN / 2 + (GRIP_LEN * i) / 6;
+    sword.add(band);
+  }
   // Metal collars at both ends of the grip.
   for (const y of [GRIP_LEN / 2 - 0.004, -GRIP_LEN / 2 + 0.004]) {
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 12), ironMat);

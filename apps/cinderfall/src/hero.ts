@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { buildSword } from './sword';
+import { buildSword, HAND_AT } from './sword';
 
 // The hero: the 3D model made from your A-pose picture, animated in code.
 // The model came with a skeleton but no motion, so idle, walk and run are
@@ -184,7 +184,7 @@ export class Hero {
     }
 
     // Body: lean into a run, twist against the stride, breathe when still.
-    const lean = run * 0.22 * moving + moving * 0.04;
+    const lean = run * 0.09 * moving + moving * 0.015;
     const twist = Math.sin(p) * 0.08 * moving;
     this.setJoint('Hips', this.qx(0, -twist * 0.6, 0));
     this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, twist, 0));
@@ -229,7 +229,9 @@ export class Hero {
     this.sword.quaternion.setFromUnitVectors(UP, bladeDir);
     // Edge facing forward: turn the flat of the blade towards the body.
     this.sword.rotateY(Math.PI / 2);
-    this.sword.position.copy(gripPos);
+    // The sword's origin is the middle of the grip; the fist closes towards
+    // the pommel end, so slide the sword forward along the blade.
+    this.sword.position.copy(gripPos).addScaledVector(bladeDir, -HAND_AT * this.sword.scale.x);
     this.root.add(this.sword);
     this.root.updateMatrixWorld(true);
     hand.attach(this.sword);
