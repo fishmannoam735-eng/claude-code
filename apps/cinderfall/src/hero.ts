@@ -10,6 +10,10 @@ import { buildSword } from './sword';
 // axes happen to point.
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** Where the grip sits relative to the wrist joint, in metres. */
+const GRIP_DOWN = 0.085;
+const GRIP_IN = 0.035;
+const GRIP_FWD = 0.02;
 
 interface Joint {
   bone: THREE.Bone;
@@ -210,7 +214,15 @@ export class Hero {
     fore.getWorldPosition(elbow);
     const along = wrist.clone().sub(elbow).normalize();
     // Grip sits in the palm, a hand's width past the wrist.
-    const gripPos = this.root.worldToLocal(wrist.clone().addScaledVector(along, 0.075));
+    // Grip in the palm: down past the wrist, then in towards the body (the
+    // palm of a hanging arm faces the thigh) and a little forward, where the
+    // curled fingers would close round it.
+    const local = this.root.worldToLocal(wrist.clone());
+    const inward = new THREE.Vector3(-Math.sign(local.x) || 1, 0, 0);
+    const gripPos = this.root
+      .worldToLocal(wrist.clone().addScaledVector(along, GRIP_DOWN))
+      .addScaledVector(inward, GRIP_IN)
+      .add(new THREE.Vector3(0, 0, GRIP_FWD));
     // Blade held low, pointing forward and down, as in the title art
     // (character space: +z is forward).
     const bladeDir = new THREE.Vector3(0.05, -0.55, 1).normalize();
