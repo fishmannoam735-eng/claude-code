@@ -16,6 +16,11 @@ export interface AttackKey {
   yaw: number;
   /** Upper body lean, degrees (positive leans forward). */
   lean: number;
+  /**
+   * Blade direction (character space), for swings that leave a single plane,
+   * such as one carried round over the head. Used instead of `a`.
+   */
+  dir?: [number, number, number];
 }
 
 export interface AttackDef {
@@ -113,40 +118,50 @@ export const ATTACKS: AttackDef[] = [
     drop: 0.04,
   },
   {
-    // Heavy: a two-handed diagonal cut. The sword is drawn back onto the
-    // right shoulder, hands beside the head, body coiled to the right and
-    // weight sunk on bent knees; then it drops diagonally through the front
-    // with a full step and finishes low by the left hip, blade forward and
-    // down, in a wide low stance.
+    // Heavy: a two-handed cut that keeps flowing. From a low guard the
+    // sword rises to the right shoulder, is carried round over the head (the
+    // blade circling behind it) to the left shoulder, and from there cuts
+    // diagonally down across the body to the ground before the right foot,
+    // with a lunge. Then back to the low guard.
     name: 'heavy',
     heavy: true,
-    dur: 1.5,
+    dur: 1.6,
     ahead: [0, 0, 1],
-    side: n3(-0.66, 0.75, 0),
+    side: [0, 1, 0],
     edge: 1,
     keys: [
-      // Blade lies back across the shoulders, tip low behind the left.
-      { t: 0.5, fist: [-0.2, 1.6, 0.06], a: 222, yaw: -26, lean: -2 },
-      { t: 0.66, fist: [-0.22, 1.64, 0.02], a: 228, yaw: -32, lean: -4 },
-      { t: 0.76, fist: [-0.17, 1.52, 0.3], a: 120, yaw: -16, lean: 6 },
-      { t: 0.84, fist: [-0.04, 1.16, 0.46], a: 18, yaw: 6, lean: 20 },
-      // Hands finish low by the belt, blade forward and down to the ground,
-      // the body bowed over it.
-      { t: 0.95, fist: [0.07, 0.94, 0.38], a: -50, yaw: 22, lean: 30 },
-      { t: 1.18, fist: [0.09, 0.93, 0.35], a: -54, yaw: 24, lean: 26 },
+      // 1. Low guard: hands at the belt, blade up and out to the right.
+      { t: 0.22, fist: [-0.02, 1.0, 0.3], a: 0, dir: n3(-0.5, 0.45, 0.75), yaw: 0, lean: 4 },
+      // 2. To the right shoulder, blade up and across to the left.
+      { t: 0.42, fist: [-0.2, 1.45, 0.16], a: 0, dir: n3(0.55, 0.8, -0.1), yaw: -18, lean: 0 },
+      // Carried up over the head, the tip circling behind it...
+      { t: 0.54, fist: [-0.08, 1.76, 0.06], a: 0, dir: n3(0.05, 0.55, -0.85), yaw: -8, lean: -4 },
+      // 3. ...hands above the head, blade back behind it, tip coming round to the right.
+      { t: 0.64, fist: [0.04, 1.86, 0.04], a: 0, dir: n3(-0.4, 0.25, -0.88), yaw: 4, lean: -6 },
+      // 4. Down to the left shoulder, blade up behind the right: coiled.
+      { t: 0.78, fist: [0.17, 1.6, 0.1], a: 0, dir: n3(-0.55, 0.8, -0.2), yaw: 18, lean: -2 },
+      // 5. The cut: across the front, down to the right...
+      { t: 0.9, fist: [0.0, 1.06, 0.42], a: 0, dir: n3(-0.75, -0.2, 0.6), yaw: -4, lean: 18 },
+      // 6. ...to the ground before the right foot.
+      { t: 0.98, fist: [-0.02, 0.93, 0.36], a: 0, dir: n3(-0.3, -0.85, 0.42), yaw: -14, lean: 26 },
+      // 7. Held there.
+      { t: 1.18, fist: [-0.02, 0.93, 0.34], a: 0, dir: n3(-0.35, -0.82, 0.45), yaw: -14, lean: 24 },
+      // 8. Back to a low guard, blade out to the right.
+      { t: 1.38, fist: [0.0, 0.96, 0.3], a: 0, dir: n3(-0.8, -0.3, 0.5), yaw: -8, lean: 12 },
     ],
-    hit: [0.74, 0.95],
-    lunge: [0.66, 0.9, 0.58],
+    hit: [0.84, 1.0],
+    lunge: [0.76, 0.98, 0.45],
     steps: [
-      // Set the feet first: left foot forward into a low stance.
-      { foot: 'Left', t0: 0.08, t1: 0.36, to: 0.2, lift: 0.05 },
-      // Full step through with the right as the sword comes down.
-      { foot: 'Right', t0: 0.68, t1: 0.9, to: 0.3, lift: 0.1 },
-      { foot: 'Left', t0: 0.97, t1: 1.2, to: -0.18, lift: 0.06 },
+      // Settle into a wide stance, left foot a little forward.
+      { foot: 'Left', t0: 0.08, t1: 0.34, to: 0.18, lift: 0.05 },
+      // Lunge in with the left as the cut comes down.
+      { foot: 'Left', t0: 0.78, t1: 0.96, to: 0.4, lift: 0.08 },
+      // Then the back foot follows a little.
+      { foot: 'Right', t0: 1.12, t1: 1.36, to: -0.12, lift: 0.05 },
     ],
     cost: 34,
     damage: 30,
-    chainAt: 1.15,
+    chainAt: 1.3,
     next: 0,
     twoHand: true,
     wide: 12,
@@ -249,7 +264,7 @@ export class Combat {
 }
 
 /** Evaluate an attack's key poses at time t (smooth, through every key). */
-export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: number; yaw: number; lean: number }) {
+export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: number; yaw: number; lean: number; dir?: number[] | undefined }) {
   const k = a.keys;
   if (t <= k[0].t) return copyKey(k[0], out);
   if (t >= k[k.length - 1].t) return copyKey(k[k.length - 1], out);
@@ -275,10 +290,17 @@ export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: 
   out.a = f(k0.a, k1.a, k2.a, k3.a);
   out.yaw = f(k0.yaw, k1.yaw, k2.yaw, k3.yaw);
   out.lean = f(k0.lean, k1.lean, k2.lean, k3.lean);
+  if (k1.dir && k2.dir) {
+    const d0 = k0.dir ?? k1.dir;
+    const d3 = k3.dir ?? k2.dir;
+    out.dir ??= [0, 0, 0];
+    for (let j = 0; j < 3; j++) out.dir[j] = f(d0[j], k1.dir[j], k2.dir[j], d3[j]);
+  } else out.dir = undefined;
   return out;
 }
 
-function copyKey(k: AttackKey, out: { fist: number[]; a: number; yaw: number; lean: number }) {
+function copyKey(k: AttackKey, out: { fist: number[]; a: number; yaw: number; lean: number; dir?: number[] | undefined }) {
+  out.dir = k.dir ? [...k.dir] : undefined;
   out.fist[0] = k.fist[0];
   out.fist[1] = k.fist[1];
   out.fist[2] = k.fist[2];

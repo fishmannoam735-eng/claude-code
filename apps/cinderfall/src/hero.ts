@@ -477,6 +477,13 @@ export class Hero {
       .multiplyScalar(Math.sin(r))
       .addScaledVector(this.v2.set(...a.side), -Math.cos(r))
       .multiplyScalar(a.edge);
+    if (s.dir) {
+      // The key gives the blade direction itself; the hand works out how to
+      // hold it (applyAttackArms), so the edge here is only a placeholder.
+      B.set(s.dir[0], s.dir[1], s.dir[2]).normalize();
+      X.set(0, 1, 0).cross(B);
+      if (X.lengthSq() < 1e-4) X.set(1, 0, 0);
+    }
     X.addScaledVector(B, -X.dot(B)).normalize();
     const Z = this.v4.crossVectors(X, B);
     const Q = this.q1.setFromRotationMatrix(this.m1.makeBasis(X, B, Z));
@@ -590,7 +597,10 @@ export class Hero {
     // Blend towards the attack's fist and sword frame by the weight.
     const F = fistNow.clone().lerp(atk.fist, w);
     const Q = swordQ.clone().slerp(atk.frame, w);
-    const W = this.wristOff.clone().applyQuaternion(Q).add(F);
+    // Swings keyed by blade direction: the hand's turn is worked out below,
+    // so place the wrist using how the sword lay last frame.
+    const byDir = !!this.combat?.attack?.keys[0].dir;
+    const W = this.wristOff.clone().applyQuaternion(byDir && this.lastSwordQ ? swordQ.clone().slerp(this.lastSwordQ, w) : Q).add(F);
     // Elbow: down and out normally; out to the side as the hand rises overhead.
     const high = Math.min(1, Math.max(0, (F.y - 1.3) / 0.35));
     // Arms raised: the collarbones lift with them, as real shoulders do.
@@ -612,7 +622,12 @@ export class Hero {
     // Put the elbow where the forearm already points the way the hand needs
     // to hold the sword, so the wrist hardly has to bend.
     const fih = this.foreInHand.get('Right');
-    if (fih) {
+    if (byDir) {
+      // Hands over on the left side: the right arm reaches across the face,
+      // its elbow forward.
+      const across = Math.min(1, Math.max(0, F.x / 0.16));
+      pole.lerp(new THREE.Vector3(-0.15, -0.3, 1).normalize(), across).normalize();
+    } else if (fih) {
       const handWant = Q.clone().multiply(this.sword.quaternion.clone().invert());
       const foreDir = fih.clone();
       if (this.gripD) foreDir.applyQuaternion(this.gripD.clone().invert());
@@ -624,12 +639,20 @@ export class Hero {
     }
     pole.lerp(curPole.normalize(), 1 - w);
     this.reachArm('Right', W, pole);
-    // Turn the hand so the sword lies along the wanted frame...
-    const cur = this.cQuat(this.sword, new THREE.Quaternion());
-    this.turnBone(hand, Q.clone().multiply(cur.invert()));
-    // ...as far as a real wrist allows: the rest of the turn comes from the
-    // forearm, and the sword follows the hand rather than the other way round.
-    this.limitWrist('Right', w);
+    if (byDir) {
+      const bIdle = new THREE.Vector3(0, 1, 0).applyQuaternion(swordQ);
+      const bWant = new THREE.Vector3(0, 1, 0).applyQuaternion(atk.frame);
+      const turn = new THREE.Quaternion().setFromUnitVectors(bIdle, bWant);
+      this.aimBlade(bIdle.applyQuaternion(new THREE.Quaternion().slerp(turn, w)), w);
+    } else {
+      // Turn the hand so the sword lies along the wanted frame...
+      const cur = this.cQuat(this.sword, new THREE.Quaternion());
+      this.turnBone(hand, Q.clone().multiply(cur.invert()));
+      // ...as far as a real wrist allows: the rest of the turn comes from the
+      // forearm, and the sword follows the hand rather than the other way round.
+      this.limitWrist('Right', w);
+    }
+    (this.lastSwordQ ??= new THREE.Quaternion()).copy(this.cQuat(this.sword, new THREE.Quaternion()));
 
     // Two-handed: the left hand closes on the grip just above the right.
     if (atk.two > 0.001) {
@@ -692,6 +715,43 @@ export class Hero {
     }
     hj.bone.quaternion.copy(base).multiply(swingQ).multiply(new THREE.Quaternion().setFromAxisAngle(axis, keepTw));
     hj.bone.updateMatrixWorld(true);
+  }
+
+  private lastSwordQ: THREE.Quaternion | null = null;
+
+  /**
+   * Point the blade along B the way a real arm does: the hand keeps its
+   * ordinary grip, the forearm rolls (up to about 80°) to bring the blade
+   * round, and the wrist bends only the last little way (about 30°).
+   */
+  private aimBlade(B: THREE.Vector3, w: number) {
+    const hj = this.joints.get('RightHand');
+    const fj = this.joints.get('RightForeArm');
+    if (!hj || !fj) return;
+    const k = Math.min(1, w * 3);
+    hj.bone.quaternion.copy(hj.rest);
+    if (this.gripD) hj.bone.quaternion.multiply(this.gripD);
+    hj.bone.updateMatrixWorld(true);
+    const blade = () => new THREE.Vector3(0, 1, 0).applyQuaternion(this.cQuat(this.sword, new THREE.Quaternion()));
+    const e = this.cPos(fj.bone, new THREE.Vector3());
+    const f = this.cPos(hj.bone, new THREE.Vector3()).sub(e).normalize();
+    // Forearm roll: turn the blade about the forearm towards B.
+    const b0 = blade();
+    const p0 = b0.addScaledVector(f, -b0.dot(f));
+    const p1 = B.clone().addScaledVector(f, -B.dot(f));
+    if (p0.lengthSq() > 1e-4 && p1.lengthSq() > 1e-4) {
+      let roll = Math.atan2(f.dot(p0.clone().cross(p1)), p0.dot(p1));
+      const maxRoll = lerp(Math.PI, 1.4, k);
+      roll = Math.max(-maxRoll, Math.min(maxRoll, roll));
+      this.turnBone(fj.bone, new THREE.Quaternion().setFromAxisAngle(f, roll));
+    }
+    // Wrist: the last little way.
+    const b1 = blade();
+    const ang = b1.angleTo(B);
+    const maxBend = lerp(Math.PI, 0.5, k);
+    const bend = new THREE.Quaternion().setFromUnitVectors(b1, B.clone().normalize());
+    if (ang > maxBend) bend.slerp(new THREE.Quaternion(), 1 - maxBend / ang);
+    this.turnBone(hj.bone, bend);
   }
 
   /** A marker inside the sword fist, carried by the sword. */
