@@ -41,6 +41,8 @@ export interface AttackDef {
   twoHand: boolean;
   /** Elbows kept forward (two-handed overhead) rather than out to the side. */
   elbowsForward?: boolean;
+  /** Legs opened out into a wide stance, degrees each side. */
+  wide?: number;
   /** How low the hips sink (metres) at the moment of the strike. */
   drop: number;
   /** Foot steps: the foot moves during t0..t1 to `to` metres ahead of the hips (where the hips are at t1). */
@@ -111,42 +113,44 @@ export const ATTACKS: AttackDef[] = [
     drop: 0.04,
   },
   {
-    // Heavy: both hands, sword raised behind the head, then a full step
-    // through with the right foot as it comes straight down.
+    // Heavy: a two-handed diagonal cut. The sword is drawn back onto the
+    // right shoulder, hands beside the head, body coiled to the right and
+    // weight sunk on bent knees; then it drops diagonally through the front
+    // with a full step and finishes low by the left hip, blade forward and
+    // down, in a wide low stance.
     name: 'heavy',
     heavy: true,
     dur: 1.5,
     ahead: [0, 0, 1],
-    side: [0, 1, 0],
+    side: n3(-0.66, 0.75, 0),
     edge: 1,
-    // Both hands together above the head, elbows forward and up, the blade
-    // hanging down behind the back; back arched, weight on the back foot.
-    // Then the hands drive forward and down, arms extending, and finish
-    // near the belt with the blade low in front.
     keys: [
-      { t: 0.5, fist: [-0.04, 1.86, 0.15], a: 198, yaw: -6, lean: -10 },
-      { t: 0.66, fist: [-0.04, 1.88, 0.13], a: 204, yaw: -8, lean: -12 },
-      { t: 0.76, fist: [-0.05, 1.68, 0.36], a: 100, yaw: -2, lean: 6 },
-      { t: 0.84, fist: [-0.04, 1.22, 0.62], a: 5, yaw: 0, lean: 22 },
-      { t: 0.95, fist: [-0.03, 0.98, 0.46], a: -58, yaw: 2, lean: 28 },
-      { t: 1.18, fist: [-0.03, 1.0, 0.43], a: -55, yaw: 2, lean: 24 },
+      // Blade lies back across the shoulders, tip low behind the left.
+      { t: 0.5, fist: [-0.2, 1.6, 0.06], a: 222, yaw: -26, lean: -2 },
+      { t: 0.66, fist: [-0.22, 1.64, 0.02], a: 228, yaw: -32, lean: -4 },
+      { t: 0.76, fist: [-0.17, 1.52, 0.3], a: 120, yaw: -16, lean: 6 },
+      { t: 0.84, fist: [-0.04, 1.16, 0.46], a: 18, yaw: 6, lean: 20 },
+      // Hands finish low by the belt, blade forward and down to the ground,
+      // the body bowed over it.
+      { t: 0.95, fist: [0.07, 0.94, 0.38], a: -50, yaw: 22, lean: 30 },
+      { t: 1.18, fist: [0.09, 0.93, 0.35], a: -54, yaw: 24, lean: 26 },
     ],
     hit: [0.74, 0.95],
     lunge: [0.66, 0.9, 0.58],
     steps: [
-      // Set the feet first: left foot a little forward, weight back.
-      { foot: 'Left', t0: 0.08, t1: 0.36, to: 0.16, lift: 0.05 },
+      // Set the feet first: left foot forward into a low stance.
+      { foot: 'Left', t0: 0.08, t1: 0.36, to: 0.2, lift: 0.05 },
       // Full step through with the right as the sword comes down.
-      { foot: 'Right', t0: 0.68, t1: 0.9, to: 0.26, lift: 0.1 },
-      { foot: 'Left', t0: 0.97, t1: 1.2, to: -0.16, lift: 0.06 },
+      { foot: 'Right', t0: 0.68, t1: 0.9, to: 0.3, lift: 0.1 },
+      { foot: 'Left', t0: 0.97, t1: 1.2, to: -0.18, lift: 0.06 },
     ],
-    elbowsForward: true,
     cost: 34,
     damage: 30,
     chainAt: 1.15,
     next: 0,
     twoHand: true,
-    drop: 0.08,
+    wide: 12,
+    drop: 0.16,
   },
 ];
 

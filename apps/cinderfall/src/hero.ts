@@ -70,6 +70,8 @@ export class Hero {
   private armBind = new Map<string, THREE.Vector3>();
   /** Per hand: the forearm's direction (elbow to wrist) in the hand's own space, in the bind pose. */
   private foreInHand = new Map<string, THREE.Vector3>();
+  /** The sword hand's ordinary grip (its turn from the bind pose, standing): the wrist's neutral. */
+  private gripD: THREE.Quaternion | null = null;
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -338,7 +340,9 @@ export class Hero {
     const hipLean = moving * run * 10 * D;
     for (const f of feet) {
       // Feet fall close to one line under the body when walking, as people do.
-      const inward = (2.5 + moving * 3.5) * D * (f.side === 'Left' ? -1 : 1);
+      // A heavy swing is taken from a wide stance: the legs open out.
+      const wide = aw * (this.combat?.attack?.wide ?? 0) * D;
+      const inward = ((2.5 + moving * 3.5) * D - wide) * (f.side === 'Left' ? -1 : 1);
       const leg = legs?.[f.side];
       if (!leg) continue;
       // Two-bone IK in the side view: hip -> knee -> ankle point.
@@ -366,7 +370,8 @@ export class Hero {
       // On the ground: sole level, plus the heel lift. In the air: the foot
       // keeps its natural angle to the shin, toes pointing a touch down.
       const flat = lerp(f.pitch, 0, Math.max(aw, this.stanceW)) - hipRot - kneeRot;
-      this.setJoint(`${f.side}Foot`, this.qx(lerp(flat, 0.12 * moving, f.free)));
+      // The sole stays flat on the ground however wide the legs open.
+      this.setJoint(`${f.side}Foot`, this.qx(lerp(flat, 0.12 * moving, f.free), 0, wide * (f.side === 'Left' ? -1 : 1)));
     }
 
     // Arms swing against the legs: the left arm comes forward with the right leg.
@@ -412,6 +417,12 @@ export class Hero {
     if (this.model && this.legs) this.model.position.y = this.hipH - aw * atk.drop - this.legs.rest + breathe * 0.004;
 
     if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
+    else if (speed < 0.1) {
+      // Standing with the sword: remember how the hand holds it. A wrist in
+      // a swing bends only a little away from this.
+      const hj = this.joints.get('RightHand');
+      if (hj) (this.gripD ??= new THREE.Quaternion()).copy(hj.rest).invert().multiply(hj.bone.quaternion);
+    }
   }
 
   // ------------------------------------------------------------ attacks
@@ -471,7 +482,8 @@ export class Hero {
     const Q = this.q1.setFromRotationMatrix(this.m1.makeBasis(X, B, Z));
     const F = this.v5.set(s.fist[0], s.fist[1], s.fist[2]);
     // Hips sink as the body leans into the strike.
-    const drop = a.drop * Math.min(1, Math.max(0, s.lean / 15));
+    // A heavy swing is done from bent knees throughout, sinking further into the strike.
+    const drop = a.drop * Math.min(1, Math.max(a.heavy ? 0.55 : 0, s.lean / 15));
     const from = this.atkFrom;
     if (from.w > 0.001) {
       now.fist.lerpVectors(from.fist, F, kIn);
@@ -602,7 +614,9 @@ export class Hero {
     const fih = this.foreInHand.get('Right');
     if (fih) {
       const handWant = Q.clone().multiply(this.sword.quaternion.clone().invert());
-      const foreDir = fih.clone().applyQuaternion(handWant);
+      const foreDir = fih.clone();
+      if (this.gripD) foreDir.applyQuaternion(this.gripD.clone().invert());
+      foreDir.applyQuaternion(handWant);
       const b = this.cPos(hand, new THREE.Vector3()).distanceTo(this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3()));
       const sh = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
       const natural = W.clone().addScaledVector(foreDir, -b).sub(sh).normalize();
@@ -632,21 +646,29 @@ export class Hero {
       const lPole = fwdElbows
         ? new THREE.Vector3(0.25 + lh * 0.1, -1 + lh * 1.3, lh * 1.0)
         : new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8);
+      // Reaching across to a grip on the right side, the left elbow comes
+      // forward and down in front of the chest instead of out to the side.
+      const across = Math.min(1, Math.max(0, -grip.x / 0.18));
+      lPole.normalize().lerp(new THREE.Vector3(0.15, -0.55, 1).normalize(), across);
       this.reachArm('Left', lw, lPole.normalize());
     }
   }
 
   /**
    * Keep the wrist within what a wrist can do: it bends only a little
-   * (about 25°) and hardly twists (about 20°). Turning the hand over is the
+   * (about 30°) from how it holds the sword and hardly twists (about 20°). Turning the hand over is the
    * forearm's job (up to about 80°); anything beyond that is not done.
    */
   private limitWrist(side: 'Left' | 'Right', w: number) {
     const hj = this.joints.get(`${side}Hand`);
     const fj = this.joints.get(`${side}ForeArm`);
-    const axis = this.foreInHand.get(side);
-    if (!hj || !fj || !axis) return;
-    const D = hj.rest.clone().invert().multiply(hj.bone.quaternion);
+    const axis0 = this.foreInHand.get(side);
+    if (!hj || !fj || !axis0) return;
+    // Measured from the hand's ordinary grip, not from the open-hand bind pose.
+    const N = side === 'Right' && this.gripD ? this.gripD : new THREE.Quaternion();
+    const base = hj.rest.clone().multiply(N);
+    const axis = axis0.clone().applyQuaternion(N.clone().invert());
+    const D = base.clone().invert().multiply(hj.bone.quaternion);
     let tw = 2 * Math.atan2(D.x * axis.x + D.y * axis.y + D.z * axis.z, D.w);
     tw = Math.atan2(Math.sin(tw), Math.cos(tw));
     const twistQ = new THREE.Quaternion().setFromAxisAngle(axis, tw);
@@ -655,7 +677,7 @@ export class Hero {
     const swing = 2 * Math.acos(Math.min(1, swingQ.w));
     // Limits ease in with the swing, so the walking pose is untouched.
     const k = Math.min(1, w * 3);
-    const maxSwing = lerp(Math.PI, 0.44, k);
+    const maxSwing = lerp(Math.PI, 0.5, k);
     const maxTwist = lerp(Math.PI, 0.35, k);
     const maxPron = 1.4;
     const wristTw = Math.max(-maxTwist, Math.min(maxTwist, tw));
@@ -668,7 +690,7 @@ export class Hero {
       const a = this.cPos(hj.bone, new THREE.Vector3()).sub(e).normalize();
       this.turnBone(fj.bone, new THREE.Quaternion().setFromAxisAngle(a, pron));
     }
-    hj.bone.quaternion.copy(hj.rest).multiply(swingQ).multiply(new THREE.Quaternion().setFromAxisAngle(axis, keepTw));
+    hj.bone.quaternion.copy(base).multiply(swingQ).multiply(new THREE.Quaternion().setFromAxisAngle(axis, keepTw));
     hj.bone.updateMatrixWorld(true);
   }
 
