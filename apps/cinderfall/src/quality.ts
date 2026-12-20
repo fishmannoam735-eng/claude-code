@@ -62,13 +62,13 @@ export const TIERS: Record<Tier, QualitySettings> = {
   },
   high: {
     tier: 'high',
-    pixelRatio: 2,
+    pixelRatio: 1.5,
     shadows: true,
     shadowMapSize: 2048,
     shadowDistance: 70,
     textureSize: 1024,
     terrainSegments: 384,
-    grassCount: 22000,
+    grassCount: 16000,
     rockCount: 800,
     ashCount: 3000,
     smokeCount: 20,
@@ -76,7 +76,7 @@ export const TIERS: Record<Tier, QualitySettings> = {
     grade: true,
     fogDensity: 0.0055,
     drawDistance: 520,
-    antialias: true,
+    antialias: false,
   },
 };
 
@@ -96,6 +96,7 @@ export function guessTier(): Tier {
 
 export function isAutoQuality(): boolean {
   const params = new URLSearchParams(location.search);
-  if (params.get('q')) return false;
+  const forced = params.get('q');
+  if (forced) return forced === 'auto';
   return localStorage.getItem('hr.quality') === null || localStorage.getItem('hr.quality') === 'auto';
 }

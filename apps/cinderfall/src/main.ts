@@ -3,6 +3,7 @@ import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './qua
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain } from './terrain';
 import { buildProps } from './props';
+import { mergeStatic } from './merge';
 import { buildEffects } from './effects';
 import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
@@ -87,6 +88,7 @@ async function load() {
   await nextFrame();
 
   const props = buildProps(q);
+  mergeStatic(props.root);
   scene.add(props.root);
   grassMat = props.grassMaterial;
   setProgress(0.55);
@@ -149,19 +151,27 @@ let frames = 0;
 let acc = 0;
 let lowFor = 0;
 let highFor = 0;
+let cooldown = 4;
 let shadowsOn = q.shadows;
 let bloomOn = q.bloom;
 const maxRatio = Math.min(devicePixelRatio, q.pixelRatio);
 const minRatio = Math.min(0.6, maxRatio);
+let ceiling = maxRatio;
 const tierName: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 
 function adapt(fps: number) {
-  // Only in Auto: step down while slow, step back up while comfortably fast.
+  // Only in Auto. Called twice a second. Step down quickly when the frame rate
+  // sags (a phone heating up slows down after a while), and remember the level
+  // that was too much so it never climbs back to it and see-saws.
   if (!auto) return;
-  if (fps < 30) {
+  if (cooldown > 0) {
+    cooldown--;
+    return;
+  }
+  if (fps < 48) {
     lowFor++;
     highFor = 0;
-  } else if (fps > 56) {
+  } else if (fps > 57) {
     highFor++;
     lowFor = 0;
   } else {
@@ -169,6 +179,8 @@ function adapt(fps: number) {
   }
   if (lowFor >= 3) {
     lowFor = 0;
+    cooldown = 4;
+    ceiling = Math.min(ceiling, pixelRatio - 0.05);
     if (pixelRatio > minRatio + 0.01) setRatio(Math.max(minRatio, pixelRatio - 0.15));
     else if (bloomOn) {
       bloomOn = false;
@@ -177,9 +189,10 @@ function adapt(fps: number) {
       shadowsOn = false;
       sun.castShadow = false;
     }
-  } else if (highFor >= 6 && pixelRatio < maxRatio - 0.01) {
+  } else if (highFor >= 20 && pixelRatio + 0.1 <= ceiling) {
     highFor = 0;
-    setRatio(Math.min(maxRatio, pixelRatio + 0.1));
+    cooldown = 4;
+    setRatio(pixelRatio + 0.1);
   }
 }
 
@@ -191,7 +204,8 @@ function setRatio(r: number) {
 
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 0.05);
+  const realDt = (now - last) / 1000;
+  const dt = Math.min(realDt, 0.05);
   last = now;
   const t = now / 1000;
 
@@ -212,14 +226,16 @@ function frame(now: number) {
   sun.position.y += 45;
 
   fill.target.position.set(player.pos.x, player.pos.y + 1, player.pos.z);
-  fill.position.copy(camera.position).add(new THREE.Vector3(0, 3, 0));
+  fill.position.copy(camera.position);
+  fill.position.y += 3;
 
   renderer.info.reset();
   if (post) post.render(t);
   else renderer.render(scene, camera);
 
   frames++;
-  acc += dt;
+  // Real time, not the capped game step, so slow devices are measured truly.
+  acc += realDt;
   if (acc >= 0.5) {
     const fps = frames / acc;
     const ms = (acc / frames) * 1000;

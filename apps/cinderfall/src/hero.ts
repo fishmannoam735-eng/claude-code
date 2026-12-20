@@ -155,8 +155,14 @@ export class Hero {
   }
 
   private euler = new THREE.Euler();
+  private qPool = Array.from({ length: 48 }, () => new THREE.Quaternion());
+  private qNext = 0;
   private qx(x: number, y = 0, z = 0) {
-    return new THREE.Quaternion().setFromEuler(this.euler.set(x, y, z));
+    // Reuse a small ring of quaternions: this runs ~20 times a frame, and
+    // fresh objects every frame make the garbage collector pause (stutter).
+    const q = this.qPool[this.qNext];
+    this.qNext = (this.qNext + 1) % this.qPool.length;
+    return q.setFromEuler(this.euler.set(x, y, z));
   }
 
   /**
