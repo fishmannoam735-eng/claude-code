@@ -173,10 +173,10 @@ function adapt(fps: number) {
     cooldown--;
     return;
   }
-  if (fps < 48) {
+  if (fps < 55) {
     lowFor++;
     highFor = 0;
-  } else if (fps > 57) {
+  } else if (fps > 58.5) {
     highFor++;
     lowFor = 0;
   } else {

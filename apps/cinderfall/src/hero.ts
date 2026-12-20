@@ -226,7 +226,7 @@ export class Hero {
     const lift = moving * lerp(0.085, 0.4, run);
 
     // Foot targets for both legs, relative to the ground under the hip.
-    const feet: { side: 'Left' | 'Right'; t: number; fx: number; fy: number; pitch: number; stance: boolean }[] = [];
+    const feet: { side: 'Left' | 'Right'; t: number; fx: number; fy: number; pitch: number; stance: boolean; free: number }[] = [];
     for (const [side, off] of [
       ['Left', 0],
       ['Right', 0.5],
@@ -258,7 +258,15 @@ export class Hero {
         fy = lift * 10.9 * Math.pow(u, 1.5) * (1 - u) * (1 - u);
         pitch = lerp(lerp(0.3, 0.45, run) * moving, -0.08 * moving, smooth01(u / 0.8));
       }
-      feet.push({ side, t, fx, fy, pitch, stance });
+      // A heel peeling up pivots the foot on the ball of the foot, not the
+      // ankle: lift the ankle so the toes stay on the ground, never through it.
+      fy += 0.12 * Math.sin(Math.max(0, pitch));
+      // Off the ground, the foot follows the shin (ankle at its natural right
+      // angle) rather than staying level with the ground, which bent the ankle
+      // like a broken one when the leg swung back. It levels out again just
+      // before landing.
+      const free = stance ? 0 : smooth01(((t - beta) / (1 - beta)) / 0.2) * (1 - smooth01(((t - beta) / (1 - beta) - 0.6) / 0.3));
+      feet.push({ side, t, fx, fy, pitch, stance, free });
     }
 
     // Hip height: walking, as high as the standing legs allow (it rises over
@@ -277,6 +285,8 @@ export class Hero {
       hh = this.hipH;
     }
 
+    // Running, the whole body leans forward from the hips, not just the chest.
+    const hipLean = moving * run * 10 * D;
     for (const f of feet) {
       // Feet fall close to one line under the body when walking, as people do.
       const inward = (2.5 + moving * 3.5) * D * (f.side === 'Left' ? -1 : 1);
@@ -296,10 +306,14 @@ export class Hero {
       const qy = leg.T[0] + (leg.S[0] * Math.cos(kneeRot) - leg.S[1] * Math.sin(kneeRot));
       const qz = leg.T[1] + (leg.S[0] * Math.sin(kneeRot) + leg.S[1] * Math.cos(kneeRot));
       const hipRot = Math.atan2(pz, py) - Math.atan2(qz, qy);
-      this.setJoint(`${f.side}UpLeg`, this.qx(hipRot, 0, inward));
+      // The pelvis is pitched forward by hipLean; the thigh angle is solved
+      // relative to the ground, so take that pitch back out.
+      this.setJoint(`${f.side}UpLeg`, this.qx(hipRot - hipLean, 0, inward));
       this.setJoint(`${f.side}Leg`, this.qx(kneeRot));
-      // Sole level with the ground, plus the heel lift / toe point.
-      this.setJoint(`${f.side}Foot`, this.qx(f.pitch - hipRot - kneeRot));
+      // On the ground: sole level, plus the heel lift. In the air: the foot
+      // keeps its natural angle to the shin, toes pointing a touch down.
+      const flat = f.pitch - hipRot - kneeRot;
+      this.setJoint(`${f.side}Foot`, this.qx(lerp(flat, 0.12 * moving, f.free)));
     }
 
     // Arms swing against the legs: the left arm comes forward with the right leg.
@@ -321,16 +335,17 @@ export class Hero {
     this.setJoint('RightHand', this.swordWrist);
 
     // Body: slight lean, the pelvis turns with the forward leg, shoulders counter it.
-    const lean = moving * lerp(3, 17, run) * D;
+    const lean = moving * lerp(3, 14, run) * D;
     const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(3, 6, run) * D;
     // No side-to-side roll: with the heavy armour it reads as a waddle.
     const tilt = 0;
-    this.setJoint('Hips', this.qx(0, turn, tilt));
+    this.setJoint('Hips', this.qx(hipLean, turn, tilt));
     this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, -turn * 0.6, -tilt * 0.6));
     this.setJoint('Spine01', this.qx(lean * 0.3 + breathe * 0.01, -turn * 0.5, -tilt * 0.4));
     this.setJoint('Spine02', this.qx(lean * 0.2, -turn * 0.4, 0));
-    this.setJoint('neck', this.qx(-lean * 0.6, turn * 0.3, 0));
-    this.setJoint('Head', this.qx(-lean * 0.4 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
+    // The head stays up, eyes ahead, whatever the lean.
+    this.setJoint('neck', this.qx(-(lean + hipLean) * 0.5, turn * 0.3, 0));
+    this.setJoint('Head', this.qx(-(lean + hipLean) * 0.35 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
     // The legs were solved for a hip at height hh above the ground.
     if (this.model && this.legs) this.model.position.y = this.hipH - this.legs.rest + breathe * 0.004;
