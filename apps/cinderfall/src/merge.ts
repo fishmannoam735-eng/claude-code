@@ -48,3 +48,58 @@ export function mergeStatic(root: THREE.Object3D, cell = 60) {
   // Drop groups left empty.
   for (const c of [...root.children]) if ((c as THREE.Group).isGroup && c.children.length === 0) root.remove(c);
 }
+
+/**
+ * Split every instanced mesh under `root` into one batch per square of the
+ * world. One batch spanning the whole map is always drawn, every tree in the
+ * world, every frame, and again for shadows; per-square batches let the
+ * camera and the shadow light skip what they cannot see.
+ */
+export function chunkInstances(root: THREE.Object3D, cell = 120) {
+  root.updateMatrixWorld(true);
+  const list: THREE.InstancedMesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.InstancedMesh).isInstancedMesh) list.push(o as THREE.InstancedMesh);
+  });
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const c = new THREE.Color();
+  for (const inst of list) {
+    if (inst.count < 64) continue;
+    const buckets = new Map<string, number[]>();
+    for (let i = 0; i < inst.count; i++) {
+      inst.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m).applyMatrix4(inst.matrixWorld);
+      // Grass gets small patches: it is hidden by distance patch by patch.
+      const size = inst.name === 'grass' ? 32 : cell;
+      const key = `${Math.floor(p.x / size)},${Math.floor(p.z / size)}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(i);
+    }
+    if (buckets.size < 2) continue;
+    const parent = inst.parent!;
+    for (const ids of buckets.values()) {
+      const part = new THREE.InstancedMesh(inst.geometry, inst.material, ids.length);
+      part.position.copy(inst.position);
+      part.quaternion.copy(inst.quaternion);
+      part.scale.copy(inst.scale);
+      part.castShadow = inst.castShadow;
+      part.receiveShadow = inst.receiveShadow;
+      part.name = inst.name;
+      ids.forEach((id, k) => {
+        inst.getMatrixAt(id, m);
+        part.setMatrixAt(k, m);
+        if (inst.instanceColor) {
+          inst.getColorAt(id, c);
+          part.setColorAt(k, c);
+        }
+      });
+      part.instanceMatrix.needsUpdate = true;
+      if (part.instanceColor) part.instanceColor.needsUpdate = true;
+      part.computeBoundingSphere();
+      parent.add(part);
+    }
+    parent.remove(inst);
+    inst.dispose();
+  }
+}

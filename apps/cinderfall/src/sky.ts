@@ -29,9 +29,10 @@ const frag = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
                mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
+  #define OCTAVES 5
   float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
-    for (int i = 0; i < 6; i++) { s += vnoise(p) * a; p = p * 2.03 + 1.7; a *= 0.5; }
+    for (int i = 0; i < OCTAVES; i++) { s += vnoise(p) * a; p = p * 2.03 + 1.7; a *= 0.5; }
     return s;
   }
 
@@ -55,7 +56,7 @@ const frag = /* glsl */ `
       vec2 uv = d.xz / (h + 0.1) * 0.7;
       uv += vec2(uTime * 0.006, uTime * 0.002);
       float c = fbm(uv * 1.1);
-      float c2 = fbm(uv * 2.7 + 4.0);
+      float c2 = fbm(uv * 2.7 + 4.0); // detail layer
       float shape = c * 0.85 + c2 * 0.3;
       float dens = smoothstep(0.4, 0.62, shape);
       float thick = smoothstep(0.5, 0.8, shape);
@@ -97,7 +98,9 @@ export function makeSky(clouds: boolean) {
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1;
+  // Drawn after the ground and buildings, so the depth test throws away every
+  // pixel they cover before the (costly) cloud shader runs there.
+  mesh.renderOrder = 1000;
   return { mesh, material: mat };
 }
 

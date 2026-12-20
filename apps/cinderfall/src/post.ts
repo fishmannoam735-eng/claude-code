@@ -55,6 +55,9 @@ export function buildPost(
   const size = renderer.getSize(new THREE.Vector2());
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.6, 0.82);
   bloom.enabled = bloomOn;
+  // The glow is soft anyway: work it out at half size, a quarter of the cost.
+  const bloomSetSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w: number, h: number) => bloomSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);

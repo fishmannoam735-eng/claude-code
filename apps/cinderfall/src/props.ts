@@ -506,6 +506,9 @@ function scatterPoint(minDist = 0): { x: number; z: number } | null {
   return null;
 }
 
+/** Grass is only drawn this far from the camera (metres). */
+export const GRASS_RANGE = 70;
+
 export interface Props {
   root: THREE.Group;
   grass: THREE.InstancedMesh | null;
@@ -663,6 +666,10 @@ export function buildProps(q: QualitySettings): Props {
                        + sin(uTime * 3.1 + ip.x * 0.9) * 0.15;
             transformed.x += sway * position.y * position.y * 0.5;
             transformed.z += sway * position.y * position.y * 0.25;
+            // Shrink into the ground with distance; beyond GRASS_RANGE whole
+            // patches are not drawn at all (see main.ts), so it never pops.
+            float gd = distance(ip.xz, cameraPosition.xz);
+            transformed *= 1.0 - smoothstep(${(GRASS_RANGE * 0.7).toFixed(1)}, ${(GRASS_RANGE - 4).toFixed(1)}, gd);
           #endif
           `,
         );
@@ -693,6 +700,7 @@ export function buildProps(q: QualitySettings): Props {
     }
     grass.count = placed;
     grass.receiveShadow = true;
+    grass.name = 'grass';
     root.add(grass);
   }
 

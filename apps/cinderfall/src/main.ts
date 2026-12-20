@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain } from './terrain';
-import { buildProps } from './props';
-import { mergeStatic } from './merge';
+import { buildProps, GRASS_RANGE } from './props';
+import { mergeStatic, chunkInstances } from './merge';
 import { buildEffects } from './effects';
 import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
@@ -89,6 +89,10 @@ async function load() {
 
   const props = buildProps(q);
   mergeStatic(props.root);
+  chunkInstances(props.root);
+  props.root.traverse((o) => {
+    if (o.name === 'grass' && (o as THREE.InstancedMesh).isInstancedMesh) grassPatches.push(o as THREE.InstancedMesh);
+  });
   scene.add(props.root);
   grassMat = props.grassMaterial;
   setProgress(0.55);
@@ -146,6 +150,7 @@ function markQuality() {
 // ---------------------------------------------------------------- loop
 
 let input: Input;
+const grassPatches: THREE.InstancedMesh[] = [];
 let last = performance.now();
 let frames = 0;
 let acc = 0;
@@ -228,6 +233,12 @@ function frame(now: number) {
   fill.target.position.set(player.pos.x, player.pos.y + 1, player.pos.z);
   fill.position.copy(camera.position);
   fill.position.y += 3;
+
+  // Draw only the grass patches near the camera.
+  for (const g of grassPatches) {
+    const c = g.boundingSphere!.center;
+    g.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < GRASS_RANGE + g.boundingSphere!.radius;
+  }
 
   renderer.info.reset();
   if (post) post.render(t);
