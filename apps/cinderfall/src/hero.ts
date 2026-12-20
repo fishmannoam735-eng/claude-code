@@ -574,13 +574,18 @@ export class Hero {
     // Elbow: down and out normally; out to the side as the hand rises overhead.
     const high = Math.min(1, Math.max(0, (F.y - 1.3) / 0.35));
     // Arms raised: the collarbones lift with them, as real shoulders do.
-    const lift = w * high * 16 * (Math.PI / 180);
+    const fwdElbows = !!this.combat?.attack?.elbowsForward;
+    const lift = w * high * (fwdElbows ? 24 : 16) * (Math.PI / 180);
     this.setJoint('RightShoulder', this.qx(0, 0, -lift));
     if (atk.two > 0.001) this.setJoint('LeftShoulder', this.qx(0, 0, lift * atk.two));
     this.root.updateMatrixWorld(true);
     // Elbow: down and a little out; as the hands go up, out and forward
     // (never pulled back behind the body).
-    const pole = new THREE.Vector3(-0.6 - high * 0.3, -1 + high * 1.0, -0.3 + high * 0.8).normalize();
+    // Two-handed: elbows stay in front of the body, down and in when the
+    // hands are low, forward and up when the hands are overhead.
+    const pole = fwdElbows
+      ? new THREE.Vector3(-0.25 - high * 0.1, -1 + high * 1.3, high * 1.0).normalize()
+      : new THREE.Vector3(-0.6 - high * 0.3, -1 + high * 1.0, -0.3 + high * 0.8).normalize();
     const elbow = this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3());
     const shoulder = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
     const curPole = elbow.sub(shoulder.add(wristNow).multiplyScalar(0.5));
@@ -602,7 +607,10 @@ export class Hero {
       const target = grip.addScaledVector(toShoulder, 0.08);
       lw.lerp(target, atk.two);
       const lh = Math.min(1, Math.max(0, (grip.y - 1.3) / 0.35));
-      this.reachArm('Left', lw, new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8).normalize());
+      const lPole = fwdElbows
+        ? new THREE.Vector3(0.25 + lh * 0.1, -1 + lh * 1.3, lh * 1.0)
+        : new THREE.Vector3(0.6 + lh * 0.3, -1 + lh * 1.0, -0.3 + lh * 0.8);
+      this.reachArm('Left', lw, lPole.normalize());
     }
   }
 
