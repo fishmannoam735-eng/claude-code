@@ -9,6 +9,8 @@ import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
 import { Player } from './player';
 import { buildPost, type Post } from './post';
+import { Dummy, Burst, Trail, segSegDist } from './arena';
+import { START } from './terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -48,8 +50,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look'
-  : 'WASD: move · Shift: run · Mouse: look';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -58,6 +60,9 @@ let post: Post | null = null;
 let sun: THREE.DirectionalLight;
 let fill: THREE.DirectionalLight;
 let grassMat: THREE.MeshStandardMaterial | null = null;
+let dummy: Dummy;
+const burst = new Burst();
+const trail = new Trail();
 
 async function load() {
   // Each step yields so the progress bar can paint.
@@ -115,6 +120,9 @@ async function load() {
     $('controls-hint').textContent = `Hero model did not load (${e instanceof Error ? e.message : String(e)}); showing a stand-in.`;
   }
   scene.add(heroObj);
+  // A training dummy a few steps ahead of where you start.
+  dummy = new Dummy(START.x + 0.4, START.z - 3.4);
+  scene.add(dummy.group, burst.points, trail.mesh);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
 
   if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom);
@@ -207,14 +215,81 @@ function setRatio(r: number) {
   post?.setSize(innerWidth, innerHeight);
 }
 
+// Combat feedback.
+let hitStop = 0;
+const bladeA = new THREE.Vector3();
+const bladeB = new THREE.Vector3();
+const prevTip = new THREE.Vector3();
+const prevMid = new THREE.Vector3();
+const axA = new THREE.Vector3();
+const axB = new THREE.Vector3();
+const hitAt = new THREE.Vector3();
+const tmpMid = new THREE.Vector3();
+let hadBlade = false;
+const staminaEl = $('stamina-fill');
+const staminaBar = $('stamina');
+
+function combatStep(dt: number) {
+  const c = player.combat;
+  const hero = player.heroAnimation;
+  dummy.update(dt);
+  burst.update(dt);
+  if (!hero) return;
+  hero.bladeSegment(bladeA, bladeB);
+  tmpMid.lerpVectors(bladeA, bladeB, 0.6);
+  const a = c.attack;
+  // The trail shows while the cut is live (a little either side of it).
+  const live = !!a && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
+  trail.update(dt, live, bladeA, bladeB);
+  if (c.canHit) {
+    // Test the blade now, and the paths its tip and middle swept since the
+    // last frame, so a fast cut cannot pass through between frames.
+    dummy.axis(axA, axB);
+    const r = dummy.radius;
+    let d = segSegDist(bladeA, bladeB, axA, axB, hitAt);
+    if (hadBlade && d > r) {
+      const p = new THREE.Vector3();
+      const d2 = segSegDist(prevTip, bladeB, axA, axB, p);
+      const d3 = segSegDist(prevMid, tmpMid, axA, axB, p.clone());
+      if (Math.min(d2, d3) < d) {
+        d = Math.min(d2, d3);
+        hitAt.copy(p);
+      }
+    }
+    if (d <= r) {
+      c.hitDone = true;
+      const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
+      dummy.hit(dir, a!.heavy ? 1.8 : 1);
+      // Move the burst to the surface of the dummy on the hero's side.
+      hitAt.set(dummy.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, dummy.base.y + 0.8, dummy.base.y + 1.8), dummy.base.z - dir.z * r);
+      burst.emit(hitAt, dir.multiplyScalar(-0.3), a!.heavy ? 30 : 16);
+      hitStop = a!.heavy ? 0.12 : 0.07;
+      player.shake = a!.heavy ? 0.09 : 0.04;
+    }
+  }
+  prevTip.copy(bladeB);
+  prevMid.copy(tmpMid);
+  hadBlade = true;
+
+  const f = Math.max(0, c.stamina) / c.staminaMax;
+  staminaEl.style.width = `${(f * 100).toFixed(1)}%`;
+  staminaBar.classList.toggle('empty', c.stamina <= 0);
+}
+
 function frame(now: number) {
   requestAnimationFrame(frame);
   const realDt = (now - last) / 1000;
-  const dt = Math.min(realDt, 0.05);
+  let dt = Math.min(realDt, 0.05);
+  // Hit-stop: the world almost freezes for a moment when a blow lands.
+  if (hitStop > 0) {
+    hitStop -= realDt;
+    dt *= 0.06;
+  }
   last = now;
   const t = now / 1000;
 
   player.update(dt, input);
+  combatStep(dt);
   effects.update(dt, t, camera);
   sky.material.uniforms.uTime.value = t;
   sky.mesh.position.copy(camera.position);
@@ -269,10 +344,11 @@ function begin() {
   setTimeout(() => (title.style.display = 'none'), 1300);
   $('hud').hidden = false;
   document.body.classList.add('playing');
+  if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb to move · push to the edge to run · right thumb to look'
-    : 'WASD to move · Shift to run · click, then move the mouse to look';
+    ? 'Left thumb to move · right thumb to look · buttons on the right: light and heavy attack'
+    : 'WASD move · Shift run · mouse look · left click light attack · right click heavy attack';
   setTimeout(() => hintEl.classList.add('gone'), 7000);
   if (touch) {
     document.documentElement.requestFullscreen?.().catch(() => {});
@@ -303,6 +379,9 @@ load().catch((e) => {
 (window as unknown as { __hr: unknown }).__hr = {
   get player() {
     return player;
+  },
+  get dummy() {
+    return dummy;
   },
   renderer,
   begin,

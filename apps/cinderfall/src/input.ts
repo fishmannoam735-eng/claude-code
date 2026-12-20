@@ -10,6 +10,9 @@ export class Input {
   /** Look change since the last frame, in pixels. */
   look = { x: 0, y: 0 };
   readonly touch = isTouchDevice();
+  /** An attack button pressed since the last frame. */
+  private press: 'light' | 'heavy' | null = null;
+  private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
 
   private keys = new Set<string>();
   private stickId: number | null = null;
@@ -26,6 +29,8 @@ export class Input {
     this.knobEl = document.getElementById('stick-knob')!;
 
     addEventListener('keydown', (e) => {
+      if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
+      if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
@@ -33,19 +38,62 @@ export class Input {
     addEventListener('blur', () => this.keys.clear());
 
     // Mouse: pointer lock where allowed; otherwise hold the button and drag.
-    canvas.addEventListener('mousedown', () => {
+    // Left button: light attack. Right button: heavy attack.
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+      const locked = document.pointerLockElement === canvas;
+      if (e.button === 2) {
+        this.press = 'heavy';
+        return;
+      }
+      if (e.button !== 0) return;
+      if (locked) {
+        this.press = 'light';
+        return;
+      }
+      // Not locked yet: this click may be the one that locks the mouse
+      // (then it is not an attack), or, where locking is not allowed, a drag
+      // to look; a short click without a drag still attacks.
       this.dragging = true;
-      if (!this.touch && document.pointerLockElement !== canvas) {
-        canvas.requestPointerLock?.()?.catch?.(() => {});
+      this.downAt = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, locking: false };
+      if (!this.touch) {
+        this.downAt.locking = true;
+        canvas.requestPointerLock?.()?.catch?.(() => (this.downAt.locking = false));
       }
     });
-    addEventListener('mouseup', () => (this.dragging = false));
+    addEventListener('mouseup', (e) => {
+      if (this.dragging && e.button === 0) {
+        const quick = performance.now() - this.downAt.t < 350 && this.downAt.moved < 8;
+        const lockedNow = document.pointerLockElement === canvas;
+        if (quick && !lockedNow) this.press = 'light';
+      }
+      this.dragging = false;
+    });
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === canvas || this.dragging) {
         this.look.x += e.movementX;
         this.look.y += e.movementY;
+        if (this.dragging) this.downAt.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
       }
     });
+
+    // Phone: two buttons under the right thumb.
+    for (const [id, kind] of [
+      ['atk-light', 'light'],
+      ['atk-heavy', 'heavy'],
+    ] as const) {
+      const el = document.getElementById(id);
+      el?.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.press = kind;
+        el.classList.add('down');
+      });
+      const up = () => el?.classList.remove('down');
+      el?.addEventListener('pointerup', up);
+      el?.addEventListener('pointercancel', up);
+      el?.addEventListener('pointerleave', up);
+    }
 
     if (this.touch) this.bindTouch();
   }
@@ -139,6 +187,12 @@ export class Input {
     this.move.x = x;
     this.move.y = y;
     this.run = run;
+  }
+
+  consumeAttack() {
+    const p = this.press;
+    this.press = null;
+    return p;
   }
 
   consumeLook() {

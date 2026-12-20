@@ -6,7 +6,7 @@ import { leatherMaps, steelMaps } from './textures';
 // grip and a wheel pommel. Origin is the middle of the grip (where the hand
 // holds it); the blade points along +Y.
 
-const BLADE_LEN = 0.78;
+export const BLADE_LEN = 0.78;
 const BLADE_W = 0.056;
 const BLADE_T = 0.009;
 // A hand-and-a-half grip: the fist holds the back part, so a hand's length

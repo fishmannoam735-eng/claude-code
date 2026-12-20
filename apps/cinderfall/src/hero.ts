@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { buildSword, HAND_AT, GRIP_R } from './sword';
+import { buildSword, HAND_AT, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
+import { sampleAttack, type Combat } from './combat';
 
 // The hero: the 3D model made from your A-pose picture, animated in code.
 // The model came with a skeleton but no motion, so idle, walk and run are
@@ -36,6 +37,26 @@ export class Hero {
   private legs: Record<'Left' | 'Right', LegGeom> & { rest: number } | null = null;
   private swordWrist = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
+
+  /** The fight state; while it holds a swing, the arms and body follow it. */
+  combat: Combat | null = null;
+  private atkSerial = 0;
+  /** The attack pose being shown, and the one it is blending from. */
+  private atkNow = newAtkPose();
+  private atkFrom = newAtkPose();
+  private atkSample = { fist: [0, 0, 0], a: 0, yaw: 0, lean: 0 };
+  /** Wrist position relative to the sword fist, in the sword's own axes. */
+  private wristOff = new THREE.Vector3();
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
+  private v4 = new THREE.Vector3();
+  private v5 = new THREE.Vector3();
+  private v6 = new THREE.Vector3();
+  private q1 = new THREE.Quaternion();
+  private q2 = new THREE.Quaternion();
+  private q3 = new THREE.Quaternion();
+  private m1 = new THREE.Matrix4();
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -208,6 +229,9 @@ export class Hero {
    * bending is +x, toes lifting is -x.
    */
   private applyPose(speed: number, dt: number) {
+    this.updateAttackPose();
+    const atk = this.atkNow;
+    const aw = atk.w;
     const moving = Math.min(speed / 1.2, 1);
     const run = smooth01((speed - 2.4) / 1.8);
     // Stride length grows with speed; the stride rate follows from it, so the
@@ -282,7 +306,8 @@ export class Hero {
       const runH = legs.rest * 0.93 - Math.cos((step - 0.15) * Math.PI * 2) * 0.03;
       const want = lerp(walkH, runH, run * moving);
       this.hipH = dt > 0 ? this.hipH + (want - this.hipH) * (1 - Math.exp(-dt * 20)) : want;
-      hh = this.hipH;
+      // Swinging, the knees bend and the hips sink into the strike.
+      hh = this.hipH - aw * atk.drop;
     }
 
     // Running, the whole body leans forward from the hips, not just the chest.
@@ -294,7 +319,8 @@ export class Hero {
       if (!leg) continue;
       // Two-bone IK in the side view: hip -> knee -> ankle point.
       const py = -(hh - f.fy);
-      const pz = f.fx + leg.zOff;
+      // Fighting stance: left foot forward, right foot back.
+      const pz = f.fx + leg.zOff + aw * (f.side === 'Left' ? 0.17 : -0.15);
       // Soft limit: as the target goes out of reach the leg eases straight,
       // rather than snapping straight (which jolts).
       const raw = Math.hypot(py, pz);
@@ -339,16 +365,177 @@ export class Hero {
     const turn = Math.sin(lt * Math.PI * 2) * moving * lerp(3, 6, run) * D;
     // No side-to-side roll: with the heavy armour it reads as a waddle.
     const tilt = 0;
-    this.setJoint('Hips', this.qx(hipLean, turn, tilt));
-    this.setJoint('Spine', this.qx(lean * 0.5 + breathe * 0.015, -turn * 0.6, -tilt * 0.6));
-    this.setJoint('Spine01', this.qx(lean * 0.3 + breathe * 0.01, -turn * 0.5, -tilt * 0.4));
-    this.setJoint('Spine02', this.qx(lean * 0.2, -turn * 0.4, 0));
+    // A swing turns the shoulders into the cut and leans the body behind it.
+    const ay = aw * atk.yaw * D;
+    const al = aw * atk.lean * D;
+    this.setJoint('Hips', this.qx(hipLean + al * 0.25, turn + ay * 0.25, tilt));
+    this.setJoint('Spine', this.qx(lean * 0.5 + al * 0.35 + breathe * 0.015, -turn * 0.6 + ay * 0.3, -tilt * 0.6));
+    this.setJoint('Spine01', this.qx(lean * 0.3 + al * 0.25 + breathe * 0.01, -turn * 0.5 + ay * 0.25, -tilt * 0.4));
+    this.setJoint('Spine02', this.qx(lean * 0.2 + al * 0.15, -turn * 0.4 + ay * 0.2, 0));
     // The head stays up, eyes ahead, whatever the lean.
-    this.setJoint('neck', this.qx(-(lean + hipLean) * 0.5, turn * 0.3, 0));
-    this.setJoint('Head', this.qx(-(lean + hipLean) * 0.35 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
+    this.setJoint('neck', this.qx(-(lean + hipLean + al) * 0.5, turn * 0.3 - ay * 0.35, 0));
+    this.setJoint('Head', this.qx(-(lean + hipLean + al) * 0.35 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
     // The legs were solved for a hip at height hh above the ground.
-    if (this.model && this.legs) this.model.position.y = this.hipH - this.legs.rest + breathe * 0.004;
+    if (this.model && this.legs) this.model.position.y = this.hipH - aw * atk.drop - this.legs.rest + breathe * 0.004;
+
+    if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
+  }
+
+  // ------------------------------------------------------------ attacks
+
+  /** Work out this frame's attack pose, blending in, out and between swings. */
+  private updateAttackPose() {
+    const c = this.combat;
+    const now = this.atkNow;
+    const a = c?.attack;
+    if (!c || !a) {
+      now.w = 0;
+      now.two = 0;
+      return;
+    }
+    if (c.serial !== this.atkSerial) {
+      // A new swing: blend from wherever the last one had got to.
+      this.atkSerial = c.serial;
+      copyAtkPose(now, this.atkFrom);
+    }
+    const s = sampleAttack(a, c.t, this.atkSample);
+    const last = a.keys[a.keys.length - 1].t;
+    const kIn = smooth01(c.t / (a.keys[0].t * 0.9));
+    const kOut = 1 - smooth01((c.t - last) / (a.dur - last));
+    // The swing plane gives the blade direction; the edge leads the motion.
+    const r = s.a * (Math.PI / 180);
+    const B = this.v1.set(...a.ahead).multiplyScalar(Math.cos(r)).addScaledVector(this.v2.set(...a.side), Math.sin(r)).normalize();
+    const X = this.v3
+      .set(...a.ahead)
+      .multiplyScalar(Math.sin(r))
+      .addScaledVector(this.v2.set(...a.side), -Math.cos(r))
+      .multiplyScalar(a.edge);
+    X.addScaledVector(B, -X.dot(B)).normalize();
+    const Z = this.v4.crossVectors(X, B);
+    const Q = this.q1.setFromRotationMatrix(this.m1.makeBasis(X, B, Z));
+    const F = this.v5.set(s.fist[0], s.fist[1], s.fist[2]);
+    // Hips sink as the body leans into the strike.
+    const drop = a.drop * Math.min(1, Math.max(0, s.lean / 15));
+    const from = this.atkFrom;
+    if (from.w > 0.001) {
+      now.fist.lerpVectors(from.fist, F, kIn);
+      now.frame.slerpQuaternions(from.frame, Q, kIn);
+      now.yaw = lerp(from.yaw, s.yaw, kIn);
+      now.lean = lerp(from.lean, s.lean, kIn);
+      now.drop = lerp(from.drop, drop, kIn);
+      now.w = lerp(from.w, 1, kIn) * kOut;
+      now.two = lerp(from.two, a.twoHand ? 1 : 0, kIn) * kOut;
+    } else {
+      now.fist.copy(F);
+      now.frame.copy(Q);
+      now.yaw = s.yaw;
+      now.lean = s.lean;
+      now.drop = drop;
+      now.w = kIn * kOut;
+      now.two = a.twoHand ? now.w : 0;
+    }
+  }
+
+  /** Position in character space. */
+  private cPos(o: THREE.Object3D, out: THREE.Vector3) {
+    return this.root.worldToLocal(o.getWorldPosition(out));
+  }
+  /** Rotation in character space. */
+  private cQuat(o: THREE.Object3D, out: THREE.Quaternion) {
+    this.root.getWorldQuaternion(this.q3).invert();
+    return o.getWorldQuaternion(out).premultiply(this.q3);
+  }
+  /** Turn a bone so that a character-space rotation `delta` is added on top of its current pose. */
+  private turnBone(bone: THREE.Object3D, delta: THREE.Quaternion) {
+    const pq = this.cQuat(bone.parent!, this.q2);
+    // local' = parent⁻¹ · delta · parent · local
+    bone.quaternion.premultiply(this.q3.copy(pq).invert().multiply(delta).multiply(pq).normalize());
+    // (q3 is free again: cQuat used it only as scratch.)
+    bone.updateMatrixWorld(true);
+  }
+  private aimBone(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
+    const d = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+    this.turnBone(bone, d);
+  }
+
+  /**
+   * Two-bone arm IK: put the wrist at W with the elbow bending towards
+   * `pole`, then (sword hand) turn the hand so the sword lies along `frame`.
+   */
+  private reachArm(side: 'Left' | 'Right', W: THREE.Vector3, pole: THREE.Vector3) {
+    const arm = this.joints.get(`${side}Arm`)?.bone;
+    const fore = this.joints.get(`${side}ForeArm`)?.bone;
+    const hand = this.joints.get(`${side}Hand`)?.bone;
+    if (!arm || !fore || !hand) return;
+    const S = this.cPos(arm, new THREE.Vector3());
+    const E0 = this.cPos(fore, new THREE.Vector3());
+    const H0 = this.cPos(hand, new THREE.Vector3());
+    const a = E0.distanceTo(S);
+    const b = H0.distanceTo(E0);
+    const dv = W.clone().sub(S);
+    const d = Math.min(Math.max(dv.length(), Math.abs(a - b) + 0.01), a + b - 0.004);
+    const n = dv.normalize();
+    const cosA = (a * a + d * d - b * b) / (2 * a * d);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    const p = pole.clone().addScaledVector(n, -pole.dot(n)).normalize();
+    const E = S.clone().addScaledVector(n, a * cosA).addScaledVector(p, a * sinA);
+    const Wc = S.clone().addScaledVector(n, d);
+    this.aimBone(arm, E0.clone().sub(S), E.clone().sub(S));
+    const E1 = this.cPos(fore, new THREE.Vector3());
+    const H1 = this.cPos(hand, new THREE.Vector3());
+    this.aimBone(fore, H1.sub(E1), Wc.sub(E1));
+  }
+
+  private applyAttackArms() {
+    const atk = this.atkNow;
+    const w = atk.w;
+    this.root.updateMatrixWorld(true);
+    const hand = this.joints.get('RightHand')?.bone;
+    if (!hand) return;
+    // Where the locomotion pose put the fist and the sword.
+    const swordQ = this.cQuat(this.sword, new THREE.Quaternion());
+    const fistNow = this.cPos(this.fistMark, new THREE.Vector3());
+    const wristNow = this.cPos(hand, new THREE.Vector3());
+    // Blend towards the attack's fist and sword frame by the weight.
+    const F = fistNow.clone().lerp(atk.fist, w);
+    const Q = swordQ.clone().slerp(atk.frame, w);
+    const W = this.wristOff.clone().applyQuaternion(Q).add(F);
+    // Elbow: down and out normally; out to the side as the hand rises overhead.
+    const high = Math.min(1, Math.max(0, (F.y - 1.3) / 0.35));
+    const pole = new THREE.Vector3(-0.6 - high * 0.6, -1 + high * 1.1, -0.35).normalize();
+    const elbow = this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3());
+    const shoulder = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
+    const curPole = elbow.sub(shoulder.add(wristNow).multiplyScalar(0.5));
+    pole.lerp(curPole.normalize(), 1 - w);
+    this.reachArm('Right', W, pole);
+    // Turn the hand so the sword lies along the wanted frame.
+    const cur = this.cQuat(this.sword, new THREE.Quaternion());
+    this.turnBone(hand, Q.clone().multiply(cur.invert()));
+
+    // Two-handed: the left hand closes on the grip just above the right.
+    if (atk.two > 0.001) {
+      const sq = this.cQuat(this.sword, new THREE.Quaternion());
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sq);
+      const fist = this.cPos(this.fistMark, new THREE.Vector3());
+      const grip = fist.addScaledVector(up, 0.12);
+      const ls = this.cPos(this.joints.get('LeftArm')!.bone, new THREE.Vector3());
+      const lw = this.cPos(this.joints.get('LeftHand')!.bone, new THREE.Vector3());
+      const toShoulder = ls.clone().sub(grip).normalize();
+      const target = grip.addScaledVector(toShoulder, 0.08);
+      lw.lerp(target, atk.two);
+      this.reachArm('Left', lw, new THREE.Vector3(0.8, -0.6, -0.3).normalize());
+    }
+  }
+
+  /** A marker inside the sword fist, carried by the sword. */
+  private fistMark = new THREE.Object3D();
+
+  /** The cutting part of the blade, in world space: from near the guard to the tip. */
+  bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
+    this.sword.updateMatrixWorld(true);
+    this.sword.localToWorld(a.set(0, GRIP_LEN / 2 + 0.06, 0));
+    this.sword.localToWorld(b.set(0, GRIP_LEN / 2 + 0.018 + BLADE_LEN, 0));
   }
 
   private attachSword() {
@@ -395,6 +582,16 @@ export class Hero {
     const P = handQ.clone().multiply(restQ.clone().invert());
     this.swordWrist.copy(P.clone().invert().multiply(delta).multiply(P));
     this.applyPose(0, 0);
+
+    // For attacks: where the fist sits on the grip, and where the wrist is
+    // relative to it in the sword's own axes.
+    this.fistMark.position.set(0, HAND_AT, 0);
+    this.sword.add(this.fistMark);
+    this.root.updateMatrixWorld(true);
+    const fist = this.cPos(this.fistMark, new THREE.Vector3());
+    const wrist = this.cPos(handJ.bone, new THREE.Vector3());
+    const sq = this.cQuat(this.sword, new THREE.Quaternion());
+    this.wristOff.copy(wrist.sub(fist)).applyQuaternion(sq.invert());
   }
 
   update(dt: number, speed: number) {
@@ -600,6 +797,29 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
     axis: w.clone().applyMatrix3(rot).normalize(),
     along: d.clone().applyMatrix3(rot).normalize(),
   };
+}
+
+interface AtkPose {
+  w: number;
+  /** How much the left hand joins the grip. */
+  two: number;
+  fist: THREE.Vector3;
+  frame: THREE.Quaternion;
+  yaw: number;
+  lean: number;
+  drop: number;
+}
+function newAtkPose(): AtkPose {
+  return { w: 0, two: 0, fist: new THREE.Vector3(), frame: new THREE.Quaternion(), yaw: 0, lean: 0, drop: 0 };
+}
+function copyAtkPose(a: AtkPose, b: AtkPose) {
+  b.w = a.w;
+  b.two = a.two;
+  b.fist.copy(a.fist);
+  b.frame.copy(a.frame);
+  b.yaw = a.yaw;
+  b.lean = a.lean;
+  b.drop = a.drop;
 }
 
 interface LegGeom {

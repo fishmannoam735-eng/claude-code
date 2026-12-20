@@ -211,3 +211,47 @@ h1 {
 @media (orientation: portrait) and (pointer: coarse) {
   body.playing #rotate { display: flex; }
 }
+
+/* Stamina: a thin bar under the frame-rate box. */
+#stamina {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(240px, 38vw);
+  height: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+#stamina-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#a9c46a, #6f8a3c);
+}
+#stamina.empty { border-color: rgba(220, 90, 70, 0.7); }
+
+/* Attack buttons: phones only, under the right thumb. */
+#attacks { display: none; }
+body.touch #attacks {
+  display: block;
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 170px;
+  height: 150px;
+  pointer-events: none;
+}
+#attacks button {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(20, 16, 12, 0.45);
+  color: #e8dccb;
+  font: 600 13px/1 system-ui, sans-serif;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#attacks button.down { background: rgba(226, 164, 106, 0.45); border-color: #e2a46a; }
+#atk-light { right: 0; bottom: 0; width: 84px; height: 84px; }
+#atk-heavy { right: 92px; bottom: 58px; width: 66px; height: 66px; }

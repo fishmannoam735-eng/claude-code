@@ -3,6 +3,7 @@ import { heightAt, WALK_LIMIT, START } from './terrain';
 import { colliders } from './collision';
 import type { Input } from './input';
 import type { Hero } from './hero';
+import { Combat } from './combat';
 
 // Moving the hero and the camera that follows behind his shoulder.
 
@@ -15,6 +16,11 @@ export class Player {
   vel = new THREE.Vector2();
   facing = Math.PI; // turned to face -z, across the ravine
   speed = 0;
+  readonly combat = new Combat();
+  /** Camera shake, metres; set by hits and fades by itself. */
+  shake = 0;
+  private atkSerial = 0;
+  private atkFacing = 0;
 
   yaw = 0; // camera: 0 looks towards -z
   pitch = 0.16;
@@ -30,6 +36,11 @@ export class Player {
   ) {
     this.pos.y = heightAt(this.pos.x, this.pos.z);
     this.smoothY = this.pos.y;
+    if (heroAnim) heroAnim.combat = this.combat;
+  }
+
+  get heroAnimation() {
+    return this.heroAnim;
   }
 
   update(dt: number, input: Input) {
@@ -48,17 +59,31 @@ export class Player {
     const wx = rx * input.move.x + fx * input.move.y;
     const wz = rz * input.move.x + fz * input.move.y;
     const amount = Math.min(Math.hypot(input.move.x, input.move.y), 1);
-    const target = amount * (input.run ? RUN : WALK * (input.touch ? 1.15 : 1));
+    // Attacks.
+    const c = this.combat;
+    c.update(dt, input.consumeAttack());
+    if (c.serial !== this.atkSerial) {
+      this.atkSerial = c.serial;
+      // Swing the way the stick or keys point; standing still, the way the camera looks.
+      this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
+    }
+    const busy = c.busy;
+    const target = busy ? 0 : amount * (input.run ? RUN : WALK * (input.touch ? 1.15 : 1));
     const len = Math.hypot(wx, wz) || 1;
     const tvx = (wx / len) * target;
     const tvz = (wz / len) * target;
     // Quick to start, a little weight when stopping.
-    const accel = target > this.vel.length() ? 9 : 7;
+    const accel = busy ? 14 : target > this.vel.length() ? 9 : 7;
     this.vel.x += (tvx - this.vel.x) * Math.min(1, accel * dt);
     this.vel.y += (tvz - this.vel.y) * Math.min(1, accel * dt);
     this.speed = this.vel.length();
 
-    const next = { x: this.pos.x + this.vel.x * dt, z: this.pos.z + this.vel.y * dt };
+    // The swing carries the body forward a step.
+    const lunge = c.lungeSpeed();
+    const next = {
+      x: this.pos.x + (this.vel.x + Math.sin(this.facing) * lunge) * dt,
+      z: this.pos.z + (this.vel.y + Math.cos(this.facing) * lunge) * dt,
+    };
     colliders.resolve(next, RADIUS);
     // Keep inside the walkable world.
     const lim = WALK_LIMIT;
@@ -79,7 +104,12 @@ export class Player {
     this.smoothY += (this.pos.y - this.smoothY) * Math.min(1, 14 * dt);
 
     // Turn to face the way he walks.
-    if (this.speed > 0.15) {
+    if (busy || (c.attack && this.speed < 0.15)) {
+      // Turn quickly into the swing during its first moments, then hold.
+      let d = this.atkFacing - this.facing;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.facing += d * Math.min(1, (c.t < 0.2 ? 20 : 4) * dt);
+    } else if (this.speed > 0.15) {
       const want = Math.atan2(this.vel.x, this.vel.y);
       let d = want - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -87,7 +117,8 @@ export class Player {
     }
     this.hero.position.set(this.pos.x, this.smoothY, this.pos.z);
     this.hero.rotation.y = this.facing;
-    this.heroAnim?.update(dt, this.speed);
+    // The legs stand in a fighting stance while swinging, rather than walking.
+    this.heroAnim?.update(dt, busy ? 0 : this.speed);
 
     this.updateCamera(dt);
   }
@@ -114,6 +145,11 @@ export class Player {
       this.camPos.lerp(want, Math.min(1, 18 * dt));
     }
     this.camera.position.copy(this.camPos);
+    if (this.shake > 0.0005) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+      this.shake *= Math.exp(-dt * 18);
+    }
     this.camera.lookAt(pivot.x, pivot.y - 0.1, pivot.z);
   }
 }
