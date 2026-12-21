@@ -57,6 +57,8 @@ export interface AttackDef {
   /** Thrown with the fists (sword on the back); `strike` is the hand that lands. */
   unarmed?: boolean;
   strike?: 'Left' | 'Right';
+  /** A motion-captured clip (by name) that plays the whole attack, from its start. */
+  clip?: string;
   /** Elbows kept forward (two-handed overhead) rather than out to the side. */
   elbowsForward?: boolean;
   /** Legs opened out into a wide stance, degrees each side. */
@@ -206,116 +208,64 @@ export const ATTACKS: AttackDef[] = [
   },
 ];
 
-// Empty-handed. Both fists up in a guard by the chin; wrists given from each
-// arm's own shoulder (character space: x is his left, z ahead). Arm length,
-// shoulder to wrist, is about 0.5 m.
-const GUARD_R: [number, number, number] = [0.12, 0.03, 0.27];
-const GUARD_L: [number, number, number] = [-0.12, 0.02, 0.29];
-const DOWN_R: [number, number, number] = [-0.25, -1, 0.15];
-const DOWN_L: [number, number, number] = [0.25, -1, 0.15];
-const guard = (t: number, yaw = 0, lean = 4) => ({ t, fist: [0, 1.4, 0.3] as [number, number, number], a: 0, yaw, lean, wrist: GUARD_R, elbow: DOWN_R, lWrist: GUARD_L, lElbow: DOWN_L });
+// Empty-handed: Mixamo's boxing clips, played whole-body as filmed (`clip`).
+// The keys only set when the attack takes over the body and lets go; the
+// clip moves every joint, the legs too, so there is no code step or lunge.
+const still = (t: number): AttackKey => ({ t, fist: [0, 1.2, 0.3], a: 0, yaw: 0, lean: 0 });
 
 ATTACKS.push(
   {
-    // Jab: the lead (left) fist snaps straight out and back to the guard,
-    // the shoulders turning behind it, with a short step in.
-    name: 'jab',
-    heavy: false,
-    unarmed: true,
-    strike: 'Left',
-    dur: 0.6,
-    ahead: [0, 0, 1],
-    side: [1, 0, 0],
-    edge: 1,
-    keys: [
-      guard(0.1, 0, 4),
-      { ...guard(0.21, -14, 8), lWrist: [-0.05, 0.06, 0.47], lElbow: [0.6, -0.8, 0] },
-      guard(0.33, -4, 6),
-      guard(0.45, 0, 4),
-    ],
-    hit: [0.15, 0.25],
-    lunge: [0.06, 0.2, 0.15],
-    steps: [
-      { foot: 'Left', t0: 0.05, t1: 0.19, to: 0.2, lift: 0.04 },
-      { foot: 'Right', t0: 0.2, t1: 0.34, to: -0.12, lift: 0.03 },
-    ],
-    cost: 10,
-    damage: 6,
-    chainAt: 0.27,
-    next: 4,
-    twoHand: false,
-    drop: 0.02,
-  },
-  {
-    // Cross: the rear (right) fist, the hips and shoulders turning through
-    // to throw it; the left comes back to guard the chin.
-    name: 'cross',
+    // Right hook: the knees dip, the hips and shoulders turn through, the
+    // fist comes round at head height; the rear foot pivots.
+    name: 'hook',
     heavy: false,
     unarmed: true,
     strike: 'Right',
-    dur: 0.7,
+    clip: 'hook',
+    dur: 1.0,
     ahead: [0, 0, 1],
     side: [1, 0, 0],
     edge: 1,
-    keys: [
-      guard(0.1, -4, 4),
-      { ...guard(0.25, 28, 10), wrist: [0.15, 0.06, 0.46], elbow: [-0.6, -0.8, 0], lWrist: [-0.1, 0.04, 0.24] },
-      guard(0.38, 8, 6),
-      guard(0.52, 0, 4),
-    ],
-    hit: [0.18, 0.29],
-    lunge: [0.08, 0.24, 0.12],
-    steps: [
-      { foot: 'Left', t0: 0.06, t1: 0.2, to: 0.2, lift: 0.03 },
-      { foot: 'Right', t0: 0.24, t1: 0.4, to: -0.12, lift: 0.03 },
-    ],
+    keys: [still(0.08), still(0.82)],
+    hit: [0.22, 0.4],
+    lunge: [0, 0.1, 0],
+    steps: [],
     cost: 12,
     damage: 8,
-    chainAt: 0.31,
+    chainAt: 0.62,
     next: 3,
     twoHand: false,
-    drop: 0.03,
+    drop: 0,
   },
   {
-    // Power punch: the right fist is drawn back by the cheek, elbow down and
-    // back, the body coiled away; then the whole body turns through behind it
-    // with a full step in, the fist driving straight out, and following through.
-    name: 'power',
+    // Uppercut: the left fist drops, then drives up from the legs to above
+    // the head.
+    name: 'uppercut',
     heavy: true,
     unarmed: true,
-    strike: 'Right',
-    dur: 1.15,
+    strike: 'Left',
+    clip: 'uppercut',
+    dur: 1.25,
     ahead: [0, 0, 1],
     side: [1, 0, 0],
     edge: 1,
-    keys: [
-      guard(0.12, 0, 4),
-      { ...guard(0.36, -30, -4), wrist: [-0.02, 0.05, 0.02], elbow: [-0.55, -0.7, -0.45] },
-      { ...guard(0.45, -32, -4), wrist: [-0.03, 0.06, 0.0], elbow: [-0.55, -0.7, -0.45] },
-      { ...guard(0.58, 34, 16), wrist: [0.16, 0.0, 0.47], elbow: [-0.6, -0.6, 0] },
-      { ...guard(0.72, 40, 18), wrist: [0.24, -0.12, 0.39], elbow: [-0.6, -0.2, 0.3] },
-      guard(0.95, 6, 6),
-    ],
-    hit: [0.5, 0.66],
-    lunge: [0.32, 0.56, 0.45],
-    steps: [
-      { foot: 'Left', t0: 0.32, t1: 0.54, to: 0.3, lift: 0.07 },
-      { foot: 'Right', t0: 0.66, t1: 0.88, to: -0.1, lift: 0.05 },
-    ],
+    keys: [still(0.08), still(1.05)],
+    hit: [0.38, 0.58],
+    lunge: [0, 0.1, 0],
+    steps: [],
     cost: 26,
     damage: 16,
-    chainAt: 0.85,
+    chainAt: 0.95,
     next: 3,
     twoHand: false,
-    wide: 6,
-    drop: 0.08,
+    drop: 0,
   },
 );
 
 const HEAVY = 2;
-/** The empty-handed set: jab, cross, power punch. */
+/** The empty-handed set: hook (light), uppercut (heavy). */
 const JAB = 3;
-const POWER = 5;
+const POWER = 4;
 const STAMINA_MAX = 100;
 /** Stamina comes back this fast (per second), after a short pause. */
 const REGEN = 38;

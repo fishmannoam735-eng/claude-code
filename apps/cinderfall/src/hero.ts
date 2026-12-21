@@ -188,8 +188,8 @@ export class Hero {
         this.swordArm = this.mocap.names.map((n) => ['RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'].includes(n));
         this.upperBody = this.mocap.names.map((n) => !/^(Hips|Left(UpLeg|Leg|Foot|ToeBase)|Right(UpLeg|Leg|Foot|ToeBase))$/.test(n));
         this.sheatheClip = this.mocap.clips.get('sheathe') ?? null;
-        for (let i = 0; i < 6; i++) this.clipPose.push(this.clipBones.map(() => new THREE.Quaternion()));
-        for (let i = 0; i < 6; i++) this.clipPos.push(new THREE.Vector3());
+        for (let i = 0; i < 8; i++) this.clipPose.push(this.clipBones.map(() => new THREE.Quaternion()));
+        for (let i = 0; i < 8; i++) this.clipPos.push(new THREE.Vector3());
       } catch (e) {
         console.warn('Motion clips could not be fitted; using the code walk.', e);
         this.mocap = null;
@@ -500,7 +500,9 @@ export class Hero {
     if (this.mocap) this.applyClips(speed, dt, 1 - aw);
 
     if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = atk.unarmed ? smooth01(aw * 2) : 0;
-    if (atk.unarmed && aw > 0.001) this.applyFistArms();
+    const punch = this.combat?.attack?.clip ? this.mocap?.clips.get(this.combat.attack.clip) : undefined;
+    if (atk.unarmed && aw > 0.001 && punch) this.applyPunchClip(punch, aw);
+    else if (atk.unarmed && aw > 0.001) this.applyFistArms();
     else if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
     else if (this.sheath) this.applySheathArm();
@@ -1035,6 +1037,44 @@ export class Hero {
       if (atk.arm) lPole.copy(atk.lElbow);
       this.reachArm('Left', lw, lPole.normalize());
     }
+  }
+
+  /** The punch clip playing (and how far in, and how much), to blend out of when the next one chains on. */
+  private punch: { clip: Clip; t: number; w: number; serial: number } | null = null;
+  private punchFrom: { clip: Clip; t: number } | null = null;
+
+  /**
+   * A punch played from its motion-captured clip, whole body, by weight `w`.
+   * Chained onto another punch, the first moments blend from where the
+   * last one had got to (it carries on underneath), so there is no jump.
+   */
+  private applyPunchClip(clip: Clip, w: number) {
+    const c = this.combat!;
+    const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, 0.999), P, X);
+    if (!this.punch || this.punch.serial !== c.serial) {
+      const last = this.punch;
+      this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t } : null;
+      this.punch = { clip, t: 0, w, serial: c.serial };
+    }
+    this.punch.t = c.t;
+    this.punch.w = w;
+    const P = this.clipPose[6];
+    const X = this.clipPos[6];
+    at(clip, c.t, P, X);
+    const from = this.punchFrom;
+    if (from) {
+      const k = smooth01(c.t / 0.15);
+      if (k < 1) {
+        const P2 = this.clipPose[7];
+        const X2 = this.clipPos[7];
+        at(from.clip, from.t + c.t, P2, X2);
+        for (let i = 0; i < P.length; i++) P[i].copy(P2[i].slerp(P[i], k));
+        X.copy(X2.lerp(X, k));
+      } else this.punchFrom = null;
+    }
+    const bones = this.clipBones;
+    for (let k = 0; k < bones.length; k++) bones[k].quaternion.slerp(P[k], w);
+    if (this.model) this.model.position.lerp(X, w);
   }
 
   /**
