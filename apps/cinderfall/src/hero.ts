@@ -1134,6 +1134,49 @@ export class Hero {
     this.sword.localToWorld(b.set(0, GRIP_LEN / 2 + 0.018 + BLADE_LEN, 0));
   }
 
+  /**
+   * Put the grip through the middle of the closed fist: the curled glove is
+   * one solid shape, and its middle (fingers and knuckles round the grip,
+   * leaving out the wrist cuff) can sit off the curl's own bar, so the handle
+   * showed along the side of the fist. Measured on the glove itself.
+   */
+  private centreInFist(mesh: THREE.SkinnedMesh, hand: THREE.Bone) {
+    this.model!.updateMatrixWorld(true);
+    const bi = mesh.skeleton.bones.indexOf(hand);
+    const geo = mesh.geometry;
+    const pos = geo.attributes.position;
+    const si = geo.attributes.skinIndex;
+    const sw = geo.attributes.skinWeight;
+    const v = new THREE.Vector3();
+    const fist = new THREE.Vector3(0, this.handAt, 0);
+    const s = this.sword.getWorldScale(new THREE.Vector3()).x;
+    let cx = 0;
+    let cz = 0;
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === bi) w += sw.getComponent(i, k);
+      if (w < 0.3) continue;
+      mesh.getVertexPosition(i, v);
+      v.applyMatrix4(mesh.matrixWorld);
+      // In the sword's own frame (sword units), from the fist.
+      this.sword.worldToLocal(v).sub(fist);
+      // The fist's slice round the grip, within a fist's reach of its middle.
+      if (Math.abs(v.y) * s > 0.035 || v.length() * s > 0.075) continue;
+      cx += v.x;
+      cz += v.z;
+      n++;
+    }
+    if (n < 20) return;
+    const shift = new THREE.Vector3(cx / n, 0, cz / n);
+    // Never more than a couple of centimetres: this only trims the fit.
+    const max = 0.03 / s;
+    if (shift.length() > max) shift.setLength(max);
+    const to = this.sword.localToWorld(shift.clone());
+    hand.worldToLocal(to);
+    this.sword.position.copy(to);
+  }
+
   private attachSword() {
     const handJ = this.joints.get('RightHand');
     const foreJ = this.joints.get('RightForeArm');
@@ -1166,6 +1209,7 @@ export class Hero {
     this.handSpan = grip.wHi - grip.wLo + 0.006;
     this.sword.position.copy(grip.centre).addScaledVector(y, (-this.handAt * s) / boneScale);
     handJ.bone.add(this.sword);
+    this.centreInFist(mesh!, handJ.bone);
 
     // Turn the wrist so that, standing, the bar across the palm points
     // forward, down and a little out. Rotations in setJoint act before the parents' own
