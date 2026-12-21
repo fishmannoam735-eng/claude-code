@@ -559,10 +559,14 @@ export class Hero {
     // Sword drawn and not running, the sword arm keeps the code's carry:
     // the fist firm at the crossguard, the blade forward and down.
     const carry = this.armedW * (1 - weights[1][1]);
+    // Sheathed and standing, the right arm hangs relaxed at his side (the
+    // clip's idle holds it bent and out, which looks wrong with the closed
+    // gauntlet); walking, it swings with the clip.
+    const hang = (1 - this.armedW) * (1 - weights[0][0]);
     const bones = this.clipBones;
     for (let k = 0; k < bones.length; k++) {
       P[0][k].slerp(P[3][k], this.armedW);
-      bones[k].quaternion.slerp(P[0][k], this.swordArm[k] ? w * (1 - carry) : w);
+      bones[k].quaternion.slerp(P[0][k], this.swordArm[k] ? w * (1 - carry) * (1 - hang) : w);
     }
     // The carried arm swings with the clip's stride (the code's arm swing
     // runs off this phase: 0 = left foot landing, right arm forward).
@@ -784,8 +788,10 @@ export class Hero {
     const r = this.cPos(rs, new THREE.Vector3());
     const l = this.cPos(ls, new THREE.Vector3());
     const c = this.cPos(chest, new THREE.Vector3());
-    // Grip centre behind the right shoulder blade; blade down and across.
-    const at = new THREE.Vector3(lerp(c.x, r.x, 0.6), Math.max(r.y, l.y) - 0.02, c.z - 0.2);
+    // Grip centre behind the right shoulder blade; blade down and across,
+    // clear of the back plate and the cape (which reach about 22 cm behind
+    // the spine).
+    const at = new THREE.Vector3(lerp(c.x, r.x, 0.6), Math.max(r.y, l.y) + 0.04, c.z - 0.31);
     const B = new THREE.Vector3(0.3, -1, 0).normalize();
     const X = new THREE.Vector3().crossVectors(B, new THREE.Vector3(0, 0, 1)).normalize();
     const Z = new THREE.Vector3().crossVectors(X, B);
