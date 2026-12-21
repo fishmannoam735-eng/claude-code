@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildSword, HAND_AT, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
 import { type Sample, sampleAttack, travelAt, type Combat } from './combat';
+import { Mocap, type MocapFile, type Clip, GAIT } from './clips';
 
-// The hero: the 3D model made from your A-pose picture, animated in code.
-// The model came with a skeleton but no motion, so idle, walk and run are
-// computed here every frame from the bones. Rotations are given in the
+// The hero: the 3D model made from your A-pose picture. Idle, walk and run
+// are motion-captured clips (Mixamo, see clips.ts), with and without the
+// sword drawn; the swings are animated in code and blend in over them. The
+// code walk below is kept as a fallback if the clips fail to load, and it
+// still gives the legs their stance during a swing. Rotations are given in the
 // character's own space (x right, y up, z forward) and converted into each
 // bone's parent space, so the code does not depend on how the bones' own
 // axes happen to point.
@@ -73,6 +76,20 @@ export class Hero {
   /** The sword hand's ordinary grip (its turn from the bind pose, standing): the wrist's neutral. */
   private gripD: THREE.Quaternion | null = null;
 
+  /** Sword drawn (in the right hand) or sheathed (on his back). */
+  armed = true;
+  private armedW = 1;
+  private swordInHand = true;
+  private swordHand: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 } | null = null;
+  private swordBack: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 } | null = null;
+  /** Motion-captured clips fitted to this skeleton (null: code walk only). */
+  private mocap: Mocap | null = null;
+  private clipPhase = 0;
+  private idleTime = 0;
+  private clipPose: THREE.Quaternion[][] = [];
+  private clipPos: THREE.Vector3[] = [];
+  private clipBones: THREE.Bone[] = [];
+
   private ankleY(name: string): number {
     const j = this.joints.get(name);
     if (!j) return 0;
@@ -84,7 +101,13 @@ export class Hero {
     this.sword = buildSword(textureSize);
   }
 
-  async load(url: string, onProgress?: (f: number) => void): Promise<void> {
+  async load(url: string, onProgress?: (f: number) => void, mocapUrl?: string): Promise<void> {
+    // The clips download alongside the model; without them he walks in code.
+    const mocapFile = mocapUrl
+      ? fetch(mocapUrl)
+          .then((r) => (r.ok ? (r.json() as Promise<MocapFile>) : null))
+          .catch(() => null)
+      : Promise.resolve(null);
     const glb = await fetchAsGlb(url, onProgress);
     const gltf = await new GLTFLoader().parseAsync(glb, '');
     const model = gltf.scene;
@@ -131,11 +154,25 @@ export class Hero {
       const dir = this.dirOf(`${side}ForeArm`, `${side}Hand`);
       this.foreInHand.set(side, dir.applyQuaternion(hj.parentRest.clone().multiply(hj.rest).invert()));
     }
+    // Fit the clips while the skeleton still stands in its bind pose.
+    const file = await mocapFile;
+    if (file) {
+      try {
+        this.mocap = new Mocap(file, this.joints, this.root);
+        this.clipBones = this.mocap.names.map((n) => this.joints.get(n)!.bone);
+        for (let i = 0; i < 6; i++) this.clipPose.push(this.clipBones.map(() => new THREE.Quaternion()));
+        for (let i = 0; i < 6; i++) this.clipPos.push(new THREE.Vector3());
+      } catch (e) {
+        console.warn('Motion clips could not be fitted; using the code walk.', e);
+        this.mocap = null;
+      }
+    }
     this.computeBasePose();
     this.measureLegs();
     this.applyPose(0, 0);
     model.updateMatrixWorld(true);
     this.attachSword();
+    this.mountSwordOnBack();
     this.ready = true;
   }
 
@@ -421,16 +458,122 @@ export class Hero {
     this.setJoint('Head', this.qx(-(lean + hipLean + al) * 0.35 + Math.sin(this.time * 0.4) * 0.02 * (1 - moving), turn * 0.2, 0));
 
     // The legs were solved for a hip at height hh above the ground.
-    if (this.model && this.legs) this.model.position.y = this.hipH - aw * atk.drop - this.legs.rest + breathe * 0.004;
+    if (this.model && this.legs) this.model.position.set(0, this.hipH - aw * atk.drop - this.legs.rest + breathe * 0.004, 0);
 
-    if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
-    else this.lastRoll = 0;
     if (!(aw > 0.001 || atk.two > 0.001) && speed < 0.1) {
       // Standing with the sword: remember how the hand holds it. A wrist in
-      // a swing bends only a little away from this.
+      // a swing bends only a little away from this. (Taken from the code
+      // pose, before any clip, so swings keep the grip they were made for.)
       const hj = this.joints.get('RightHand');
       if (hj) (this.gripD ??= new THREE.Quaternion()).copy(hj.rest).invert().multiply(hj.bone.quaternion);
     }
+
+    // The clips drive the body except where a swing takes over.
+    this.placeSword();
+    if (this.mocap) this.applyClips(speed, dt, 1 - aw);
+
+    if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
+    else this.lastRoll = 0;
+  }
+
+  // ------------------------------------------------------------ clips
+
+  /**
+   * Idle, walk and run from the motion-captured clips: blended by speed
+   * (idle into walk into run, stride for stride), and between the sheathed
+   * and sword-drawn sets as he draws or sheathes. `w` is how much of the
+   * body the clips have (less while a swing takes over).
+   */
+  private applyClips(speed: number, dt: number, w: number) {
+    const m = this.mocap!;
+    const target = this.armed ? 1 : 0;
+    this.armedW += (target - this.armedW) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
+    if (w < 0.001) return;
+    const sets: [Clip, Clip, Clip, typeof GAIT.plain][] = [
+      [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('run')!, GAIT.plain],
+      [m.clips.get('swordIdle')!, m.clips.get('swordWalk')!, m.clips.get('swordRun')!, GAIT.sword],
+    ];
+    // Playback speed that keeps the planted foot still on the ground, within
+    // limits (much faster or slower than filmed looks wrong; a little foot
+    // slide is the lesser evil).
+    const rate = (c: Clip) => Math.min(1.45, Math.max(0.5, speed / c.speed)) / c.duration;
+    let cycles = 0;
+    const weights: [number, number][] = [];
+    sets.forEach(([, walk, run, g], s) => {
+      const tWalk = smooth01(speed / g.walk);
+      const tRun = smooth01((speed - g.walk) / (g.run - g.walk));
+      weights.push([tWalk, tRun]);
+      // Both sets share one stride phase, each weighted by how drawn the sword is.
+      cycles += lerp(rate(walk), rate(run), tRun) * (s ? this.armedW : 1 - this.armedW);
+    });
+    if (dt > 0) {
+      this.clipPhase = (this.clipPhase + cycles * dt) % 1;
+      this.idleTime += dt;
+    }
+    const P = this.clipPose;
+    const X = this.clipPos;
+    sets.forEach(([idle, walk, run], s) => {
+      const [tWalk, tRun] = weights[s];
+      const a = s * 3;
+      idle.sample(this.idleTime / idle.duration, P[a], X[a]);
+      walk.sample(this.clipPhase, P[a + 1], X[a + 1]);
+      run.sample(this.clipPhase, P[a + 2], X[a + 2]);
+      // Into slot a: idle -> walk -> run.
+      for (let k = 0; k < P[a].length; k++) P[a][k].slerp(P[a + 1][k], tWalk).slerp(P[a + 2][k], tRun);
+      X[a].lerp(X[a + 1], tWalk).lerp(X[a + 2], tRun);
+    });
+    // Sheathed (slot 0) to drawn (slot 3), then over the code pose by w.
+    const bones = this.clipBones;
+    for (let k = 0; k < bones.length; k++) {
+      P[0][k].slerp(P[3][k], this.armedW);
+      bones[k].quaternion.slerp(P[0][k], w);
+    }
+    X[0].lerp(X[3], this.armedW);
+    if (this.model) this.model.position.lerp(X[0], w);
+  }
+
+  /** Sword in the hand when drawn, across his back when sheathed. */
+  private placeSword() {
+    if (this.armed === this.swordInHand) return;
+    const to = this.armed ? this.swordHand : this.swordBack;
+    if (!to) return;
+    to.parent.add(this.sword);
+    this.sword.position.copy(to.pos);
+    this.sword.quaternion.copy(to.quat);
+    this.sword.scale.copy(to.scale);
+    this.swordInHand = this.armed;
+  }
+
+  /**
+   * Work out where the sheathed sword sits: across the back, the hilt above
+   * the right shoulder and the blade down towards the left hip. It hangs from
+   * the chest bone, so it moves with him.
+   */
+  private mountSwordOnBack() {
+    const chest = this.joints.get('Spine')?.bone;
+    const rs = this.joints.get('RightShoulder')?.bone;
+    const ls = this.joints.get('LeftShoulder')?.bone;
+    if (!chest || !rs || !ls || !this.sword.parent) return;
+    this.swordHand = { parent: this.sword.parent, pos: this.sword.position.clone(), quat: this.sword.quaternion.clone(), scale: this.sword.scale.clone() };
+    this.root.updateMatrixWorld(true);
+    const r = this.cPos(rs, new THREE.Vector3());
+    const l = this.cPos(ls, new THREE.Vector3());
+    const c = this.cPos(chest, new THREE.Vector3());
+    // Grip centre behind the right shoulder blade; blade down and across.
+    const at = new THREE.Vector3(lerp(c.x, r.x, 0.9), Math.max(r.y, l.y) + 0.06, c.z - 0.2);
+    const B = new THREE.Vector3(0.3, -1, 0).normalize();
+    const X = new THREE.Vector3().crossVectors(B, new THREE.Vector3(0, 0, 1)).normalize();
+    const Z = new THREE.Vector3().crossVectors(X, B);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, B, Z));
+    // Character-space size: the sword's world size over the character's.
+    const s = this.sword.getWorldScale(new THREE.Vector3()).x / this.root.getWorldScale(new THREE.Vector3()).x;
+    const want = new THREE.Matrix4().compose(at, q, new THREE.Vector3(s, s, s)).premultiply(this.root.matrixWorld);
+    const local = new THREE.Matrix4().copy(chest.matrixWorld).invert().multiply(want);
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    local.decompose(pos, quat, scale);
+    this.swordBack = { parent: chest, pos, quat, scale };
   }
 
   // ------------------------------------------------------------ attacks

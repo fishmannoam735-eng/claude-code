@@ -12,6 +12,8 @@ export class Input {
   readonly touch = isTouchDevice();
   /** An attack button pressed since the last frame. */
   private press: 'light' | 'heavy' | null = null;
+  /** Draw/sheathe pressed since the last frame. */
+  private toggle = false;
   private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
 
   private keys = new Set<string>();
@@ -31,6 +33,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
+      if (!e.repeat && e.code === 'KeyR') this.toggle = true;
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
@@ -94,6 +97,13 @@ export class Input {
       el?.addEventListener('pointercancel', up);
       el?.addEventListener('pointerleave', up);
     }
+
+    const sheathe = document.getElementById('atk-sheathe');
+    sheathe?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.toggle = true;
+    });
 
     if (this.touch) this.bindTouch();
   }
@@ -193,6 +203,12 @@ export class Input {
     const p = this.press;
     this.press = null;
     return p;
+  }
+
+  consumeToggle() {
+    const t = this.toggle;
+    this.toggle = false;
+    return t;
   }
 
   consumeLook() {

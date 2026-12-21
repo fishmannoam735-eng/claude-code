@@ -4,11 +4,10 @@ import { colliders } from './collision';
 import type { Input } from './input';
 import type { Hero } from './hero';
 import { Combat } from './combat';
+import { GAIT } from './clips';
 
 // Moving the hero and the camera that follows behind his shoulder.
 
-const WALK = 1.55;
-const RUN = 4.8;
 const RADIUS = 0.38;
 
 export class Player {
@@ -16,6 +15,8 @@ export class Player {
   vel = new THREE.Vector2();
   facing = Math.PI; // turned to face -z, across the ravine
   speed = 0;
+  /** Sword drawn or sheathed. */
+  armed = true;
   readonly combat = new Combat();
   /** Camera shake, metres; set by hits and fades by itself. */
   shake = 0;
@@ -70,14 +71,19 @@ export class Player {
     const amount = Math.min(Math.hypot(input.move.x, input.move.y), 1);
     // Attacks.
     const c = this.combat;
-    c.update(dt, input.consumeAttack());
+    const press = input.consumeAttack();
+    // Draw or sheathe (not mid-swing); attacking with the sword sheathed draws it.
+    if (input.consumeToggle() && !c.attack) this.armed = !this.armed;
+    if (press) this.armed = true;
+    c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
       // Swing the way the stick or keys point; standing still, the way the camera looks.
       this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
     }
     const busy = c.busy;
-    const target = busy ? 0 : amount * (input.run ? RUN : WALK * (input.touch ? 1.15 : 1));
+    const g = this.armed ? GAIT.sword : GAIT.plain;
+    const target = busy ? 0 : amount * (input.run ? g.run : g.walk * (input.touch ? 1.15 : 1));
     const len = Math.hypot(wx, wz) || 1;
     const tvx = (wx / len) * target;
     const tvz = (wz / len) * target;
@@ -127,6 +133,7 @@ export class Player {
     this.hero.position.set(this.pos.x, this.smoothY, this.pos.z);
     this.hero.rotation.y = this.facing;
     // The legs stand in a fighting stance while swinging, rather than walking.
+    if (this.heroAnim) this.heroAnim.armed = this.armed;
     this.heroAnim?.update(dt, busy ? 0 : this.speed);
 
     this.updateCamera(dt);

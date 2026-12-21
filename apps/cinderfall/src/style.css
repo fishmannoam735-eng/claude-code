@@ -255,3 +255,4 @@ body.touch #attacks {
 #attacks button.down { background: rgba(226, 164, 106, 0.45); border-color: #e2a46a; }
 #atk-light { right: 0; bottom: 0; width: 84px; height: 84px; }
 #atk-heavy { right: 92px; bottom: 58px; width: 66px; height: 66px; }
+#atk-sheathe { right: 10px; bottom: 98px; width: 54px; height: 54px; font-size: 12px; }

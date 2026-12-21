@@ -50,8 +50,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack, draw or sheathe the sword'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · R: draw or sheathe the sword';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -112,10 +112,11 @@ async function load() {
 
   // The hero.
   const heroUrl = new URL('models/hero.gltf.json', location.href).href;
+  const mocapUrl = new URL('anim/mixamo.json', location.href).href;
   let hero = new Hero(q.textureSize);
   let heroObj: THREE.Object3D = hero.root;
   try {
-    await hero.load(heroUrl, (f) => setProgress(0.62 + f * 0.3));
+    await hero.load(heroUrl, (f) => setProgress(0.62 + f * 0.3), mocapUrl);
   } catch (e) {
     console.warn('Hero model failed to load; using a stand-in.', e);
     heroObj = placeholderHero();
@@ -126,7 +127,7 @@ async function load() {
     const retry = async (n: number) => {
       const h = new Hero(q.textureSize);
       try {
-        await h.load(heroUrl);
+        await h.load(heroUrl, undefined, mocapUrl);
         hero = h;
         heroError = '';
         renderer.compile(scene, camera);
@@ -369,8 +370,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb to move · right thumb to look · buttons on the right: light and heavy attack'
-    : 'WASD move · Shift run · mouse look · left click light attack · right click heavy attack';
+    ? 'Left thumb to move · right thumb to look · buttons on the right: light and heavy attack, Sword to draw or sheathe'
+    : 'WASD move · Shift run · mouse look · left click light attack · right click heavy attack · R draw or sheathe';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
