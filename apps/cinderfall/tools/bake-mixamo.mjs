@@ -33,6 +33,8 @@ const CLIPS = {
   walk: ['Walking', 'cycle'],
   run: ['Running', 'cycle'],
   swordRun: ['Great_Sword_Run', 'cycle'],
+  // Played once (forward to sheathe at the left hip, backwards to draw).
+  sheathe: ['Sheathing_Sword', 'once'],
 };
 const FPS = 30;
 const FADE = 12;
@@ -99,7 +101,7 @@ for (const [name, [file, kind, win]] of Object.entries(CLIPS)) {
     }
     sp.sort((a, b) => a - b);
     speed = sp[Math.floor(sp.length / 2)];
-  } else {
+  } else if (kind === 'idle') {
     // Loop: the frames after the window's end fade into its start.
     const end = win ?? frames.length - FADE;
     const src = frames;
