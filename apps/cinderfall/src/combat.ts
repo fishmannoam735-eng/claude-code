@@ -267,6 +267,9 @@ const HEAVY = 2;
 const JAB = 3;
 const POWER = 4;
 const STAMINA_MAX = 100;
+/** How long a press is remembered (seconds): while an attack runs, and otherwise. */
+const BUFFER_HELD = 1.2;
+const BUFFER = 0.6;
 /** Stamina comes back this fast (per second), after a short pause. */
 const REGEN = 38;
 const REGEN_DELAY = 0.7;
@@ -307,8 +310,11 @@ export class Combat {
       this.bufferAge = 0;
     } else if (this.buffered) {
       this.bufferAge += dt;
-      // Remember an early press for a short while only.
-      if (this.bufferAge > 0.45) this.buffered = null;
+      // A press during an attack is kept until the next one can start (up
+      // to BUFFER_HELD); otherwise (out of stamina, say) only for a moment.
+      const cur = this.attack;
+      const waiting = !!cur && this.t < cur.chainAt;
+      if (this.bufferAge > (waiting ? BUFFER_HELD : BUFFER)) this.buffered = null;
     }
 
     const a = this.attack;
