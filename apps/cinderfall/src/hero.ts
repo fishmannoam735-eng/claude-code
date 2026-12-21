@@ -304,9 +304,9 @@ export class Hero {
         fx = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m;
         // Knee drive when running: the foot reaches a little further mid-swing.
         fx += run * moving * 0.25 * Math.sin(Math.PI * u) ** 2;
-        // Lift: rises smoothly from the toe-off, highest a little before
-        // mid-swing (heel up behind), then settles onto the ground.
-        fy = lift * 10.9 * Math.pow(u, 1.5) * (1 - u) * (1 - u);
+        // Lift: rises smoothly from the toe-off, highest at mid-swing,
+        // as the knee drives through (not a heel flicked up behind), then lands.
+        fy = lift * 16 * u * u * (1 - u) * (1 - u);
         pitch = lerp(lerp(0.3, 0.45, run) * moving, -0.08 * moving, smooth01(u / 0.8));
       }
       // A heel peeling up pivots the foot on the ball of the foot, not the
@@ -357,7 +357,11 @@ export class Hero {
       // rather than snapping straight (which jolts).
       const raw = Math.hypot(py, pz);
       const k = 0.02;
-      const d = Math.max(leg.dRest - k * Math.log(1 + Math.exp((leg.dRest - raw) / k)) - 0.004, Math.abs(leg.a - leg.b) + 0.05);
+      // The knee folds no further than a real one does in a stride (about 75°
+      // walking, 90° running): past that the armoured knee crushes the mesh.
+      const maxFold = lerp(75, 90, run * moving) * D;
+      const dFold = Math.sqrt(leg.a * leg.a + leg.b * leg.b + 2 * leg.a * leg.b * Math.cos(maxFold));
+      const d = Math.max(leg.dRest - k * Math.log(1 + Math.exp((leg.dRest - raw) / k)) - 0.004, dFold);
       const c = (d * d - leg.a * leg.a - leg.b * leg.b) / 2;
       const r = Math.acos(Math.min(1, Math.max(-1, c / (leg.a * leg.b))));
       const kneeRot = leg.aT + r - leg.aS;
