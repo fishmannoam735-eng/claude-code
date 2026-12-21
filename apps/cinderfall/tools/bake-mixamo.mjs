@@ -33,8 +33,8 @@ const CLIPS = {
   walk: ['Walking', 'cycle'],
   run: ['Running', 'cycle'],
   swordRun: ['Great_Sword_Run', 'cycle'],
-  // Played once (forward to sheathe at the left hip, backwards to draw).
-  sheathe: ['Sheathing_Sword', 'once'],
+  // Played once (forward to sheathe on the back, backwards to draw).
+  sheathe: ['Sheath_Great_Sword', 'once'],
 };
 const FPS = 30;
 const FADE = 12;
