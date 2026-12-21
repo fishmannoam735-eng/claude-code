@@ -111,13 +111,25 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
       const sq = new THREE.Quaternion().setFromAxisAngle(axis, -off);
       return { q: f.q.map((q, k) => (body.includes(k) ? sq.clone().multiply(q) : q)), p: f.p };
     });
-    // Then stand the chest up sideways: whatever side tilt is left, on
-    // average over the cycle, is taken out (he leans forward, not over).
-    const up = frames.reduce((a, f) => a.add(new THREE.Vector3(0, 1, 0).applyQuaternion(f.q[I('Spine2')])), new THREE.Vector3());
-    const tilt = Math.atan2(up.x, up.y);
-    const st = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
-    frames = frames.map((f) => ({ q: f.q.map((q, k) => (body.includes(k) ? st.clone().multiply(q) : q)), p: f.p }));
-    console.log(`${name.padEnd(10)} side tilt removed ${(tilt * 180 / Math.PI).toFixed(1)}°`);
+    // Then settle the chest. Sideways: the average tilt goes and most of the
+    // rocking from side to side with it. Forward: he leans into the run
+    // much less than the clip does (UPRIGHT). The hips' twist with each
+    // stride is damped too.
+    const UPRIGHT = 18 * Math.PI / 180, ROCK = 0.3, TWIST = 0.4;
+    const upOf = (f) => new THREE.Vector3(0, 1, 0).applyQuaternion(f.q[I('Spine2')]);
+    const sideOf = (f) => { const u = upOf(f); return Math.atan2(u.x, u.y); };
+    const side = frames.reduce((a, f) => a + sideOf(f), 0) / frames.length;
+    const hipYaw = (f) => yawOf(f.q[I('Hips')].toArray());
+    const hip0 = frames.reduce((a, f) => a + hipYaw(f), 0) / frames.length;
+    const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+    frames = frames.map((f) => {
+      const roll = side + (sideOf(f) - side) * (1 - ROCK);
+      const st = new THREE.Quaternion().setFromAxisAngle(Z, roll).premultiply(new THREE.Quaternion().setFromAxisAngle(X, -UPRIGHT));
+      const axis = f.p[I('Spine2')].clone().sub(f.p[I('Hips')]).normalize();
+      const tw = new THREE.Quaternion().setFromAxisAngle(axis, -(hipYaw(f) - hip0) * (1 - TWIST));
+      return { q: f.q.map((q, k) => (k === I('Hips') ? st.clone().multiply(tw).multiply(q) : body.includes(k) ? st.clone().multiply(q) : q)), p: f.p };
+    });
+    console.log(`${name.padEnd(10)} side tilt removed ${(side * 180 / Math.PI).toFixed(1)}°, stood up ${UPRIGHT * 180 / Math.PI}°`);
     console.log(`${name.padEnd(10)} body squared up by ${(-off * 180 / Math.PI).toFixed(0)}°`);
   }
   let speed = 0;
