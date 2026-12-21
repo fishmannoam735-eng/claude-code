@@ -228,9 +228,11 @@ export class Player {
     this.hero.rotation.y = this.facing;
     this.knock.multiplyScalar(Math.exp(-dt * 7));
     // Fallen: he topples backwards over his heels.
-    this.fall = this.alive ? 0 : Math.min(1, this.fall + dt * 1.6);
+    // (Only if the fall clip did not load: it plays the real fall.)
+    this.fall = this.alive || this.heroAnim?.canDie ? 0 : Math.min(1, this.fall + dt * 1.6);
     this.hero.rotation.order = 'YXZ';
     this.hero.rotation.x = -1.42 * this.fall * this.fall;
+    if (this.heroAnim) this.heroAnim.dying = this.alive ? -1 : this.deadFor;
     // The legs stand in a fighting stance while swinging, rather than walking.
     if (this.heroAnim) this.heroAnim.armed = this.armed;
     this.heroAnim?.update(dt, busy ? 0 : this.speed);

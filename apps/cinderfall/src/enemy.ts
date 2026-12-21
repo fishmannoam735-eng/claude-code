@@ -49,6 +49,9 @@ export class Enemy {
   private state: State = 'guard';
   private t = 0;
   private swing: Swing = 'slash';
+  private staggerFor = 0.62;
+  private flinches = 0;
+  private sinceFlinch = 99;
   /** Which of the swing's cuts have landed. */
   private swingHit: boolean[] = [];
   private cooldown = 0;
@@ -174,10 +177,19 @@ export class Enemy {
       this.play('death', 0.12);
       return true;
     }
-    const committed = this.state === 'swing' && this.t > SWINGS[this.swing].hits[0][0] - 0.25;
-    if (heavy || !committed) {
+    // Every blow tells: he reels, and a swing he was in is lost. But after
+    // three flinches close together he digs in and swings through the next
+    // (poise), so he cannot be kept reeling for ever.
+    if (this.sinceFlinch > 2.5) this.flinches = 0;
+    const poised = this.state === 'swing' && this.flinches >= 3;
+    if (poised) this.flinches = 0;
+    else {
+      this.flinches++;
+      this.sinceFlinch = 0;
       this.state = 'stagger';
       this.t = 0;
+      // A light blow rocks him briefly; a heavy one for the whole flinch.
+      this.staggerFor = heavy ? 0.62 : 0.42;
       this.play('impact', 0.08);
       this.cooldown = Math.max(this.cooldown, 0.6);
     }
@@ -188,6 +200,7 @@ export class Enemy {
     if (!this.ready) return;
     this.t += dt;
     this.cooldown -= dt;
+    this.sinceFlinch += dt;
     this.flash = Math.max(0, this.flash - dt * 5);
     for (const m of this.mats) m.emissiveIntensity = this.flash * 0.35;
 
@@ -245,7 +258,7 @@ export class Enemy {
         break;
       }
       case 'stagger':
-        if (this.t > 0.62) {
+        if (this.t > this.staggerFor) {
           this.state = 'chase';
           this.cooldown = Math.max(this.cooldown, 0.35);
         }

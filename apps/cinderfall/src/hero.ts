@@ -115,6 +115,8 @@ export class Hero {
   private clipPhase = 0;
   private idleTime = 0;
   private clipPose: THREE.Quaternion[][] = [];
+  /** Seconds since he fell (the death clip plays over everything), or -1 while he lives. */
+  dying = -1;
   private clipPos: THREE.Vector3[] = [];
   private clipBones: THREE.Bone[] = [];
   /** Which clip bones are the sword arm (kept in the code's carry while the sword is drawn). */
@@ -516,6 +518,7 @@ export class Hero {
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
     else if (this.sheath) this.applySheathArm();
     else this.lastRoll = 0;
+    if (this.dying >= 0) this.applyDeathClip();
     // After the arm is posed, so the sword changes hands where the hand really is.
     this.placeSword(dt);
     this.glideSword(dt);
@@ -1167,6 +1170,25 @@ export class Hero {
       _rollQ.setFromAxisAngle(_rollAxis.copy(hand.position).normalize(), THREE.MathUtils.degToRad(roll) * w);
       hand.quaternion.premultiply(_rollQ);
     }
+  }
+
+  /** Struck down: Mixamo's fall, whole body, eased in from whatever he was doing. */
+  private applyDeathClip() {
+    const clip = this.mocap?.clips.get('death');
+    if (!clip) return;
+    const w = smooth01(this.dying / 0.2);
+    const P = this.clipPose[6];
+    const X = this.clipPos[6];
+    // Held on the last frame (sampling past it would wrap to the first, standing).
+    clip.sample(Math.min(this.dying / clip.duration, (clip.frames - 1) / clip.frames), P, X);
+    const bones = this.clipBones;
+    for (let k = 0; k < bones.length; k++) bones[k].quaternion.slerp(P[k], w);
+    if (this.model) this.model.position.lerp(X, w);
+  }
+
+  /** Whether a fall clip loaded (else the player tips him over by hand). */
+  get canDie() {
+    return !!this.mocap?.clips.get('death');
   }
 
   /**

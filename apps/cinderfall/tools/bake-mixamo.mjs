@@ -40,6 +40,11 @@ const CLIPS = {
   // the attack (left foot forward), so no turn is taken out.
   swordLight: ['Sword_Light', 'attack'],
   swordHeavy: ['Sword_Heavy', 'attack'],
+  // The heavy now: the sword-and-shield pack's lunge, forehand then
+  // backhand, two metres on (the Paladin's own, so the two match in pace).
+  shieldHeavy: ['Shield_Heavy', 'attack'],
+  // Struck down: falls back onto the ground. Played once, as filmed.
+  death: ['Shield_Death', 'fall'],
   hook: ['Right_Hook', 'attack'],
   uppercut: ['Uppercut', 'attack'],
   // Dodge rolls, from standing or walking and from a run. Mixamo's "in
@@ -59,7 +64,7 @@ function load(file) {
   const b = fs.readFileSync(path.join(dir, `${file}.fbx`));
   const obj = new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
   const bone = {};
-  obj.traverse((o) => { if (o.isBone) bone[o.name.replace('mixamorig', '').replace(':', '')] = o; });
+  obj.traverse((o) => { if (o.isBone) bone[o.name.replace(/^mixamorig\d*[:_]?/, '')] = o; });
   for (const n of BONES) if (!bone[n]) throw new Error(`${file}: no bone ${n}`);
   const rootInv = obj.getWorldQuaternion(new THREE.Quaternion()).invert();
   const grab = () => {
@@ -94,7 +99,8 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
   // the feet travel decides it instead (the body can face off the line of
   // travel, as in the greatsword run): a planted foot slides straight back.
   let turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
-  if (kind === 'attack' || kind === 'roll') turn = 0;
+  // (A fall twists as it goes down: played as filmed.)
+  if (kind === 'attack' || kind === 'roll' || kind === 'fall') turn = 0;
   if (kind === 'cycle') {
     let dx = 0, dz = 0;
     for (const k of [I('LeftToeBase'), I('RightToeBase')]) {

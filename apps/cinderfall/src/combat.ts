@@ -45,6 +45,8 @@ export interface AttackDef {
   keys: AttackKey[];
   /** The blade can hit between these times. */
   hit: [number, number];
+  /** A second cut in the same swing, if it has one (seconds). */
+  hit2?: [number, number];
   /** Step forward: from, to (seconds) and distance (metres). */
   lunge: [number, number, number];
   cost: number;
@@ -113,23 +115,24 @@ export const ATTACKS: AttackDef[] = [
     drop: 0,
   },
   {
-    // Heavy: a leap, the sword carried up and over, slammed down into the
-    // ground in front from a deep crouch, landing a metre further on.
+    // Heavy: a lunge two metres on with two cuts, forehand then backhand
+    // (the Paladin's own swing, at his pace).
     name: 'heavy',
     heavy: true,
-    clip: 'swordHeavy',
+    clip: 'shieldHeavy',
     wristRoll: 50,
-    dur: 2.4,
+    dur: 1.73,
     ahead: [0, 0, 1],
     side: [1, 0, 0],
     edge: 1,
-    keys: [still(0.08), still(2.2)],
-    hit: [1.22, 1.46],
+    keys: [still(0.08), still(1.6)],
+    hit: [0.7, 0.95],
+    hit2: [1.3, 1.5],
     lunge: [0, 0.1, 0],
     steps: [],
     cost: 34,
-    damage: 30,
-    chainAt: 2.0,
+    damage: 18,
+    chainAt: 1.45,
     next: 0,
     twoHand: false,
     drop: 0,
@@ -304,7 +307,10 @@ export class Combat {
 
     const a = this.attack;
     if (a) {
+      const was = this.t;
       this.t += dt;
+      // The second cut can land too.
+      if (a.hit2 && was < a.hit2[0] && this.t >= a.hit2[0]) this.hitDone = false;
       if (this.t >= a.dur) this.current = -1;
     }
 
@@ -351,7 +357,9 @@ export class Combat {
 
   get canHit(): boolean {
     const a = this.attack;
-    return !!a && !this.hitDone && this.t >= a.hit[0] && this.t <= a.hit[1];
+    if (!a || this.hitDone) return false;
+    const [h0, h1] = a.hit2 && this.t >= a.hit2[0] ? a.hit2 : a.hit;
+    return this.t >= h0 && this.t <= h1;
   }
 }
 
