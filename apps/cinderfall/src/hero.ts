@@ -107,10 +107,8 @@ export class Hero {
   private swordArm: boolean[] = [];
   /** Which clip bones are the upper body (spine, head, arms): what the sheathe clip moves. */
   private upperBody: boolean[] = [];
-  /** Mixamo's sheathe, if it loaded: the sword then sheathes at his left hip. */
+  /** Mixamo's sheathe, if it loaded (else a short code gesture). */
   private sheatheClip: Clip | null = null;
-  /** Where the right hand holds the sword as it sits on the back (chest bone's frame, character units), and the elbow's way there. */
-  private backHand: { mat: THREE.Matrix4; pole: THREE.Vector3 } | null = null;
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -198,7 +196,6 @@ export class Hero {
     model.updateMatrixWorld(true);
     this.attachSword();
     this.mountSwordOnBack();
-    if (this.sheatheClip) this.mountSwordFromClip();
     this.ready = true;
   }
 
@@ -669,63 +666,6 @@ export class Hero {
     const w = Math.min(smooth01(t / fadeIn), 1 - smooth01((t - (end - fadeOut)) / fadeOut));
     this.poseSheatheClip(t, w);
     this.root.updateMatrixWorld(true);
-    const { reach, swap } = CLIP_SHEATHE;
-    this.handToBack(t <= swap ? smooth01((t - reach) / (swap - reach)) : 1 - smooth01((t - swap) / 0.2));
-  }
-
-  /** A bone's matrix in character space. */
-  private cMat(o: THREE.Object3D, out: THREE.Matrix4) {
-    return out.copy(this.root.matrixWorld).invert().multiply(o.matrixWorld);
-  }
-
-  /**
-   * With the clip, the sword still goes to its place on the back (hilt behind
-   * the right shoulder, blade across the back): the clip's own hand can't
-   * reach round this broad a body. Work out where the hand must be to hold it
-   * there, so that the end of the clip can bring the hand to it.
-   */
-  private mountSwordFromClip() {
-    const chest = this.joints.get('Spine')?.bone;
-    const hand = this.joints.get('RightHand')?.bone;
-    if (!chest || !hand || !this.swordBack || !this.swordInHand) return;
-    const keep = this.clipBones.map((b) => b.quaternion.clone());
-    this.poseSheatheClip(CLIP_SHEATHE.swap, 1);
-    this.root.updateMatrixWorld(true);
-    // The sword in the hand's frame (fixed by the grip).
-    const inHand = this.cMat(hand, new THREE.Matrix4()).invert().multiply(this.cMat(this.sword, new THREE.Matrix4()));
-    // The sword on the back, in the chest's frame (character units).
-    const chestC = this.cMat(chest, new THREE.Matrix4());
-    const back = new THREE.Matrix4().compose(this.swordBack.pos, this.swordBack.quat, this.swordBack.scale);
-    const swordC = chestC.clone().multiply(back);
-    const handC = swordC.clone().multiply(inHand.clone().invert());
-    // The elbow out and back, as the clip has it there.
-    const s = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
-    const e = this.cPos(this.joints.get('RightForeArm')!.bone, new THREE.Vector3());
-    const pole = e.sub(s.add(this.cPos(hand, new THREE.Vector3())).multiplyScalar(0.5)).normalize();
-    const cq = new THREE.Quaternion();
-    chestC.decompose(new THREE.Vector3(), cq, new THREE.Vector3());
-    this.backHand = { mat: chestC.clone().invert().multiply(handC), pole: pole.applyQuaternion(cq.invert()) };
-    this.clipBones.forEach((b, k) => b.quaternion.copy(keep[k]));
-    this.root.updateMatrixWorld(true);
-  }
-
-  /** Toward the end of the clip, bring the right hand to where it holds the sword on the back, by `b`. */
-  private handToBack(b: number) {
-    const bh = this.backHand;
-    if (!bh || b < 0.001) return;
-    const chest = this.joints.get('Spine')!.bone;
-    const hand = this.joints.get('RightHand')!.bone;
-    const chestC = this.cMat(chest, new THREE.Matrix4());
-    const want = chestC.clone().multiply(bh.mat);
-    const wp = new THREE.Vector3();
-    const wq = new THREE.Quaternion();
-    want.decompose(wp, wq, new THREE.Vector3());
-    const cq = new THREE.Quaternion();
-    chestC.decompose(new THREE.Vector3(), cq, new THREE.Vector3());
-    const W = this.cPos(hand, new THREE.Vector3()).lerp(wp, b);
-    this.reachArm('Right', W, bh.pole.clone().applyQuaternion(cq));
-    const cur = this.cQuat(hand, new THREE.Quaternion());
-    this.turnBone(hand, new THREE.Quaternion().slerp(wq.multiply(cur.invert()), b));
   }
 
   /**
@@ -1499,13 +1439,14 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
 /** How long drawing or sheathing the sword takes, seconds; and where in it the sword changes hands. */
 const SHEATH_DUR = 0.65;
 /**
- * Mixamo's great sword sheathe (onto the back), in clip seconds: from
- * `reach` the hand is guided to the sword's place on the back; the clip
- * runs to 0.7 s, then its last pose is held while it eases back to the
- * carry, until `end`; the sword goes onto the back at `swap`; `dur` is how
- * long a draw or sheathe takes in the game.
+ * Mixamo's great sword sheathe (onto the back), played as filmed, in clip
+ * seconds: it runs to `end` and is over. The sword goes onto the back at
+ * `swap`, before the blade would come through the knight's body (he is
+ * broader than the mannequin the clip was made for); the hand finishes the
+ * motion. It eases in from (and out to) the ordinary carry over the first
+ * and last moments only.
  */
-const CLIP_SHEATHE = { end: 1.0, reach: 0.4, swap: 0.66, fadeIn: 0.18, fadeOut: 0.3, dur: 1.0 };
+const CLIP_SHEATHE = { end: 0.7, swap: 0.2, fadeIn: 0.15, fadeOut: 0.12, dur: 0.7 };
 // The sword changes place while the hand is low, near the carry, so it never
 // turns in the hand: a sheathe puts it on his back as the hand starts up, and
 // a draw puts it in the hand as the hand comes back down from the hilt.
