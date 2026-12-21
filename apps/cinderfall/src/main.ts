@@ -10,6 +10,7 @@ import { Input } from './input';
 import { Player } from './player';
 import { buildPost, type Post } from './post';
 import { Dummy, Burst, Trail, segSegDist } from './arena';
+import { Enemy } from './enemy';
 import { START } from './terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -63,6 +64,7 @@ let grassMat: THREE.MeshStandardMaterial | null = null;
 /** Why the knight model failed to load, shown in the game until it loads. */
 let heroError = '';
 let dummy: Dummy;
+let enemy: Enemy | null = null;
 const burst = new Burst();
 const trail = new Trail();
 
@@ -146,6 +148,18 @@ async function load() {
   // A training dummy a few steps ahead of where you start.
   dummy = new Dummy(START.x + 0.4, START.z - 3.4);
   scene.add(dummy.group, burst.points, trail.mesh);
+  // The first enemy, on guard by the chained wall to the north-west. He
+  // loads in the background: the game starts without waiting for him.
+  const foe = new Enemy();
+  foe
+    .load(new URL('models/enemy.gltf.json', location.href).href)
+    .then(() => {
+      foe.place(START.x - 5, START.z - 8, 0.4);
+      scene.add(foe.root);
+      renderer.compile(scene, camera);
+      enemy = foe;
+    })
+    .catch((e) => console.warn('Enemy failed to load.', e));
   player = new Player(camera, heroObj, hero.ready ? hero : null);
 
   if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom);
@@ -253,6 +267,55 @@ let hadBlade = false;
 const staminaEl = $('stamina-fill');
 const staminaBar = $('stamina');
 
+const eA = new THREE.Vector3();
+const eB = new THREE.Vector3();
+const eNow = SWEEP_K.map(() => new THREE.Vector3());
+const ePrev = SWEEP_K.map(() => new THREE.Vector3());
+let eHad = false;
+const pA = new THREE.Vector3();
+const pB = new THREE.Vector3();
+const healthEl = $('health-fill');
+const bossEl = $('boss');
+const bossFill = $('boss-fill');
+const diedEl = $('died');
+const hurtEl = $('hurt');
+
+/** The enemy: his move, his blade against the hero, and the bars. */
+function enemyStep(dt: number) {
+  if (player.respawned) enemy?.reset();
+  if (enemy) {
+    enemy.update(dt, player);
+    const dmg = enemy.swingLive;
+    if (enemy.bladeSegment(eA, eB)) {
+      SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
+      if (dmg && player.alive) {
+        // The hero's body: a capsule from the knees to the head.
+        pA.copy(player.pos).y += 0.4;
+        pB.copy(player.pos).y += 1.65;
+        const r = 0.36;
+        let d = segSegDist(eA, eB, pA, pB, hitAt);
+        if (eHad) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(ePrev[i], eNow[i], pA, pB, hitAt));
+        if (d <= r) {
+          // Mid-roll the blade passes through him; the swing is spent all the same.
+          enemy.landed();
+          if (player.hurt(dmg, enemy.pos)) {
+            hitStop = 0.1;
+            burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);
+          }
+        }
+      }
+      eNow.forEach((v, i) => ePrev[i].copy(v));
+      eHad = true;
+    }
+    bossEl.hidden = !(enemy.engaged && enemy.alive && player.alive);
+    if (!bossEl.hidden) hintEl.classList.add('gone');
+    bossFill.style.width = `${((enemy.hp / enemy.maxHp) * 100).toFixed(1)}%`;
+  }
+  healthEl.style.width = `${((player.hp / player.maxHp) * 100).toFixed(1)}%`;
+  diedEl.classList.toggle('show', !player.alive);
+  hurtEl.style.opacity = player.hurtFlash.toFixed(2);
+}
+
 function combatStep(dt: number) {
   const c = player.combat;
   const hero = player.heroAnimation;
@@ -267,35 +330,43 @@ function combatStep(dt: number) {
   const live = !!a && !a.unarmed && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
   trail.update(dt, live, bladeA, bladeB);
   if (c.canHit) {
-    // Test the blade now, and the paths its tip and middle swept since the
-    // last frame, so a fast cut cannot pass through between frames.
-    dummy.axis(axA, axB);
-    const r = dummy.radius;
-    let d = segSegDist(bladeA, bladeB, axA, axB, hitAt);
-    if (hadBlade && d > r) {
-      // A cut sweeps the whole blade, hilt to tip: test the path of each part.
-      const p = new THREE.Vector3();
-      for (let i = 0; i < SWEEP_K.length; i++) {
-        const di = segSegDist(sweepPrev[i], sweepNow[i], axA, axB, p);
-        if (di < d) {
-          d = di;
-          hitAt.copy(p);
+    // Test the blade against each target: now, and the paths each part of
+    // it (hilt to tip) swept since the last frame, so a fast cut cannot pass
+    // through between frames.
+    const targets: { axis: (a: THREE.Vector3, b: THREE.Vector3) => void; r: number; base: THREE.Vector3; hit: (dir: THREE.Vector3) => void }[] = [
+      { axis: (a, b) => dummy.axis(a, b), r: dummy.radius, base: dummy.base, hit: (dir) => dummy.hit(dir, c.attack!.heavy ? 1.8 : 1) },
+    ];
+    if (enemy?.alive) targets.push({ axis: (a, b) => enemy!.axis(a, b), r: enemy.radius, base: enemy.pos, hit: () => enemy!.hurt(c.attack!.damage, c.attack!.heavy) });
+    for (const tg of targets) {
+      tg.axis(axA, axB);
+      const r = tg.r;
+      let d = segSegDist(bladeA, bladeB, axA, axB, hitAt);
+      if (hadBlade && d > r) {
+        const p = new THREE.Vector3();
+        for (let i = 0; i < SWEEP_K.length; i++) {
+          const di = segSegDist(sweepPrev[i], sweepNow[i], axA, axB, p);
+          if (di < d) {
+            d = di;
+            hitAt.copy(p);
+          }
         }
       }
-    }
-    if (d <= r) {
+      if (d > r) continue;
       c.hitDone = true;
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
-      dummy.hit(dir, a!.heavy ? 1.8 : 1);
-      // Move the burst to the surface of the dummy on the hero's side.
-      hitAt.set(dummy.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, dummy.base.y + 0.8, dummy.base.y + 1.8), dummy.base.z - dir.z * r);
+      tg.hit(dir.clone());
+      // The burst on the target's surface, on the hero's side.
+      hitAt.set(tg.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.8), tg.base.z - dir.z * r);
       burst.emit(hitAt, dir.multiplyScalar(-0.3), a!.heavy ? 30 : 16);
       hitStop = a!.heavy ? 0.12 : 0.07;
       player.shake = a!.heavy ? 0.09 : 0.04;
+      break;
     }
   }
   sweepNow.forEach((v, i) => sweepPrev[i].copy(v));
   hadBlade = true;
+
+  enemyStep(dt);
 
   const f = Math.max(0, c.stamina) / c.staminaMax;
   staminaEl.style.width = `${(f * 100).toFixed(1)}%`;
@@ -410,6 +481,9 @@ load().catch((e) => {
   },
   get dummy() {
     return dummy;
+  },
+  get enemy() {
+    return enemy;
   },
   renderer,
   begin,

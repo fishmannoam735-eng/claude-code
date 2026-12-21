@@ -212,10 +212,25 @@ h1 {
   body.playing #rotate { display: flex; }
 }
 
-/* Stamina: a thin bar under the frame-rate box. */
-#stamina {
+/* Health, then stamina: thin bars under the frame-rate box. */
+#health {
   position: absolute;
   top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(280px, 44vw);
+  height: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+#health-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#c0463a, #7c1e18);
+  transition: width 0.25s;
+}
+#stamina {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 100px);
   left: max(10px, env(safe-area-inset-left));
   width: min(240px, 38vw);
   height: 8px;
@@ -257,3 +272,72 @@ body.touch #attacks {
 #atk-heavy { right: 92px; bottom: 76px; width: 66px; height: 66px; }
 #atk-roll { right: 98px; bottom: 0; width: 66px; height: 66px; }
 #atk-sheathe { right: 10px; bottom: 98px; width: 54px; height: 54px; font-size: 12px; }
+
+/* The enemy's name and health, along the bottom, while he fights. */
+#boss {
+  position: absolute;
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(520px, 56vw);
+  pointer-events: none;
+}
+#boss[hidden] { display: none; }
+#boss p {
+  margin: 0 0 4px;
+  color: #e8dccb;
+  font: 15px/1 'Cinzel', serif;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 3px #000;
+}
+#boss-bar {
+  height: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+#boss-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#a8352c, #651510);
+  transition: width 0.2s;
+}
+
+/* A blow lands: the screen's edge flushes red. */
+#hurt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(150, 10, 5, 0.55));
+}
+
+/* Fallen. */
+#died {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s 0.6s;
+  background: linear-gradient(transparent 30%, rgba(0, 0, 0, 0.75) 45%, rgba(0, 0, 0, 0.75) 55%, transparent 70%);
+}
+#died.show { opacity: 1; }
+#died p {
+  margin: 0;
+  color: #9e1f16;
+  font: 56px/1 'Cinzel', serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* On a phone the thumbs' buttons own the bottom corners: his bar goes up top, between the boxes. */
+@media (pointer: coarse) {
+  #boss {
+    bottom: auto;
+    top: max(14px, env(safe-area-inset-top));
+    width: min(420px, 38vw);
+  }
+  #boss p { font-size: 13px; }
+}

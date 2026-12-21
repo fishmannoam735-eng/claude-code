@@ -20,6 +20,19 @@ export class Player {
   readonly combat = new Combat();
   /** Camera shake, metres; set by hits and fades by itself. */
   shake = 0;
+  /** Health. At nothing he falls, and gets up again at the start. */
+  hp = 100;
+  readonly maxHp = 100;
+  alive = true;
+  /** Seconds since he fell. */
+  private deadFor = 0;
+  /** Set for one frame when he gets up again (the world resets with him). */
+  respawned = false;
+  /** Rises when he is struck, for a moment (the screen edge flashes red). */
+  hurtFlash = 0;
+  /** Pushed back by a blow (metres per second, world x/z). */
+  private knock = new THREE.Vector2();
+  private fall = 0;
   private atkSerial = 0;
   private atkFacing = 0;
   /** The attack clip travel already applied to the hero (for the attack numbered travelSerial). */
@@ -56,6 +69,43 @@ export class Player {
     anim.combat = this.combat;
   }
 
+  /**
+   * A blow from `from` (world position). Mid-roll nothing lands. Returns
+   * true if it hurt him.
+   */
+  hurt(damage: number, from: THREE.Vector3): boolean {
+    if (!this.alive || this.combat.invulnerable) return false;
+    this.hp = Math.max(0, this.hp - damage);
+    this.hurtFlash = 1;
+    this.shake = 0.12;
+    const dx = this.pos.x - from.x;
+    const dz = this.pos.z - from.z;
+    const d = Math.hypot(dx, dz) || 1;
+    this.knock.set((dx / d) * 3.2, (dz / d) * 3.2);
+    // A blow breaks his own swing.
+    if (this.combat.attack && !this.combat.attack.dodge) this.combat.current = -1;
+    if (this.hp <= 0) {
+      this.alive = false;
+      this.deadFor = 0;
+      this.combat.current = -1;
+    }
+    return true;
+  }
+
+  /** Up again at the start, whole. */
+  private rise() {
+    this.alive = true;
+    this.hp = this.maxHp;
+    this.combat.stamina = this.combat.staminaMax;
+    this.pos.set(START.x, heightAt(START.x, START.z), START.z);
+    this.smoothY = this.pos.y;
+    this.vel.set(0, 0);
+    this.knock.set(0, 0);
+    this.facing = Math.PI;
+    this.yaw = 0;
+    this.respawned = true;
+  }
+
   update(dt: number, input: Input) {
     // Look.
     const look = input.consumeLook();
@@ -65,6 +115,16 @@ export class Player {
 
     // Move relative to where the camera looks.
     input.poll();
+    this.respawned = false;
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2.5);
+    if (!this.alive) {
+      // Down: no control until he rises at the start again.
+      input.move.x = input.move.y = 0;
+      input.run = false;
+      input.consumeToggle();
+      this.deadFor += dt;
+      if (this.deadFor > 4) this.rise();
+    }
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw);
@@ -76,7 +136,7 @@ export class Player {
     const c = this.combat;
     // No attacks while the sword is going on or off the back.
     const sheathing = !!this.heroAnim?.sheathing;
-    const press = sheathing ? (input.consumeAttack(), null) : input.consumeAttack();
+    const press = sheathing || !this.alive ? (input.consumeAttack(), null) : input.consumeAttack();
     // Draw or sheathe (not mid-swing). With the sword sheathed he fights with his fists.
     if (input.consumeToggle() && !c.attack && !sheathing) this.armed = !this.armed;
     c.unarmed = !this.armed;
@@ -114,8 +174,8 @@ export class Player {
       this.travelAt = now;
     }
     const next = {
-      x: this.pos.x + (this.vel.x + Math.sin(this.facing) * lunge) * dt,
-      z: this.pos.z + (this.vel.y + Math.cos(this.facing) * lunge) * dt,
+      x: this.pos.x + (this.vel.x + Math.sin(this.facing) * lunge + this.knock.x) * dt,
+      z: this.pos.z + (this.vel.y + Math.cos(this.facing) * lunge + this.knock.y) * dt,
     };
     colliders.resolve(next, RADIUS);
     // Keep inside the walkable world.
@@ -150,6 +210,11 @@ export class Player {
     }
     this.hero.position.set(this.pos.x, this.smoothY, this.pos.z);
     this.hero.rotation.y = this.facing;
+    this.knock.multiplyScalar(Math.exp(-dt * 7));
+    // Fallen: he topples backwards over his heels.
+    this.fall = this.alive ? 0 : Math.min(1, this.fall + dt * 1.6);
+    this.hero.rotation.order = 'YXZ';
+    this.hero.rotation.x = -1.42 * this.fall * this.fall;
     // The legs stand in a fighting stance while swinging, rather than walking.
     if (this.heroAnim) this.heroAnim.armed = this.armed;
     this.heroAnim?.update(dt, busy ? 0 : this.speed);

@@ -144,7 +144,7 @@ export const ATTACKS: AttackDef[] = [
     rate: 1.3,
     dur: 1.82,
     free: 1.45,
-    iframes: [0.3, 0.9],
+    iframes: [0.12, 0.85],
     ahead: [0, 0, 1],
     side: [1, 0, 0],
     edge: 1,
