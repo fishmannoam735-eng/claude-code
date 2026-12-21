@@ -10,10 +10,14 @@ export const BLADE_LEN = 0.78;
 const BLADE_W = 0.056;
 const BLADE_T = 0.009;
 // A hand-and-a-half grip: the sword hand closes right under the crossguard,
-// leaving room for the other hand below it on two-handed swings.
-export const GRIP_LEN = 0.25;
-/** Where the fist closes, measured from the middle of the grip: right up against the crossguard. */
+// leaving room for the other hand below it on two-handed swings. The knight's
+// gauntlets are big (about 16 cm across the fist), so the grip is long enough
+// for two of them.
+export const GRIP_LEN = 0.34;
+/** Where the fist closes, from the middle of the grip, if the hand's size is not known. */
 export const HAND_AT = 0.078;
+/** The underside of the crossguard, from the middle of the grip (the fist stops just short of it). */
+export const GUARD_UNDER = GRIP_LEN / 2 + 0.008 - 0.013;
 export const GRIP_R = 0.015;
 
 function bladeGeometry(): THREE.BufferGeometry {

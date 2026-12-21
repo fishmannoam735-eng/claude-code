@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { buildSword, HAND_AT, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
+import { buildSword, HAND_AT, GUARD_UNDER, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
 import { type Sample, sampleAttack, travelAt, type Combat } from './combat';
 import { Mocap, type MocapFile, type Clip, GAIT } from './clips';
 
@@ -78,8 +78,20 @@ export class Hero {
   /** The sword hand's ordinary grip (its turn from the bind pose, standing): the wrist's neutral. */
   private gripD: THREE.Quaternion | null = null;
 
+  /** Where the fist closes on the grip (sword units, from its middle), and how wide the fist is (metres). */
+  private handAt = HAND_AT;
+  private handSpan = 0.1;
   /** Sword drawn (in the right hand) or sheathed (on his back). */
   armed = true;
+  /** Drawing or sheathing: how far through (0..1). */
+  private sheath: { draw: boolean; u: number } | null = null;
+  /** The sword's own move between back and hand: from where (character space), and how far. */
+  private swordMove: { pos: THREE.Vector3; quat: THREE.Quaternion; u: number } | null = null;
+  private sheathPose = newAtkPose();
+  /** Drawing or sheathing the sword (the player waits for it before another). */
+  get sheathing() {
+    return !!this.sheath;
+  }
   private armedW = 1;
   private swordInHand = true;
   private swordHand: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 } | null = null;
@@ -474,11 +486,14 @@ export class Hero {
     }
 
     // The clips drive the body except where a swing takes over.
-    this.placeSword();
     if (this.mocap) this.applyClips(speed, dt, 1 - aw);
 
     if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
+    else if (this.sheath) this.applySheathArm();
     else this.lastRoll = 0;
+    // After the arm is posed, so the sword changes hands where the hand really is.
+    this.placeSword(dt);
+    this.glideSword(dt);
   }
 
   // ------------------------------------------------------------ clips
@@ -546,16 +561,118 @@ export class Hero {
     if (this.model) this.model.position.lerp(X[0], w);
   }
 
-  /** Sword in the hand when drawn, across his back when sheathed. */
-  private placeSword() {
-    if (this.armed === this.swordInHand) return;
-    const to = this.armed ? this.swordHand : this.swordBack;
-    if (!to) return;
+  /** Sword in the hand when drawn, across his back when sheathed: start a draw or a sheathe when that changes. */
+  private placeSword(dt: number) {
+    if (!this.swordHand || !this.swordBack) return;
+    // A swing needs the sword in hand at once: finish any draw on the spot.
+    if (this.combat?.attack) {
+      this.sheath = null;
+      if (!this.swordInHand) this.moveSword(true, false);
+      return;
+    }
+    if (!this.sheath && this.armed !== this.swordInHand) this.sheath = { draw: this.armed, u: 0 };
+    if (this.sheath && dt > 0) {
+      const sh = this.sheath;
+      const before = sh.u;
+      sh.u = Math.min(1, sh.u + dt / SHEATH_DUR);
+      // The hand reaches the hilt: the sword changes hands, gliding the last few centimetres.
+      const at = sh.draw ? DRAW_SWAP : SHEATHE_SWAP;
+      if (before < at && sh.u >= at) this.moveSword(sh.draw, true);
+      if (sh.u >= 1) this.sheath = null;
+    }
+  }
+
+  /** Put the sword in the hand or on the back; `glide`: blend it there over a moment instead of jumping. */
+  private moveSword(toHand: boolean, glide: boolean) {
+    const to = toHand ? this.swordHand! : this.swordBack!;
+    if (glide) {
+      this.root.updateMatrixWorld(true);
+      this.swordMove = { pos: this.cPos(this.sword, new THREE.Vector3()), quat: this.cQuat(this.sword, new THREE.Quaternion()), u: 0 };
+    }
     to.parent.add(this.sword);
     this.sword.position.copy(to.pos);
     this.sword.quaternion.copy(to.quat);
     this.sword.scale.copy(to.scale);
-    this.swordInHand = this.armed;
+    this.swordInHand = toHand;
+  }
+
+  /** While the sword glides into its new place, show it part way between. */
+  private glideSword(dt: number) {
+    const m = this.swordMove;
+    if (!m) return;
+    m.u = Math.min(1, m.u + dt / 0.12);
+    const to = this.swordInHand ? this.swordHand! : this.swordBack!;
+    this.sword.position.copy(to.pos);
+    this.sword.quaternion.copy(to.quat);
+    if (m.u >= 1) {
+      this.swordMove = null;
+      return;
+    }
+    this.root.updateMatrixWorld(true);
+    const k = smooth01(m.u);
+    const pos = m.pos.clone().lerp(this.cPos(this.sword, new THREE.Vector3()), k);
+    const quat = m.quat.clone().slerp(this.cQuat(this.sword, new THREE.Quaternion()), k);
+    // From character space into the parent's space.
+    const parent = this.sword.parent!;
+    this.root.localToWorld(pos);
+    parent.worldToLocal(pos);
+    this.sword.position.copy(pos);
+    const pq = this.cQuat(parent, new THREE.Quaternion()).invert();
+    this.sword.quaternion.copy(pq.multiply(quat));
+  }
+
+  /**
+   * The sword arm drawing from, or sheathing to, the back: the hand reaches
+   * up over the right shoulder to the hilt, lifts the sword up and over the
+   * shoulder, and brings it round in front to the carry (a sheathe is the
+   * same path the other way). Legs and body keep walking on their clips.
+   */
+  private applySheathArm() {
+    const sh = this.sheath;
+    if (!sh || !this.swordBack) return;
+    // Times in the draw (a sheathe runs it backwards).
+    const u = sh.draw ? sh.u : 1 - sh.u;
+    // The hilt on his back, as he stands now.
+    this.root.updateMatrixWorld(true);
+    // Sheathed sword in character space: chest bone, then its mount on the back.
+    const m = new THREE.Matrix4()
+      .compose(this.swordBack.pos, this.swordBack.quat, this.swordBack.scale)
+      .premultiply(this.swordBack.parent.matrixWorld)
+      .premultiply(this.m1.copy(this.root.matrixWorld).invert());
+    const backPos = new THREE.Vector3();
+    const backQ = new THREE.Quaternion();
+    const backS = new THREE.Vector3();
+    m.decompose(backPos, backQ, backS);
+    const backFist = backPos.clone().add(new THREE.Vector3(0, this.handAt * backS.y, 0).applyQuaternion(backQ));
+    // Keys: [u, fist, blade direction (null: as on the back), elbow direction].
+    const keys: [number, THREE.Vector3, THREE.Vector3 | null, THREE.Vector3][] = [
+      // At the hilt: elbow up and forward, the hand over the shoulder.
+      [0.32, backFist, null, new THREE.Vector3(-0.35, 0.8, 0.5)],
+      [0.42, backFist, null, new THREE.Vector3(-0.35, 0.8, 0.5)],
+      [0.6, new THREE.Vector3(-0.24, 1.88, 0.02), new THREE.Vector3(0.05, 0.25, -1), new THREE.Vector3(-0.55, 0.55, 0.6)],
+      [0.78, new THREE.Vector3(-0.22, 1.32, 0.42), new THREE.Vector3(-0.05, 0.55, 0.85), new THREE.Vector3(-0.6, -0.8, 0)],
+    ];
+    let i = 0;
+    while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+    const [u0, f0, b0, p0] = keys[i];
+    const [u1, f1, b1, p1] = keys[i + 1];
+    const k = smooth01((u - u0) / (u1 - u0));
+    const frame = (b: THREE.Vector3 | null) => (b ? frameAlong(b) : backQ.clone());
+    const pose = this.sheathPose;
+    pose.fist.copy(f0).lerp(f1, k);
+    pose.frame.copy(frame(b0)).slerp(frame(b1), k);
+    // How much the arm follows this path rather than the clip or the carry.
+    pose.w = u < 0.3 ? smooth01(u / 0.3) : u > 0.78 ? 1 - smooth01((u - 0.78) / 0.22) : 1;
+    pose.two = 0;
+    // Wrist placed from the fist and how the hand holds the sword; elbow given.
+    const sh0 = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
+    pose.arm = true;
+    pose.wrist.copy(this.wristOff).applyQuaternion(pose.frame).add(pose.fist).sub(sh0);
+    pose.elbow.copy(p0).lerp(p1, k).normalize();
+    const keep = this.atkNow;
+    this.atkNow = pose;
+    this.applyAttackArms();
+    this.atkNow = keep;
   }
 
   /**
@@ -565,8 +682,9 @@ export class Hero {
    */
   private mountSwordOnBack() {
     const chest = this.joints.get('Spine')?.bone;
-    const rs = this.joints.get('RightShoulder')?.bone;
-    const ls = this.joints.get('LeftShoulder')?.bone;
+    // The shoulder joints themselves (the "Shoulder" bones start at the neck).
+    const rs = this.joints.get('RightArm')?.bone;
+    const ls = this.joints.get('LeftArm')?.bone;
     if (!chest || !rs || !ls || !this.sword.parent) return;
     this.swordHand = { parent: this.sword.parent, pos: this.sword.position.clone(), quat: this.sword.quaternion.clone(), scale: this.sword.scale.clone() };
     this.root.updateMatrixWorld(true);
@@ -574,7 +692,7 @@ export class Hero {
     const l = this.cPos(ls, new THREE.Vector3());
     const c = this.cPos(chest, new THREE.Vector3());
     // Grip centre behind the right shoulder blade; blade down and across.
-    const at = new THREE.Vector3(lerp(c.x, r.x, 0.9), Math.max(r.y, l.y) + 0.06, c.z - 0.2);
+    const at = new THREE.Vector3(lerp(c.x, r.x, 0.6), Math.max(r.y, l.y) - 0.02, c.z - 0.2);
     const B = new THREE.Vector3(0.3, -1, 0).normalize();
     const X = new THREE.Vector3().crossVectors(B, new THREE.Vector3(0, 0, 1)).normalize();
     const Z = new THREE.Vector3().crossVectors(X, B);
@@ -765,7 +883,7 @@ export class Hero {
     const hand = this.joints.get('RightHand')?.bone;
     if (!hand) return;
     // Where the locomotion pose put the fist and the sword.
-    const swordQ = this.cQuat(this.sword, new THREE.Quaternion());
+    const swordQ = this.cQuat(this.grip, new THREE.Quaternion());
     const fistNow = this.cPos(this.fistMark, new THREE.Vector3());
     const wristNow = this.cPos(hand, new THREE.Vector3());
     // Blend towards the attack's fist and sword frame by the weight.
@@ -810,7 +928,7 @@ export class Hero {
       const across = Math.min(1, Math.max(0, F.x / 0.16));
       pole.lerp(new THREE.Vector3(-0.15, -0.3, 1).normalize(), across).normalize();
     } else if (fih) {
-      const handWant = Q.clone().multiply(this.sword.quaternion.clone().invert());
+      const handWant = Q.clone().multiply(this.grip.quaternion.clone().invert());
       const foreDir = fih.clone();
       if (this.gripD) foreDir.applyQuaternion(this.gripD.clone().invert());
       foreDir.applyQuaternion(handWant);
@@ -828,21 +946,23 @@ export class Hero {
       this.aimBlade(bIdle.applyQuaternion(new THREE.Quaternion().slerp(turn, w)), w);
     } else {
       // Turn the hand so the sword lies along the wanted frame...
-      const cur = this.cQuat(this.sword, new THREE.Quaternion());
+      const cur = this.cQuat(this.grip, new THREE.Quaternion());
       this.turnBone(hand, Q.clone().multiply(cur.invert()));
       // ...as far as a real wrist allows: the rest of the turn comes from the
       // forearm, and the sword follows the hand rather than the other way round.
-      this.limitWrist('Right', w);
+      // (Not while taking the sword from his back: behind the head the hand
+      // turns as far as it must to hold the hilt as it lies.)
+      if (!this.sheath) this.limitWrist('Right', w);
     }
-    (this.lastSwordQ ??= new THREE.Quaternion()).copy(this.cQuat(this.sword, new THREE.Quaternion()));
+    (this.lastSwordQ ??= new THREE.Quaternion()).copy(this.cQuat(this.grip, new THREE.Quaternion()));
 
     // Two-handed: the left hand closes on the grip just above the right.
     if (atk.two > 0.001) {
-      const sq = this.cQuat(this.sword, new THREE.Quaternion());
+      const sq = this.cQuat(this.grip, new THREE.Quaternion());
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sq);
       const fist = this.cPos(this.fistMark, new THREE.Vector3());
-      // The left hand closes just below the right, towards the pommel.
-      const grip = fist.addScaledVector(up, -0.1);
+      // The left hand closes just below the right (one fist-width), towards the pommel.
+      const grip = fist.addScaledVector(up, -this.handSpan);
       const ls = this.cPos(this.joints.get('LeftArm')!.bone, new THREE.Vector3());
       const lw = this.cPos(this.joints.get('LeftHand')!.bone, new THREE.Vector3());
       const toShoulder = ls.clone().sub(grip).normalize();
@@ -919,7 +1039,7 @@ export class Hero {
     hj.bone.quaternion.copy(hj.rest);
     if (this.gripD) hj.bone.quaternion.multiply(this.gripD);
     hj.bone.updateMatrixWorld(true);
-    const blade = () => new THREE.Vector3(0, 1, 0).applyQuaternion(this.cQuat(this.sword, new THREE.Quaternion()));
+    const blade = () => new THREE.Vector3(0, 1, 0).applyQuaternion(this.cQuat(this.grip, new THREE.Quaternion()));
     const e = this.cPos(fj.bone, new THREE.Vector3());
     const f = this.cPos(hj.bone, new THREE.Vector3()).sub(e).normalize();
     // Forearm roll: turn the blade about the forearm towards B.
@@ -957,6 +1077,12 @@ export class Hero {
 
   /** A marker inside the sword fist, carried by the sword. */
   private fistMark = new THREE.Object3D();
+  /**
+   * Where a held sword sits in the right hand, whether or not the sword is
+   * there (it may be on his back): the arm code aims this, so it can reach
+   * for the hilt on his back before the sword is in the hand.
+   */
+  private grip = new THREE.Object3D();
 
   /** The cutting part of the blade, in world space: from near the guard to the tip. */
   bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
@@ -991,7 +1117,11 @@ export class Hero {
     const boneScale = handJ.bone.getWorldScale(new THREE.Vector3()).x / this.root.getWorldScale(new THREE.Vector3()).x;
     const s = this.sword.scale.x;
     this.sword.scale.setScalar(s / boneScale);
-    this.sword.position.copy(grip.centre).addScaledVector(y, (-HAND_AT * s) / boneScale);
+    // The fist closes as high as it can: its index-finger side just under the
+    // crossguard (measured from this gauntlet's own size, not a fixed guess).
+    this.handAt = GUARD_UNDER - 0.004 - grip.wHi / s;
+    this.handSpan = grip.wHi - grip.wLo + 0.006;
+    this.sword.position.copy(grip.centre).addScaledVector(y, (-this.handAt * s) / boneScale);
     handJ.bone.add(this.sword);
 
     // Turn the wrist so that, standing, the bar across the palm points
@@ -1014,12 +1144,16 @@ export class Hero {
 
     // For attacks: where the fist sits on the grip, and where the wrist is
     // relative to it in the sword's own axes.
-    this.fistMark.position.set(0, HAND_AT, 0);
-    this.sword.add(this.fistMark);
+    this.grip.position.copy(this.sword.position);
+    this.grip.quaternion.copy(this.sword.quaternion);
+    this.grip.scale.copy(this.sword.scale);
+    handJ.bone.add(this.grip);
+    this.fistMark.position.set(0, this.handAt, 0);
+    this.grip.add(this.fistMark);
     this.root.updateMatrixWorld(true);
     const fist = this.cPos(this.fistMark, new THREE.Vector3());
     const wrist = this.cPos(handJ.bone, new THREE.Vector3());
-    const sq = this.cQuat(this.sword, new THREE.Quaternion());
+    const sq = this.cQuat(this.grip, new THREE.Quaternion());
     this.wristOff.copy(wrist.sub(fist)).applyQuaternion(sq.invert());
   }
 
@@ -1234,6 +1368,18 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
   if (nor) nor.needsUpdate = true;
   g.computeBoundingSphere();
 
+  // How far the closed hand reaches along the bar, each side of its middle
+  // (fingers and the thumb's root, not the wrist): the crossguard must sit
+  // beyond the index-finger side, not inside it.
+  let wHi = 0, wLo = 0;
+  for (const i of idx) {
+    p.fromBufferAttribute(pos, i).sub(wrist);
+    if (p.dot(d) < u0 * 0.4) continue;
+    const ww = p.dot(w) - wMid;
+    wHi = Math.max(wHi, ww);
+    wLo = Math.min(wLo, ww);
+  }
+
   // The bar, from bind space into the hand bone's space.
   const inv = sk.boneInverses[hi];
   const centre = wrist.clone().addScaledVector(d, u0).addScaledVector(n, v0 + R).addScaledVector(w, wMid).applyMatrix4(inv);
@@ -1242,7 +1388,24 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
     centre,
     axis: w.clone().applyMatrix3(rot).normalize(),
     along: d.clone().applyMatrix3(rot).normalize(),
+    wHi,
+    wLo,
   };
+}
+
+/** How long drawing or sheathing the sword takes, seconds; and where in it the sword changes hands. */
+const SHEATH_DUR = 1.0;
+const DRAW_SWAP = 0.36;
+const SHEATHE_SWAP = 1 - 0.38;
+
+/** A sword orientation with the blade along `b` (character space), edge kept level. */
+function frameAlong(b: THREE.Vector3) {
+  const B = b.clone().normalize();
+  const X = new THREE.Vector3(0, 1, 0).cross(B);
+  if (X.lengthSq() < 1e-4) X.set(1, 0, 0);
+  X.normalize();
+  const Z = new THREE.Vector3().crossVectors(X, B);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, B, Z));
 }
 
 interface AtkPose {

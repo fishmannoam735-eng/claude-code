@@ -73,7 +73,7 @@ export class Player {
     const c = this.combat;
     const press = input.consumeAttack();
     // Draw or sheathe (not mid-swing); attacking with the sword sheathed draws it.
-    if (input.consumeToggle() && !c.attack) this.armed = !this.armed;
+    if (input.consumeToggle() && !c.attack && !this.heroAnim?.sheathing) this.armed = !this.armed;
     if (press) this.armed = true;
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
