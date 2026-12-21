@@ -272,6 +272,8 @@ body.touch #attacks {
 #atk-heavy { right: 92px; bottom: 76px; width: 66px; height: 66px; }
 #atk-roll { right: 98px; bottom: 0; width: 66px; height: 66px; }
 #atk-sheathe { right: 10px; bottom: 98px; width: 54px; height: 54px; font-size: 12px; }
+#atk-lock { right: 10px; bottom: 160px; width: 54px; height: 54px; font-size: 12px; }
+#atk-lock.on { border-color: #e0574a; color: #ffb3a8; }
 
 /* The enemy's name and health, along the bottom, while he fights. */
 #boss {

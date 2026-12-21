@@ -51,8 +51,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), draw or sheathe the sword'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), roll, lock on to an enemy, draw or sheathe the sword'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · Space: roll · Q / middle click: lock on · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -66,6 +66,26 @@ let heroError = '';
 let dummy: Dummy;
 let enemy: Enemy | null = null;
 const burst = new Burst();
+
+/** Lock-on marker: a small glowing ring on the target's chest, drawn over everything. */
+const lockMark = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,240,225,1)');
+  grad.addColorStop(0.35, 'rgba(255,170,140,0.9)');
+  grad.addColorStop(0.6, 'rgba(220,70,50,0.35)');
+  grad.addColorStop(1, 'rgba(220,70,50,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  s.scale.setScalar(0.16);
+  s.renderOrder = 10;
+  s.visible = false;
+  return s;
+})();
+const lockBtn = document.getElementById('atk-lock');
 const trail = new Trail();
 
 async function load() {
@@ -103,6 +123,7 @@ async function load() {
     if (o.name === 'grass' && (o as THREE.InstancedMesh).isInstancedMesh) grassPatches.push(o as THREE.InstancedMesh);
   });
   scene.add(props.root);
+  scene.add(lockMark);
   grassMat = props.grassMaterial;
   setProgress(0.55);
   await nextFrame();
@@ -298,6 +319,7 @@ const hurtEl = $('hurt');
 /** The enemy: his move, his blade against the hero, and the bars. */
 function enemyStep(dt: number) {
   if (player.respawned) enemy?.reset();
+  if (enemy && !player.lockables.length) player.lockables = [enemy];
   if (enemy) {
     enemy.update(dt, player);
     // Neither walks, rolls nor lunges into the other.
@@ -324,10 +346,14 @@ function enemyStep(dt: number) {
       eNow.forEach((v, i) => ePrev[i].copy(v));
       eHad = true;
     }
-    bossEl.hidden = !(enemy.engaged && enemy.alive && player.alive);
+    bossEl.hidden = !((enemy.engaged || player.locked === enemy) && enemy.alive && player.alive);
     if (!bossEl.hidden) hintEl.classList.add('gone');
     bossFill.style.width = `${((enemy.hp / enemy.maxHp) * 100).toFixed(1)}%`;
   }
+  const lt = player.locked;
+  lockMark.visible = !!lt;
+  if (lt) lockMark.position.set(lt.pos.x, lt.pos.y + 1.25, lt.pos.z);
+  lockBtn?.classList.toggle('on', !!lt);
   healthEl.style.width = `${((player.hp / player.maxHp) * 100).toFixed(1)}%`;
   diedEl.classList.toggle('show', !player.alive);
   hurtEl.style.opacity = player.hurtFlash.toFixed(2);
@@ -461,8 +487,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb: move · right thumb: look · Roll to dodge · Sword to draw or sheathe'
-    : 'WASD move · Shift run · Space roll · mouse look · left click light attack · right click heavy attack · R draw or sheathe';
+    ? 'Left thumb: move · right thumb: look · Roll to dodge · Lock to face an enemy · Sword to draw or sheathe'
+    : 'WASD move · Shift run · Space roll · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);

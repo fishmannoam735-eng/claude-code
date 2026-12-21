@@ -14,6 +14,8 @@ export class Input {
   private press: 'light' | 'heavy' | 'roll' | null = null;
   /** Draw/sheathe pressed since the last frame. */
   private toggle = false;
+  /** Lock-on pressed since the last frame. */
+  private lock = false;
   private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
 
   private keys = new Set<string>();
@@ -35,8 +37,9 @@ export class Input {
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
       if (!e.repeat && e.code === 'Space') this.press = 'roll';
+      if (!e.repeat && (e.code === 'KeyQ' || e.code === 'Tab')) this.lock = true;
       this.keys.add(e.code);
-      if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+      if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -46,6 +49,12 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
       const locked = document.pointerLockElement === canvas;
+      if (e.button === 1) {
+        // Middle button (the wheel): lock on.
+        e.preventDefault();
+        this.lock = true;
+        return;
+      }
       if (e.button === 2) {
         this.press = 'heavy';
         return;
@@ -105,6 +114,13 @@ export class Input {
       e.preventDefault();
       e.stopPropagation();
       this.toggle = true;
+    });
+
+    const lockBtn = document.getElementById('atk-lock');
+    lockBtn?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.lock = true;
     });
 
     if (this.touch) this.bindTouch();
@@ -211,6 +227,12 @@ export class Input {
     const t = this.toggle;
     this.toggle = false;
     return t;
+  }
+
+  consumeLock() {
+    const l = this.lock;
+    this.lock = false;
+    return l;
   }
 
   consumeLook() {

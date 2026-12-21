@@ -6,6 +6,16 @@ import type { Hero } from './hero';
 import { Combat } from './combat';
 import { GAIT } from './clips';
 
+/** Something the camera can lock on to: where it stands, and whether it still fights. */
+export interface LockTarget {
+  readonly pos: THREE.Vector3;
+  readonly alive: boolean;
+}
+
+const LOCK_FIND = 15; // finds a target this close (metres)
+const LOCK_KEEP = 20; // lets go beyond this
+const _lockAt = new THREE.Vector3();
+
 // Moving the hero and the camera that follows behind his shoulder.
 
 const RADIUS = 0.38;
@@ -39,6 +49,13 @@ export class Player {
   private travelSerial = -1;
   private travelAt = 0;
 
+  /** Who can be locked on to (the enemies), and who is, if anyone. */
+  lockables: LockTarget[] = [];
+  locked: LockTarget | null = null;
+  private lookAt = new THREE.Vector3();
+  private lookSmooth = new THREE.Vector3();
+  private lookFirst = true;
+  private shoulder = 0.42;
   yaw = 0; // camera: 0 looks towards -z
   pitch = 0.16;
   private camDist = 3.7;
@@ -89,6 +106,31 @@ export class Player {
     this.hero.position.z = next.z;
   }
 
+  /**
+   * The target to lock on to: the nearest live one in reach, favouring
+   * the ones in front of the camera (one behind counts as twice as far).
+   */
+  private findTarget(): LockTarget | null {
+    let best: LockTarget | null = null;
+    let bestScore = Infinity;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    for (const t of this.lockables) {
+      if (!t.alive) continue;
+      const dx = t.pos.x - this.pos.x;
+      const dz = t.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > LOCK_FIND) continue;
+      const ahead = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
+      const score = d * (ahead > 0.3 ? 1 : 2);
+      if (score < bestScore) {
+        bestScore = score;
+        best = t;
+      }
+    }
+    return best;
+  }
+
   hurt(damage: number, from: THREE.Vector3): boolean {
     if (!this.alive || this.combat.invulnerable) return false;
     this.hp = Math.max(0, this.hp - damage);
@@ -126,8 +168,23 @@ export class Player {
     // Look.
     const look = input.consumeLook();
     const sens = input.touch ? 0.0042 : 0.0026;
-    this.yaw -= look.x * sens;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens, -0.35, 1.0);
+    // Lock on (or off).
+    if (input.consumeLock()) this.locked = this.locked ? null : this.findTarget();
+    const lt = this.locked;
+    if (lt && (!lt.alive || !this.alive || Math.hypot(lt.pos.x - this.pos.x, lt.pos.z - this.pos.z) > LOCK_KEEP)) this.locked = null;
+    if (this.locked) {
+      // The camera swings round behind him to keep the target in view,
+      // looking a little down at the two of them.
+      const tx = this.locked.pos.x - this.pos.x;
+      const tz = this.locked.pos.z - this.pos.z;
+      let d = Math.atan2(-tx, -tz) - this.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * Math.min(1, 8 * dt);
+      this.pitch += (0.3 - this.pitch) * Math.min(1, 5 * dt);
+    } else {
+      this.yaw -= look.x * sens;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens, -0.35, 1.0);
+    }
 
     // Move relative to where the camera looks.
     input.poll();
@@ -160,8 +217,11 @@ export class Player {
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
-      // Swing the way the stick or keys point; standing still, the way the camera looks.
-      this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
+      // Swing the way the stick or keys point; standing still, the way the
+      // camera looks. Locked on, always at the target.
+      this.atkFacing = this.locked
+        ? Math.atan2(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z)
+        : amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
       // A roll goes the way the stick points (standing still, straight on),
       // and turns him that way at once.
       if (c.attack?.dodge) this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
@@ -223,6 +283,11 @@ export class Player {
       let d = want - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.facing += d * Math.min(1, 10 * dt);
+    } else if (this.locked && this.alive) {
+      // Standing, locked on: square up to the target.
+      let d = Math.atan2(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) - this.facing;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.facing += d * Math.min(1, 8 * dt);
     }
     this.hero.position.set(this.pos.x, this.smoothY, this.pos.z);
     this.hero.rotation.y = this.facing;
@@ -246,7 +311,10 @@ export class Player {
     const back = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     // Over the right shoulder.
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const pivot = head.clone().addScaledVector(right, 0.42);
+    // Locked on, further over the shoulder: he stands left of the frame and
+    // the target shows past him.
+    this.shoulder += ((this.locked ? 0.85 : 0.42) - this.shoulder) * Math.min(1, 4 * dt);
+    const pivot = head.clone().addScaledVector(right, this.shoulder);
     const want = pivot.clone().addScaledVector(back, this.camDist);
     // Never under the ground: pull in towards the pivot if needed.
     for (let i = 0; i < 6; i++) {
@@ -267,6 +335,14 @@ export class Player {
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
       this.shake *= Math.exp(-dt * 18);
     }
-    this.camera.lookAt(pivot.x, pivot.y - 0.1, pivot.z);
+    if (this.locked) {
+      // Locked on: look between the two, so both are in the frame and he
+      // does not stand in the way of the target.
+      const t = this.locked.pos;
+      this.lookAt.set(pivot.x, pivot.y - 0.1, pivot.z).lerp(_lockAt.set(t.x, t.y + 1.1, t.z), 0.5);
+    } else this.lookAt.set(pivot.x, pivot.y - 0.1, pivot.z);
+    this.lookSmooth.lerp(this.lookAt, this.lookFirst ? 1 : Math.min(1, 10 * dt));
+    this.lookFirst = false;
+    this.camera.lookAt(this.lookSmooth);
   }
 }
