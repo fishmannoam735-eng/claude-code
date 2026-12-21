@@ -516,12 +516,14 @@ export class Hero {
     const target = this.armed ? 1 : 0;
     this.armedW += (target - this.armedW) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
     if (w < 0.001) return;
-    // Drawn, he stands and walks like the sheathed set (the greatsword idle
-    // fidgets, and its walk holds the sword up two-handed); only the run is
-    // the greatsword's own (but the sword arm keeps the carry, see below).
+    // Drawn, he moves like the sheathed set, the sword arm holding the
+    // code's carry (see below). Mixamo's greatsword clips don't suit him: the
+    // idle fidgets, the walk holds the sword up two-handed, and the run is
+    // lopsided (the hips dip on the right foot and the left stride is short,
+    // which reads as a limp).
     const sets: [Clip, Clip, Clip, typeof GAIT.plain][] = [
       [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('run')!, GAIT.plain],
-      [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('swordRun')!, GAIT.sword],
+      [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('run')!, GAIT.sword],
     ];
     // Playback speed that keeps the planted foot still on the ground, within
     // limits (much faster or slower than filmed looks wrong; a little foot
