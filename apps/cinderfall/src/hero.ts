@@ -575,9 +575,9 @@ export class Hero {
       const sh = this.sheath;
       const before = sh.u;
       sh.u = Math.min(1, sh.u + dt / SHEATH_DUR);
-      // The hand reaches the hilt: the sword changes hands, gliding the last few centimetres.
+      // At the top of the gesture the sword is in the hand (or on his back) at once.
       const at = sh.draw ? DRAW_SWAP : SHEATHE_SWAP;
-      if (before < at && sh.u >= at) this.moveSword(sh.draw, true);
+      if (before < at && sh.u >= at) this.moveSword(sh.draw, false);
       if (sh.u >= 1) this.sheath = null;
     }
   }
@@ -622,52 +622,44 @@ export class Hero {
   }
 
   /**
-   * The sword arm drawing from, or sheathing to, the back: the hand reaches
-   * up over the right shoulder to the hilt, lifts the sword up and over the
-   * shoulder, and brings it round in front to the carry (a sheathe is the
-   * same path the other way). Legs and body keep walking on their clips.
+   * The sword arm drawing or sheathing: a short gesture up to the right
+   * shoulder and back down (see the keys). Legs and body keep walking on
+   * their clips.
    */
   private applySheathArm() {
     const sh = this.sheath;
     if (!sh || !this.swordBack) return;
     // Times in the draw (a sheathe runs it backwards).
     const u = sh.draw ? sh.u : 1 - sh.u;
-    // The hilt on his back, as he stands now.
-    this.root.updateMatrixWorld(true);
-    // Sheathed sword in character space: chest bone, then its mount on the back.
-    const m = new THREE.Matrix4()
-      .compose(this.swordBack.pos, this.swordBack.quat, this.swordBack.scale)
-      .premultiply(this.swordBack.parent.matrixWorld)
-      .premultiply(this.m1.copy(this.root.matrixWorld).invert());
-    const backPos = new THREE.Vector3();
-    const backQ = new THREE.Quaternion();
-    const backS = new THREE.Vector3();
-    m.decompose(backPos, backQ, backS);
-    const backFist = backPos.clone().add(new THREE.Vector3(0, this.handAt * backS.y, 0).applyQuaternion(backQ));
-    // Keys: [u, fist, blade direction (null: as on the back), elbow direction].
-    const keys: [number, THREE.Vector3, THREE.Vector3 | null, THREE.Vector3][] = [
-      // At the hilt: elbow up and forward, the hand over the shoulder.
-      [0.32, backFist, null, new THREE.Vector3(-0.35, 0.8, 0.5)],
-      [0.42, backFist, null, new THREE.Vector3(-0.35, 0.8, 0.5)],
-      [0.6, new THREE.Vector3(-0.24, 1.88, 0.02), new THREE.Vector3(0.05, 0.25, -1), new THREE.Vector3(-0.55, 0.55, 0.6)],
-      [0.78, new THREE.Vector3(-0.22, 1.32, 0.42), new THREE.Vector3(-0.05, 0.55, 0.85), new THREE.Vector3(-0.6, -0.8, 0)],
+    // The hand holds as for the sword carry (the empty-handed walk turns it
+    // otherwise), so the sword lies the same way drawing as sheathing.
+    this.setJoint('RightHand', this.swordWrist);
+    // Keys: [u, fist, blade direction, elbow direction].
+    // A short gesture: the hand goes up to the hilt over the right shoulder
+    // and back down. The sword changes place while the hand is low (see
+    // DRAW_SWAP), so it never turns in the hand.
+    // Where the wrist goes: up in front of the right shoulder.
+    const up = new THREE.Vector3(-0.2, 1.32, 0.1);
+    const keys: [number, THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [
+      // The hand keeps its grip; only the wrist's place and the elbow are given.
+      [0.0, up, new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.5, -0.8, 0.3)],
+      [1.0, up, new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.5, -0.8, 0.3)],
     ];
     let i = 0;
     while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
     const [u0, f0, b0, p0] = keys[i];
     const [u1, f1, b1, p1] = keys[i + 1];
     const k = smooth01((u - u0) / (u1 - u0));
-    const frame = (b: THREE.Vector3 | null) => (b ? frameAlong(b) : backQ.clone());
     const pose = this.sheathPose;
     pose.fist.copy(f0).lerp(f1, k);
-    pose.frame.copy(frame(b0)).slerp(frame(b1), k);
+    pose.frame.copy(frameAlong(b0)).slerp(frameAlong(b1), k);
     // How much the arm follows this path rather than the clip or the carry.
-    pose.w = u < 0.3 ? smooth01(u / 0.3) : u > 0.78 ? 1 - smooth01((u - 0.78) / 0.22) : 1;
+    pose.w = u < 0.45 ? smooth01(u / 0.45) : u > 0.55 ? 1 - smooth01((u - 0.55) / 0.45) : 1;
     pose.two = 0;
     // Wrist placed from the fist and how the hand holds the sword; elbow given.
     const sh0 = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
     pose.arm = true;
-    pose.wrist.copy(this.wristOff).applyQuaternion(pose.frame).add(pose.fist).sub(sh0);
+    pose.wrist.copy(pose.fist).sub(sh0);
     pose.elbow.copy(p0).lerp(p1, k).normalize();
     const keep = this.atkNow;
     this.atkNow = pose;
@@ -946,13 +938,15 @@ export class Hero {
       this.aimBlade(bIdle.applyQuaternion(new THREE.Quaternion().slerp(turn, w)), w);
     } else {
       // Turn the hand so the sword lies along the wanted frame...
-      const cur = this.cQuat(this.grip, new THREE.Quaternion());
-      this.turnBone(hand, Q.clone().multiply(cur.invert()));
-      // ...as far as a real wrist allows: the rest of the turn comes from the
-      // forearm, and the sword follows the hand rather than the other way round.
-      // (Not while taking the sword from his back: behind the head the hand
-      // turns as far as it must to hold the hilt as it lies.)
-      if (!this.sheath) this.limitWrist('Right', w);
+      // (Not in the draw/sheathe gesture: the hand keeps its grip, and the
+      // sword is in it only at the start or end, while the hand is low.)
+      if (!this.sheath) {
+        const cur = this.cQuat(this.grip, new THREE.Quaternion());
+        this.turnBone(hand, Q.clone().multiply(cur.invert()));
+        // ...as far as a real wrist allows: the rest of the turn comes from the
+        // forearm, and the sword follows the hand rather than the other way round.
+        this.limitWrist('Right', w);
+      }
     }
     (this.lastSwordQ ??= new THREE.Quaternion()).copy(this.cQuat(this.grip, new THREE.Quaternion()));
 
@@ -1394,9 +1388,12 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
 }
 
 /** How long drawing or sheathing the sword takes, seconds; and where in it the sword changes hands. */
-const SHEATH_DUR = 1.0;
-const DRAW_SWAP = 0.36;
-const SHEATHE_SWAP = 1 - 0.38;
+const SHEATH_DUR = 0.65;
+// The sword changes place while the hand is low, near the carry, so it never
+// turns in the hand: a sheathe puts it on his back as the hand starts up, and
+// a draw puts it in the hand as the hand comes back down from the hilt.
+const DRAW_SWAP = 0.88;
+const SHEATHE_SWAP = 0.12;
 
 /** A sword orientation with the blade along `b` (character space), edge kept level. */
 function frameAlong(b: THREE.Vector3) {
