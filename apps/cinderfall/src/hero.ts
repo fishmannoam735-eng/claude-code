@@ -521,7 +521,7 @@ export class Hero {
     if (w < 0.001) return;
     // Drawn, he stands and walks like the sheathed set (the greatsword idle
     // fidgets, and its walk holds the sword up two-handed); only the run is
-    // the greatsword's own, the sword trailing behind.
+    // the greatsword's own (but the sword arm keeps the carry, see below).
     const sets: [Clip, Clip, Clip, typeof GAIT.plain][] = [
       [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('run')!, GAIT.plain],
       [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('swordRun')!, GAIT.sword],
@@ -558,7 +558,9 @@ export class Hero {
     // Sheathed (slot 0) to drawn (slot 3), then over the code pose by w.
     // Sword drawn and not running, the sword arm keeps the code's carry:
     // the fist firm at the crossguard, the blade forward and down.
-    const carry = this.armedW * (1 - weights[1][1]);
+    // (Running too: the greatsword run rests the blade on the shoulder, which
+    // cuts into this knight's far bulkier pauldron.)
+    const carry = this.armedW;
     // Sheathed and standing, the right arm hangs relaxed at his side (the
     // clip's idle holds it bent and out, which looks wrong with the closed
     // gauntlet); walking, it swings with the clip.
