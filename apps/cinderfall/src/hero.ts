@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildSword, HAND_AT, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
-import { sampleAttack, travelAt, type Combat } from './combat';
+import { type Sample, sampleAttack, travelAt, type Combat } from './combat';
 
 // The hero: the 3D model made from your A-pose picture, animated in code.
 // The model came with a skeleton but no motion, so idle, walk and run are
@@ -44,7 +44,7 @@ export class Hero {
   /** The attack pose being shown, and the one it is blending from. */
   private atkNow = newAtkPose();
   private atkFrom = newAtkPose();
-  private atkSample = { fist: [0, 0, 0], a: 0, yaw: 0, lean: 0 };
+  private atkSample: Sample = { fist: [0, 0, 0], a: 0, yaw: 0, lean: 0 };
   /** Wrist position relative to the sword fist, in the sword's own axes. */
   private wristOff = new THREE.Vector3();
   private v1 = new THREE.Vector3();
@@ -494,6 +494,13 @@ export class Hero {
     const Z = this.v4.crossVectors(X, B);
     const Q = this.q1.setFromRotationMatrix(this.m1.makeBasis(X, B, Z));
     const F = this.v5.set(s.fist[0], s.fist[1], s.fist[2]);
+    // Arms from a filmed swing, when the keys carry them.
+    now.arm = !!s.wrist;
+    if (s.wrist && s.elbow && s.lElbow) {
+      now.wrist.fromArray(s.wrist);
+      now.elbow.fromArray(s.elbow).normalize();
+      now.lElbow.fromArray(s.lElbow).normalize();
+    }
     // Hips sink as the body leans into the strike.
     // A heavy swing is done from bent knees throughout, sinking further into the strike.
     const drop = a.drop * Math.min(1, Math.max(a.heavy ? 0.55 : 0, s.lean / 15));
@@ -607,11 +614,18 @@ export class Hero {
     // so place the wrist using how the sword lay last frame.
     const byDir = !!this.combat?.attack?.keys[0].dir;
     const W = this.wristOff.clone().applyQuaternion(byDir && this.lastSwordQ ? swordQ.clone().slerp(this.lastSwordQ, w) : Q).add(F);
+    if (atk.arm) {
+      // Filmed swing: the wrist goes where the swordsman's did, measured
+      // from this body's own shoulder.
+      const sh = this.cPos(this.joints.get('RightArm')!.bone, new THREE.Vector3());
+      W.copy(wristNow).lerp(sh.add(atk.wrist), w);
+    }
     // Elbow: down and out normally; out to the side as the hand rises overhead.
     const high = Math.min(1, Math.max(0, (F.y - 1.3) / 0.35));
     // Arms raised: the collarbones lift with them, as real shoulders do.
     const fwdElbows = !!this.combat?.attack?.elbowsForward;
-    const lift = w * high * (fwdElbows ? 24 : 16) * (Math.PI / 180);
+    // (Less for a filmed swing: its arms already carry the reach.)
+    const lift = w * high * (atk.arm ? 8 : fwdElbows ? 24 : 16) * (Math.PI / 180);
     this.setJoint('RightShoulder', this.qx(0, 0, -lift));
     if (atk.two > 0.001) this.setJoint('LeftShoulder', this.qx(0, 0, lift * atk.two));
     this.root.updateMatrixWorld(true);
@@ -628,7 +642,8 @@ export class Hero {
     // Put the elbow where the forearm already points the way the hand needs
     // to hold the sword, so the wrist hardly has to bend.
     const fih = this.foreInHand.get('Right');
-    if (byDir) {
+    if (atk.arm) pole.copy(atk.elbow);
+    else if (byDir) {
       // Hands over on the left side: the right arm reaches across the face,
       // its elbow forward.
       const across = Math.min(1, Math.max(0, F.x / 0.16));
@@ -665,7 +680,8 @@ export class Hero {
       const sq = this.cQuat(this.sword, new THREE.Quaternion());
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sq);
       const fist = this.cPos(this.fistMark, new THREE.Vector3());
-      const grip = fist.addScaledVector(up, 0.12);
+      // The left hand closes just below the right, towards the pommel.
+      const grip = fist.addScaledVector(up, -0.1);
       const ls = this.cPos(this.joints.get('LeftArm')!.bone, new THREE.Vector3());
       const lw = this.cPos(this.joints.get('LeftHand')!.bone, new THREE.Vector3());
       const toShoulder = ls.clone().sub(grip).normalize();
@@ -679,6 +695,7 @@ export class Hero {
       // forward and down in front of the chest instead of out to the side.
       const across = Math.min(1, Math.max(0, -grip.x / 0.18));
       lPole.normalize().lerp(new THREE.Vector3(0.15, -0.55, 1).normalize(), across);
+      if (atk.arm) lPole.copy(atk.lElbow);
       this.reachArm('Left', lw, lPole.normalize());
     }
   }
@@ -731,7 +748,7 @@ export class Hero {
   /**
    * Point the blade along B the way a real arm does: the hand keeps its
    * ordinary grip, the forearm rolls (up to about 80°) to bring the blade
-   * round, and the wrist bends only the last little way (about 30°).
+   * round, and the wrist bends only the last little way (at most about 40°).
    */
   private aimBlade(B: THREE.Vector3, w: number) {
     const hj = this.joints.get('RightHand');
@@ -770,7 +787,8 @@ export class Hero {
     // Wrist: the last little way.
     const b1 = blade();
     const ang = b1.angleTo(B);
-    const maxBend = lerp(Math.PI, 0.5, k);
+    // About 40°: as far as a real wrist cocks, holding a sword up behind the head.
+    const maxBend = lerp(Math.PI, 0.7, k);
     const bend = new THREE.Quaternion().setFromUnitVectors(b1, B.clone().normalize());
     if (ang > maxBend) bend.slerp(new THREE.Quaternion(), 1 - maxBend / ang);
     this.turnBone(hj.bone, bend);
@@ -1075,9 +1093,17 @@ interface AtkPose {
   yaw: number;
   lean: number;
   drop: number;
+  /** Arms copied from a filmed swing: wrist from the right shoulder, elbow directions. */
+  arm: boolean;
+  wrist: THREE.Vector3;
+  elbow: THREE.Vector3;
+  lElbow: THREE.Vector3;
 }
 function newAtkPose(): AtkPose {
-  return { w: 0, two: 0, fist: new THREE.Vector3(), frame: new THREE.Quaternion(), yaw: 0, lean: 0, drop: 0 };
+  return {
+    w: 0, two: 0, fist: new THREE.Vector3(), frame: new THREE.Quaternion(), yaw: 0, lean: 0, drop: 0,
+    arm: false, wrist: new THREE.Vector3(), elbow: new THREE.Vector3(), lElbow: new THREE.Vector3(),
+  };
 }
 function copyAtkPose(a: AtkPose, b: AtkPose) {
   b.w = a.w;
@@ -1087,6 +1113,10 @@ function copyAtkPose(a: AtkPose, b: AtkPose) {
   b.yaw = a.yaw;
   b.lean = a.lean;
   b.drop = a.drop;
+  b.arm = a.arm;
+  b.wrist.copy(a.wrist);
+  b.elbow.copy(a.elbow);
+  b.lElbow.copy(a.lElbow);
 }
 
 interface LegGeom {

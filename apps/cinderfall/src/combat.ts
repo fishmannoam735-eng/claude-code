@@ -21,6 +21,14 @@ export interface AttackKey {
    * such as one carried round over the head. Used instead of `a`.
    */
   dir?: [number, number, number];
+  /**
+   * Taken from a filmed swing: where the sword wrist is, from the right
+   * shoulder (metres, character space), and which way each elbow points.
+   * When given, these place the arms instead of `fist`.
+   */
+  wrist?: [number, number, number];
+  elbow?: [number, number, number];
+  lElbow?: [number, number, number];
 }
 
 export interface AttackDef {
@@ -129,25 +137,49 @@ export const ATTACKS: AttackDef[] = [
     ahead: [0, 0, 1],
     side: [0, 1, 0],
     edge: 1,
+    // Arms and timing taken from the reference film (tracked frame by frame):
+    // low guard, blade raised in front of the face, hands to the right
+    // shoulder, coiled above the right of the head with the blade level
+    // behind it, then back over the shoulder and over the top. The film's
+    // long pause in the coil is shortened.
     keys: [
-      // Low guard: hands at the belt, blade up and out to the left.
-      { t: 0.2, fist: [0.0, 1.0, 0.3], a: 0, dir: n3(0.4, 0.6, 0.7), yaw: 0, lean: 4 },
-      // Blade raised upright in front of the face.
-      { t: 0.38, fist: [-0.04, 1.32, 0.3], a: 0, dir: n3(0.0, 1, 0.1), yaw: -5, lean: 0 },
-      // Hands to the right shoulder, blade up and back over it.
-      { t: 0.49, fist: [-0.18, 1.55, 0.12], a: 0, dir: n3(-0.2, 0.8, -0.55), yaw: -15, lean: -2 },
-      // Coiled: hands above the right side of the head, blade level behind it pointing left.
-      // (The coil keeps drifting a little further back: a breath, not a stop.)
-      { t: 0.7, fist: [-0.12, 1.78, 0.02], a: 0, dir: n3(0.85, 0.15, -0.5), yaw: -27, lean: -6 },
-      { t: 0.86, fist: [-0.13, 1.81, -0.01], a: 0, dir: n3(0.9, 0.22, -0.38), yaw: -31, lean: -8 },
-      // Then one unbroken, gathering swing: the blade rises up and over the
-      // top, hands driving forward...
-      { t: 1.04, fist: [-0.09, 1.56, 0.34], a: 0, dir: n3(-0.1, 0.97, 0.2), yaw: -6, lean: 10 },
-      // ...the blow: arms out, blade level ahead.
-      { t: 1.14, fist: [-0.04, 1.22, 0.62], a: 0, dir: n3(-0.04, 0.05, 1), yaw: 0, lean: 22 },
-      // Follows through a little below level, and holds.
-      { t: 1.28, fist: [-0.03, 1.1, 0.58], a: 0, dir: n3(0.0, -0.3, 0.95), yaw: 2, lean: 26 },
-      { t: 1.5, fist: [-0.03, 1.1, 0.55], a: 0, dir: n3(0.0, -0.32, 0.95), yaw: 2, lean: 22 },
+      { t: 0.2, fist: [-0.137, 1.031, 0.252], a: 0, dir: [0.398, 0.597, 0.697], wrist: [0.073, -0.349, 0.222], elbow: [-0.947, -0.282, -0.157], lElbow: [0.987, -0.059, -0.150], yaw: 0, lean: 7 },
+      { t: 0.246, fist: [-0.063, 1.141, 0.253], a: 0, dir: [0.319, 0.745, 0.585], wrist: [0.147, -0.239, 0.223], elbow: [-0.834, -0.549, -0.058], lElbow: [0.958, -0.283, -0.034], yaw: -1, lean: -2 },
+      { t: 0.292, fist: [-0.097, 1.280, 0.283], a: 0, dir: [0.218, 0.873, 0.436], wrist: [0.113, -0.100, 0.253], elbow: [-0.702, -0.712, 0.017], lElbow: [0.876, -0.481, 0.017], yaw: -2, lean: -2 },
+      { t: 0.338, fist: [-0.155, 1.352, 0.314], a: 0, dir: [0.106, 0.958, 0.266], wrist: [0.055, -0.028, 0.284], elbow: [-0.645, -0.763, 0.037], lElbow: [0.811, -0.574, 0.115], yaw: -4, lean: -1 },
+      { t: 0.384, fist: [-0.208, 1.430, 0.329], a: 0, dir: [0.000, 0.995, 0.100], wrist: [0.002, 0.050, 0.299], elbow: [-0.549, -0.827, 0.118], lElbow: [0.706, -0.666, 0.240], yaw: -5, lean: -1 },
+      { t: 0.43, fist: [-0.260, 1.475, 0.343], a: 0, dir: [-0.052, 0.996, -0.066], wrist: [-0.050, 0.095, 0.313], elbow: [-0.516, -0.847, 0.127], lElbow: [0.538, -0.725, 0.430], yaw: -8, lean: -2 },
+      { t: 0.476, fist: [-0.308, 1.530, 0.336], a: 0, dir: [-0.107, 0.965, -0.241], wrist: [-0.098, 0.150, 0.306], elbow: [-0.500, -0.851, 0.159], lElbow: [0.414, -0.654, 0.634], yaw: -10, lean: -4 },
+      { t: 0.522, fist: [-0.335, 1.595, 0.331], a: 0, dir: [-0.159, 0.898, -0.410], wrist: [-0.125, 0.215, 0.301], elbow: [-0.452, -0.858, 0.245], lElbow: [0.373, -0.528, 0.763], yaw: -12, lean: -5 },
+      { t: 0.568, fist: [-0.362, 1.653, 0.290], a: 0, dir: [-0.202, 0.807, -0.555], wrist: [-0.152, 0.273, 0.260], elbow: [-0.423, -0.847, 0.324], lElbow: [0.350, -0.435, 0.829], yaw: -15, lean: -8 },
+      { t: 0.614, fist: [-0.402, 1.686, 0.246], a: 0, dir: [0.417, 0.610, -0.674], wrist: [-0.192, 0.306, 0.216], elbow: [-0.457, -0.832, 0.316], lElbow: [0.268, -0.436, 0.859], yaw: -21, lean: -10 },
+      { t: 0.66, fist: [-0.413, 1.738, 0.197], a: 0, dir: [0.852, 0.150, -0.501], wrist: [-0.203, 0.358, 0.167], elbow: [-0.559, -0.783, 0.273], lElbow: [0.214, -0.334, 0.918], yaw: -27, lean: -10 },
+      { t: 0.68, fist: [-0.417, 1.783, 0.126], a: 0, dir: [0.857, 0.156, -0.491], wrist: [-0.207, 0.403, 0.096], elbow: [-0.599, -0.731, 0.326], lElbow: [0.220, -0.241, 0.945], yaw: -27, lean: -10 },
+      { t: 0.7, fist: [-0.393, 1.811, 0.103], a: 0, dir: [0.861, 0.162, -0.482], wrist: [-0.183, 0.431, 0.073], elbow: [-0.654, -0.679, 0.334], lElbow: [0.223, -0.177, 0.959], yaw: -28, lean: -12 },
+      { t: 0.72, fist: [-0.379, 1.812, 0.070], a: 0, dir: [0.866, 0.168, -0.472], wrist: [-0.169, 0.432, 0.040], elbow: [-0.676, -0.643, 0.360], lElbow: [0.141, -0.143, 0.980], yaw: -28, lean: -11 },
+      { t: 0.74, fist: [-0.348, 1.832, 0.090], a: 0, dir: [0.870, 0.174, -0.462], wrist: [-0.138, 0.452, 0.060], elbow: [-0.690, -0.606, 0.395], lElbow: [0.045, -0.213, 0.976], yaw: -28, lean: -8 },
+      { t: 0.76, fist: [-0.314, 1.815, 0.164], a: 0, dir: [0.874, 0.180, -0.452], wrist: [-0.104, 0.435, 0.134], elbow: [-0.646, -0.627, 0.435], lElbow: [-0.106, -0.383, 0.918], yaw: -29, lean: -7 },
+      { t: 0.78, fist: [-0.339, 1.811, 0.089], a: 0, dir: [0.878, 0.186, -0.441], wrist: [-0.129, 0.431, 0.059], elbow: [-0.694, -0.602, 0.396], lElbow: [-0.149, -0.280, 0.948], yaw: -29, lean: -8 },
+      { t: 0.8, fist: [-0.341, 1.816, 0.085], a: 0, dir: [0.882, 0.191, -0.431], wrist: [-0.131, 0.436, 0.055], elbow: [-0.716, -0.599, 0.358], lElbow: [-0.185, -0.193, 0.964], yaw: -29, lean: -7 },
+      { t: 0.82, fist: [-0.364, 1.841, 0.075], a: 0, dir: [0.885, 0.197, -0.421], wrist: [-0.154, 0.461, 0.045], elbow: [-0.713, -0.615, 0.337], lElbow: [-0.145, -0.225, 0.963], yaw: -30, lean: -4 },
+      { t: 0.84, fist: [-0.421, 1.809, 0.005], a: 0, dir: [0.889, 0.203, -0.411], wrist: [-0.211, 0.429, -0.025], elbow: [-0.676, -0.676, 0.292], lElbow: [-0.016, -0.208, 0.978], yaw: -30, lean: -6 },
+      { t: 0.86, fist: [-0.458, 1.778, 0.037], a: 0, dir: [0.892, 0.208, -0.400], wrist: [-0.248, 0.398, 0.007], elbow: [-0.606, -0.746, 0.276], lElbow: [0.135, -0.196, 0.971], yaw: -30, lean: -7 },
+      { t: 0.88, fist: [-0.489, 1.741, 0.060], a: 0, dir: [0.896, 0.214, -0.390], wrist: [-0.279, 0.361, 0.030], elbow: [-0.540, -0.802, 0.255], lElbow: [0.224, -0.243, 0.944], yaw: -31, lean: -6 },
+      { t: 0.9, fist: [-0.530, 1.685, 0.109], a: 0, dir: [0.899, 0.220, -0.379], wrist: [-0.320, 0.305, 0.079], elbow: [-0.451, -0.867, 0.212], lElbow: [0.218, -0.379, 0.899], yaw: -31, lean: -4 },
+      { t: 0.923, fist: [-0.459, 1.718, 0.237], a: 0, dir: [0.752, 0.548, -0.365], wrist: [-0.249, 0.338, 0.207], elbow: [-0.451, -0.843, 0.292], lElbow: [0.111, -0.534, 0.838], yaw: -28, lean: -1 },
+      { t: 0.947, fist: [-0.415, 1.712, 0.286], a: 0, dir: [0.505, 0.808, -0.303], wrist: [-0.205, 0.332, 0.256], elbow: [-0.425, -0.842, 0.332], lElbow: [0.105, -0.641, 0.760], yaw: -25, lean: 2 },
+      { t: 0.97, fist: [-0.465, 1.556, 0.313], a: 0, dir: [0.356, 0.884, -0.303], wrist: [-0.255, 0.176, 0.283], elbow: [-0.403, -0.912, 0.075], lElbow: [0.132, -0.699, 0.703], yaw: -22, lean: 5 },
+      { t: 0.993, fist: [-0.411, 1.471, 0.364], a: 0, dir: [0.187, 0.937, -0.295], wrist: [-0.201, 0.091, 0.334], elbow: [-0.429, -0.902, -0.050], lElbow: [0.190, -0.736, 0.650], yaw: -18, lean: 10 },
+      { t: 1.017, fist: [-0.377, 1.497, 0.310], a: 0, dir: [0.013, 0.961, -0.276], wrist: [-0.167, 0.117, 0.280], elbow: [-0.484, -0.875, 0.004], lElbow: [0.284, -0.862, 0.419], yaw: -15, lean: 8 },
+      { t: 1.04, fist: [-0.354, 1.472, 0.319], a: 0, dir: [-0.151, 0.956, -0.252], wrist: [-0.144, 0.092, 0.289], elbow: [-0.501, -0.865, -0.025], lElbow: [0.271, -0.908, 0.320], yaw: -12, lean: 8 },
+      { t: 1.065, fist: [-0.334, 1.427, 0.339], a: 0, dir: [-0.105, 0.994, 0.026], wrist: [-0.124, 0.047, 0.309], elbow: [-0.490, -0.868, -0.085], lElbow: [0.265, -0.937, 0.226], yaw: -8, lean: 10 },
+      { t: 1.09, fist: [-0.290, 1.371, 0.353], a: 0, dir: [-0.050, 0.952, 0.301], wrist: [-0.080, -0.009, 0.323], elbow: [-0.493, -0.856, -0.158], lElbow: [0.374, -0.917, 0.138], yaw: -4, lean: 10 },
+      // From here the film's blow went down into the ground; this one goes
+      // forward: arms out, blade level ahead, with a full step.
+      { t: 1.14, fist: [-0.17, 1.33, 0.46], a: 0, dir: [-0.05, 0.62, 0.78], wrist: [0.04, -0.06, 0.42], elbow: [-0.55, -0.83, -0.08], lElbow: [0.5, -0.86, 0.05], yaw: -2, lean: 16 },
+      { t: 1.19, fist: [-0.07, 1.24, 0.49], a: 0, dir: [-0.04, 0.05, 1], wrist: [0.14, -0.14, 0.46], elbow: [-0.6, -0.8, 0], lElbow: [0.6, -0.8, 0], yaw: 0, lean: 22 },
+      { t: 1.3, fist: [-0.06, 1.12, 0.43], a: 0, dir: [0, -0.3, 0.95], wrist: [0.15, -0.26, 0.4], elbow: [-0.6, -0.8, 0], lElbow: [0.6, -0.8, 0], yaw: 2, lean: 26 },
+      { t: 1.5, fist: [-0.06, 1.12, 0.43], a: 0, dir: [0, -0.32, 0.95], wrist: [0.15, -0.26, 0.4], elbow: [-0.6, -0.8, 0], lElbow: [0.6, -0.8, 0], yaw: 2, lean: 22 },
     ],
     hit: [1.04, 1.28],
     lunge: [1.0, 1.22, 0.6],
@@ -264,7 +296,18 @@ export class Combat {
 }
 
 /** Evaluate an attack's key poses at time t (smooth, through every key). */
-export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: number; yaw: number; lean: number; dir?: number[] | undefined }) {
+export interface Sample {
+  fist: number[];
+  a: number;
+  yaw: number;
+  lean: number;
+  dir?: number[] | undefined;
+  wrist?: number[] | undefined;
+  elbow?: number[] | undefined;
+  lElbow?: number[] | undefined;
+}
+
+export function sampleAttack(a: AttackDef, t: number, out: Sample) {
   const k = a.keys;
   if (t <= k[0].t) return copyKey(k[0], out);
   if (t >= k[k.length - 1].t) return copyKey(k[k.length - 1], out);
@@ -292,17 +335,28 @@ export function sampleAttack(a: AttackDef, t: number, out: { fist: number[]; a: 
   out.a = f(k0.a, k1.a, k2.a, k3.a);
   out.yaw = f(k0.yaw, k1.yaw, k2.yaw, k3.yaw);
   out.lean = f(k0.lean, k1.lean, k2.lean, k3.lean);
-  if (k1.dir && k2.dir) {
-    const d0 = k0.dir ?? k1.dir;
-    const d3 = k3.dir ?? k2.dir;
-    out.dir ??= [0, 0, 0];
-    for (let j = 0; j < 3; j++) out.dir[j] = f(d0[j], k1.dir[j], k2.dir[j], d3[j]);
-  } else out.dir = undefined;
+  const vec = (name: 'dir' | 'wrist' | 'elbow' | 'lElbow') => {
+    const a1 = k1[name];
+    const a2 = k2[name];
+    if (!a1 || !a2) return undefined;
+    const a0 = k0[name] ?? a1;
+    const a3 = k3[name] ?? a2;
+    const o = out[name] ?? [0, 0, 0];
+    for (let j = 0; j < 3; j++) o[j] = f(a0[j], a1[j], a2[j], a3[j]);
+    return o;
+  };
+  out.dir = vec('dir');
+  out.wrist = vec('wrist');
+  out.elbow = vec('elbow');
+  out.lElbow = vec('lElbow');
   return out;
 }
 
-function copyKey(k: AttackKey, out: { fist: number[]; a: number; yaw: number; lean: number; dir?: number[] | undefined }) {
+function copyKey(k: AttackKey, out: Sample) {
   out.dir = k.dir ? [...k.dir] : undefined;
+  out.wrist = k.wrist ? [...k.wrist] : undefined;
+  out.elbow = k.elbow ? [...k.elbow] : undefined;
+  out.lElbow = k.lElbow ? [...k.lElbow] : undefined;
   out.fist[0] = k.fist[0];
   out.fist[1] = k.fist[1];
   out.fist[2] = k.fist[2];

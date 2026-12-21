@@ -9,11 +9,11 @@ import { leatherMaps, steelMaps } from './textures';
 export const BLADE_LEN = 0.78;
 const BLADE_W = 0.056;
 const BLADE_T = 0.009;
-// A hand-and-a-half grip: the fist holds the back part, so a hand's length
-// of leather shows between the fist and the crossguard.
+// A hand-and-a-half grip: the sword hand closes right under the crossguard,
+// leaving room for the other hand below it on two-handed swings.
 export const GRIP_LEN = 0.25;
-/** Where the fist closes, measured from the middle of the grip (towards the pommel). */
-export const HAND_AT = -0.075;
+/** Where the fist closes, measured from the middle of the grip: right up against the crossguard. */
+export const HAND_AT = 0.078;
 export const GRIP_R = 0.015;
 
 function bladeGeometry(): THREE.BufferGeometry {
