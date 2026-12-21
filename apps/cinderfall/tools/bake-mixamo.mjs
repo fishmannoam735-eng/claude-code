@@ -32,8 +32,6 @@ const CLIPS = {
   idle: ['Idle', 'idle'],
   walk: ['Walking', 'cycle'],
   run: ['Running', 'cycle'],
-  swordIdle: ['Great_Sword_Idle', 'idle', 70],
-  swordWalk: ['Great_Sword_Walk', 'cycle'],
   swordRun: ['Great_Sword_Run', 'cycle'],
 };
 const FPS = 30;

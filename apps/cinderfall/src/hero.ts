@@ -5,8 +5,10 @@ import { type Sample, sampleAttack, travelAt, type Combat } from './combat';
 import { Mocap, type MocapFile, type Clip, GAIT } from './clips';
 
 // The hero: the 3D model made from your A-pose picture. Idle, walk and run
-// are motion-captured clips (Mixamo, see clips.ts), with and without the
-// sword drawn; the swings are animated in code and blend in over them. The
+// are motion-captured clips (Mixamo, see clips.ts). With the sword drawn he
+// stands and walks the same, but the sword arm carries the blade forward and
+// down in a firm one-handed grip (code, below), and he runs with Mixamo's
+// greatsword run; the swings are animated in code and blend in over them. The
 // code walk below is kept as a fallback if the clips fail to load, and it
 // still gives the legs their stance during a swing. Rotations are given in the
 // character's own space (x right, y up, z forward) and converted into each
@@ -89,6 +91,8 @@ export class Hero {
   private clipPose: THREE.Quaternion[][] = [];
   private clipPos: THREE.Vector3[] = [];
   private clipBones: THREE.Bone[] = [];
+  /** Which clip bones are the sword arm (kept in the code's carry while the sword is drawn). */
+  private swordArm: boolean[] = [];
 
   private ankleY(name: string): number {
     const j = this.joints.get(name);
@@ -160,6 +164,7 @@ export class Hero {
       try {
         this.mocap = new Mocap(file, this.joints, this.root);
         this.clipBones = this.mocap.names.map((n) => this.joints.get(n)!.bone);
+        this.swordArm = this.mocap.names.map((n) => ['RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'].includes(n));
         for (let i = 0; i < 6; i++) this.clipPose.push(this.clipBones.map(() => new THREE.Quaternion()));
         for (let i = 0; i < 6; i++) this.clipPos.push(new THREE.Vector3());
       } catch (e) {
@@ -489,9 +494,12 @@ export class Hero {
     const target = this.armed ? 1 : 0;
     this.armedW += (target - this.armedW) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
     if (w < 0.001) return;
+    // Drawn, he stands and walks like the sheathed set (the greatsword idle
+    // fidgets, and its walk holds the sword up two-handed); only the run is
+    // the greatsword's own, the sword trailing behind.
     const sets: [Clip, Clip, Clip, typeof GAIT.plain][] = [
       [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('run')!, GAIT.plain],
-      [m.clips.get('swordIdle')!, m.clips.get('swordWalk')!, m.clips.get('swordRun')!, GAIT.sword],
+      [m.clips.get('idle')!, m.clips.get('walk')!, m.clips.get('swordRun')!, GAIT.sword],
     ];
     // Playback speed that keeps the planted foot still on the ground, within
     // limits (much faster or slower than filmed looks wrong; a little foot
@@ -523,11 +531,17 @@ export class Hero {
       X[a].lerp(X[a + 1], tWalk).lerp(X[a + 2], tRun);
     });
     // Sheathed (slot 0) to drawn (slot 3), then over the code pose by w.
+    // Sword drawn and not running, the sword arm keeps the code's carry:
+    // the fist firm at the crossguard, the blade forward and down.
+    const carry = this.armedW * (1 - weights[1][1]);
     const bones = this.clipBones;
     for (let k = 0; k < bones.length; k++) {
       P[0][k].slerp(P[3][k], this.armedW);
-      bones[k].quaternion.slerp(P[0][k], w);
+      bones[k].quaternion.slerp(P[0][k], this.swordArm[k] ? w * (1 - carry) : w);
     }
+    // The carried arm swings with the clip's stride (the code's arm swing
+    // runs off this phase: 0 = left foot landing, right arm forward).
+    this.phase = this.clipPhase;
     X[0].lerp(X[3], this.armedW);
     if (this.model) this.model.position.lerp(X[0], w);
   }
