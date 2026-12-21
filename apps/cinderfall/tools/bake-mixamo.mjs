@@ -32,7 +32,8 @@ const CLIPS = {
   idle: ['Idle', 'idle'],
   walk: ['Walking', 'cycle'],
   run: ['Running', 'cycle'],
-  swordRun: ['Great_Sword_Run', 'cycle'],
+  // Squared up: the clip runs with hips and chest turned well to the side.
+  swordRun: ['Great_Sword_Run', 'cycle', undefined, true],
   // Played once (forward to sheathe on the back, backwards to draw).
   sheathe: ['Sheath_Great_Sword', 'once'],
 };
@@ -75,14 +76,37 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const I = (n) => BONES.indexOf(n);
 let restOut = null;
 const clipsOut = {};
-for (const [name, [file, kind, win]] of Object.entries(CLIPS)) {
+for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
   const { rest, frames: raw } = load(file);
   restOut ??= { q: rest.q.flatMap((q) => q.toArray().map(r4)), p: rest.p.flatMap((p) => p.toArray().map(r1)) };
   let frames = raw;
-  // Average turn of hips and chest, taken out.
-  const turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
+  // Average turn of hips and chest, taken out. For a walk or run, the way
+  // the feet travel decides it instead (the body can face off the line of
+  // travel, as in the greatsword run): a planted foot slides straight back.
+  let turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
+  if (kind === 'cycle') {
+    let dx = 0, dz = 0;
+    for (const k of [I('LeftToeBase'), I('RightToeBase')]) {
+      const minY = Math.min(...frames.map((f) => f.p[k].y));
+      frames.forEach((f, i) => {
+        const g = frames[(i + 1) % frames.length];
+        if (f.p[k].y < minY + 2 && g.p[k].y < minY + 2) { dx += f.p[k].x - g.p[k].x; dz += f.p[k].z - g.p[k].z; }
+      });
+    }
+    turn = Math.atan2(dx, dz);
+  }
   const fix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -turn);
   frames = frames.map((f) => ({ q: f.q.map((q) => fix.clone().multiply(q)), p: f.p.map((p) => p.clone().applyQuaternion(fix)) }));
+  if (square) {
+    // Turn the body (hips, chest and arms; not the legs, nor the head, which
+    // already looks ahead) to face the way he runs.
+    const body = ['Hips', 'Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+      'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'].map(I);
+    const off = frames.reduce((a, f) => a + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
+    const sq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -off);
+    frames = frames.map((f) => ({ q: f.q.map((q, k) => (body.includes(k) ? sq.clone().multiply(q) : q)), p: f.p }));
+    console.log(`${name.padEnd(10)} body squared up by ${(-off * 180 / Math.PI).toFixed(0)}°`);
+  }
   let speed = 0;
   if (kind === 'cycle') {
     // Start where the left foot is furthest ahead (about to land).
