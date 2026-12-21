@@ -499,7 +499,9 @@ export class Hero {
     // The clips drive the body except where a swing takes over.
     if (this.mocap) this.applyClips(speed, dt, 1 - aw);
 
-    if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
+    if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = atk.unarmed ? smooth01(aw * 2) : 0;
+    if (atk.unarmed && aw > 0.001) this.applyFistArms();
+    else if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
     else if (this.sheath) this.applySheathArm();
     else this.lastRoll = 0;
@@ -585,9 +587,11 @@ export class Hero {
   private placeSword(dt: number) {
     if (!this.swordHand || !this.swordBack) return;
     // A swing needs the sword in hand at once: finish any draw on the spot.
-    if (this.combat?.attack) {
+    // (A punch leaves it on the back.)
+    const atk = this.combat?.attack;
+    if (atk) {
       this.sheath = null;
-      if (!this.swordInHand) this.moveSword(true, false);
+      if (!atk.unarmed && !this.swordInHand) this.moveSword(true, false);
       return;
     }
     if (!this.sheath && this.armed !== this.swordInHand) this.sheath = { draw: this.armed, u: 0 };
@@ -823,11 +827,13 @@ export class Hero {
     const F = this.v5.set(s.fist[0], s.fist[1], s.fist[2]);
     // Arms from a filmed swing, when the keys carry them.
     now.arm = !!s.wrist;
+    now.unarmed = !!a.unarmed;
     if (s.wrist && s.elbow && s.lElbow) {
       now.wrist.fromArray(s.wrist);
       now.elbow.fromArray(s.elbow).normalize();
       now.lElbow.fromArray(s.lElbow).normalize();
     }
+    if (s.lWrist) now.lWrist.fromArray(s.lWrist);
     // Hips sink as the body leans into the strike.
     // A heavy swing is done from bent knees throughout, sinking further into the strike.
     const drop = a.drop * Math.min(1, Math.max(a.heavy ? 0.55 : 0, s.lean / 15));
@@ -1032,6 +1038,49 @@ export class Hero {
   }
 
   /**
+   * Empty-handed attacks: each wrist goes where the key puts it from its own
+   * shoulder, the elbow bending the way the key says. The fist is held in
+   * line with the forearm (a punch lands on a straight wrist), knuckles up
+   * and palm in at the guard, turning palm down as the arm reaches out.
+   */
+  private applyFistArms() {
+    const atk = this.atkNow;
+    const w = atk.w;
+    this.root.updateMatrixWorld(true);
+    for (const side of ['Right', 'Left'] as const) {
+      const arm = this.joints.get(`${side}Arm`)?.bone;
+      const fore = this.joints.get(`${side}ForeArm`)?.bone;
+      const hand = this.joints.get(`${side}Hand`);
+      const palm = this.palmN[side];
+      if (!arm || !fore || !hand) continue;
+      if (side === 'Right') this.setJoint('RightShoulder', null);
+      this.root.updateMatrixWorld(true);
+      const sh = this.cPos(arm, new THREE.Vector3());
+      const wristNow = this.cPos(hand.bone, new THREE.Vector3());
+      const off = side === 'Right' ? atk.wrist : atk.lWrist;
+      const W = wristNow.clone().lerp(sh.clone().add(off), w);
+      const curPole = this.cPos(fore, new THREE.Vector3()).sub(sh.clone().add(wristNow).multiplyScalar(0.5)).normalize();
+      const pole = (side === 'Right' ? atk.elbow : atk.lElbow).clone().normalize().lerp(curPole, 1 - w).normalize();
+      this.reachArm(side, W, pole);
+      if (!palm) continue;
+      // Straight wrist, then turned about the forearm's length.
+      const before = hand.bone.quaternion.clone();
+      hand.bone.quaternion.copy(hand.rest);
+      hand.bone.updateMatrixWorld(true);
+      const F = this.cPos(hand.bone, new THREE.Vector3()).sub(this.cPos(fore, new THREE.Vector3())).normalize();
+      const n = palm.clone().applyQuaternion(this.cQuat(hand.bone, new THREE.Quaternion()));
+      const reach = Math.min(1, Math.max(0, (W.distanceTo(sh) - 0.3) / 0.16));
+      const want = new THREE.Vector3(side === 'Right' ? 1 : -1, 0, 0).lerp(new THREE.Vector3(0, -1, 0), reach);
+      const flat = (v: THREE.Vector3) => v.clone().addScaledVector(F, -v.dot(F)).normalize();
+      const a0 = flat(n), a1 = flat(want);
+      const roll = Math.atan2(a0.clone().cross(a1).dot(F), a0.dot(a1));
+      this.turnBone(hand.bone, new THREE.Quaternion().setFromAxisAngle(F, roll));
+      hand.bone.quaternion.copy(before.slerp(hand.bone.quaternion, w));
+      hand.bone.updateMatrixWorld(true);
+    }
+  }
+
+  /**
    * Keep the wrist within what a wrist can do: it bends only a little
    * (about 30°) from how it holds the sword and hardly twists (about 20°). Turning the hand over is the
    * forearm's job (up to about 80°); anything beyond that is not done.
@@ -1127,6 +1176,10 @@ export class Hero {
 
   /** A marker inside the sword fist, carried by the sword. */
   private fistMark = new THREE.Object3D();
+  /** Each closed hand's palm direction, in its hand bone's space. */
+  private palmN: { Left: THREE.Vector3 | null; Right: THREE.Vector3 | null } = { Left: null, Right: null };
+  /** The body mesh: its morph target 0 closes the left hand into a fist. */
+  private fistMesh: THREE.SkinnedMesh | null = null;
   /**
    * Where a held sword sits in the right hand, whether or not the sword is
    * there (it may be on his back): the arm code aims this, so it can reach
@@ -1136,6 +1189,17 @@ export class Hero {
 
   /** The cutting part of the blade, in world space: from near the guard to the tip. */
   bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
+    const atk = this.combat?.attack;
+    if (atk?.unarmed) {
+      // A punch: the striking fist, from the wrist to just past the knuckles.
+      const side = atk.strike ?? 'Right';
+      const hand = this.joints.get(`${side}Hand`)!.bone;
+      const fore = this.joints.get(`${side}ForeArm`)!.bone;
+      hand.getWorldPosition(a);
+      const d = a.clone().sub(fore.getWorldPosition(b)).normalize();
+      b.copy(a).addScaledVector(d, 0.13);
+      return;
+    }
     this.sword.updateMatrixWorld(true);
     this.sword.localToWorld(a.set(0, GRIP_LEN / 2 + 0.06, 0));
     this.sword.localToWorld(b.set(0, GRIP_LEN / 2 + 0.018 + BLADE_LEN, 0));
@@ -1184,6 +1248,42 @@ export class Hero {
     this.sword.position.copy(to);
   }
 
+  /**
+   * The left hand is open (it rests, and closes on the grip only for a
+   * two-handed swing); for a punch it closes into a fist. The fist is the
+   * same curl as the sword hand's, kept as a morph target to blend in.
+   */
+  private makeLeftFist(mesh: THREE.SkinnedMesh) {
+    const g = mesh.geometry;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const nor = g.attributes.normal as THREE.BufferAttribute | undefined;
+    // Per vertex (the attributes may be interleaved), before and after.
+    const read = (at: THREE.BufferAttribute) => {
+      const o = new Float32Array(at.count * 3);
+      for (let i = 0; i < at.count; i++) { o[i * 3] = at.getX(i); o[i * 3 + 1] = at.getY(i); o[i * 3 + 2] = at.getZ(i); }
+      return o;
+    };
+    const p0 = read(pos);
+    const n0 = nor ? read(nor) : null;
+    const fist = curlHand(mesh, 'LeftHand', 'LeftForeArm', 0.009);
+    if (!fist) return;
+    const delta = (at: THREE.BufferAttribute, before: Float32Array) => {
+      const d = read(at);
+      for (let i = 0; i < d.length; i++) d[i] -= before[i];
+      for (let i = 0; i < at.count; i++) at.setXYZ(i, before[i * 3], before[i * 3 + 1], before[i * 3 + 2]);
+      at.needsUpdate = true;
+      return new THREE.BufferAttribute(d, 3);
+    };
+    g.morphAttributes.position = [delta(pos, p0)];
+    if (nor && n0) g.morphAttributes.normal = [delta(nor, n0)];
+    g.morphTargetsRelative = true;
+    g.computeBoundingSphere();
+    mesh.updateMorphTargets();
+    mesh.morphTargetInfluences![0] = 0;
+    this.palmN.Left = fist.palm;
+    this.fistMesh = mesh;
+  }
+
   private attachSword() {
     const handJ = this.joints.get('RightHand');
     const foreJ = this.joints.get('RightForeArm');
@@ -1192,6 +1292,8 @@ export class Hero {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh && !mesh) mesh = o as THREE.SkinnedMesh;
     });
     const grip = handJ && foreJ && mesh ? curlHand(mesh, 'RightHand', 'RightForeArm', GRIP_R * this.sword.scale.x) : null;
+    if (grip) this.palmN.Right = grip.palm;
+    if (mesh) this.makeLeftFist(mesh);
     if (!grip || !handJ) {
       this.root.add(this.sword);
       this.sword.position.set(-0.3, 0.9, 0.2);
@@ -1503,6 +1605,7 @@ function curlHand(mesh: THREE.SkinnedMesh, handName: string, foreName: string, b
     centre,
     axis: w.clone().applyMatrix3(rot).normalize(),
     along: d.clone().applyMatrix3(rot).normalize(),
+    palm: n.clone().applyMatrix3(rot).normalize(),
     wHi,
     wLo,
   };
@@ -1549,11 +1652,15 @@ interface AtkPose {
   wrist: THREE.Vector3;
   elbow: THREE.Vector3;
   lElbow: THREE.Vector3;
+  /** Empty-handed: the left wrist from the left shoulder. */
+  lWrist: THREE.Vector3;
+  unarmed: boolean;
 }
 function newAtkPose(): AtkPose {
   return {
     w: 0, two: 0, fist: new THREE.Vector3(), frame: new THREE.Quaternion(), yaw: 0, lean: 0, drop: 0,
     arm: false, wrist: new THREE.Vector3(), elbow: new THREE.Vector3(), lElbow: new THREE.Vector3(),
+    lWrist: new THREE.Vector3(), unarmed: false,
   };
 }
 function copyAtkPose(a: AtkPose, b: AtkPose) {
@@ -1568,6 +1675,8 @@ function copyAtkPose(a: AtkPose, b: AtkPose) {
   b.wrist.copy(a.wrist);
   b.elbow.copy(a.elbow);
   b.lElbow.copy(a.lElbow);
+  b.lWrist.copy(a.lWrist);
+  b.unarmed = a.unarmed;
 }
 
 interface LegGeom {

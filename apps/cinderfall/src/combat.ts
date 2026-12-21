@@ -1,4 +1,4 @@
-// Sword attacks: what each swing looks like (key poses for the sword hand),
+// Attacks, with the sword and with the fists: what each looks like (key poses),
 // when it can hit, how far it carries the body forward, what it costs, and
 // the timing rules that chain light swings into a combo.
 //
@@ -29,6 +29,8 @@ export interface AttackKey {
   wrist?: [number, number, number];
   elbow?: [number, number, number];
   lElbow?: [number, number, number];
+  /** Empty-handed: where the left wrist is, from the left shoulder. */
+  lWrist?: [number, number, number];
 }
 
 export interface AttackDef {
@@ -52,6 +54,9 @@ export interface AttackDef {
   next: number;
   /** Second hand joins the grip. */
   twoHand: boolean;
+  /** Thrown with the fists (sword on the back); `strike` is the hand that lands. */
+  unarmed?: boolean;
+  strike?: 'Left' | 'Right';
   /** Elbows kept forward (two-handed overhead) rather than out to the side. */
   elbowsForward?: boolean;
   /** Legs opened out into a wide stance, degrees each side. */
@@ -201,7 +206,116 @@ export const ATTACKS: AttackDef[] = [
   },
 ];
 
+// Empty-handed. Both fists up in a guard by the chin; wrists given from each
+// arm's own shoulder (character space: x is his left, z ahead). Arm length,
+// shoulder to wrist, is about 0.5 m.
+const GUARD_R: [number, number, number] = [0.12, 0.03, 0.27];
+const GUARD_L: [number, number, number] = [-0.12, 0.02, 0.29];
+const DOWN_R: [number, number, number] = [-0.25, -1, 0.15];
+const DOWN_L: [number, number, number] = [0.25, -1, 0.15];
+const guard = (t: number, yaw = 0, lean = 4) => ({ t, fist: [0, 1.4, 0.3] as [number, number, number], a: 0, yaw, lean, wrist: GUARD_R, elbow: DOWN_R, lWrist: GUARD_L, lElbow: DOWN_L });
+
+ATTACKS.push(
+  {
+    // Jab: the lead (left) fist snaps straight out and back to the guard,
+    // the shoulders turning behind it, with a short step in.
+    name: 'jab',
+    heavy: false,
+    unarmed: true,
+    strike: 'Left',
+    dur: 0.6,
+    ahead: [0, 0, 1],
+    side: [1, 0, 0],
+    edge: 1,
+    keys: [
+      guard(0.1, 0, 4),
+      { ...guard(0.21, -14, 8), lWrist: [-0.05, 0.06, 0.47], lElbow: [0.6, -0.8, 0] },
+      guard(0.33, -4, 6),
+      guard(0.45, 0, 4),
+    ],
+    hit: [0.15, 0.25],
+    lunge: [0.06, 0.2, 0.15],
+    steps: [
+      { foot: 'Left', t0: 0.05, t1: 0.19, to: 0.2, lift: 0.04 },
+      { foot: 'Right', t0: 0.2, t1: 0.34, to: -0.12, lift: 0.03 },
+    ],
+    cost: 10,
+    damage: 6,
+    chainAt: 0.27,
+    next: 4,
+    twoHand: false,
+    drop: 0.02,
+  },
+  {
+    // Cross: the rear (right) fist, the hips and shoulders turning through
+    // to throw it; the left comes back to guard the chin.
+    name: 'cross',
+    heavy: false,
+    unarmed: true,
+    strike: 'Right',
+    dur: 0.7,
+    ahead: [0, 0, 1],
+    side: [1, 0, 0],
+    edge: 1,
+    keys: [
+      guard(0.1, -4, 4),
+      { ...guard(0.25, 28, 10), wrist: [0.15, 0.06, 0.46], elbow: [-0.6, -0.8, 0], lWrist: [-0.1, 0.04, 0.24] },
+      guard(0.38, 8, 6),
+      guard(0.52, 0, 4),
+    ],
+    hit: [0.18, 0.29],
+    lunge: [0.08, 0.24, 0.12],
+    steps: [
+      { foot: 'Left', t0: 0.06, t1: 0.2, to: 0.2, lift: 0.03 },
+      { foot: 'Right', t0: 0.24, t1: 0.4, to: -0.12, lift: 0.03 },
+    ],
+    cost: 12,
+    damage: 8,
+    chainAt: 0.31,
+    next: 3,
+    twoHand: false,
+    drop: 0.03,
+  },
+  {
+    // Power punch: the right fist is drawn back by the cheek, elbow down and
+    // back, the body coiled away; then the whole body turns through behind it
+    // with a full step in, the fist driving straight out, and following through.
+    name: 'power',
+    heavy: true,
+    unarmed: true,
+    strike: 'Right',
+    dur: 1.15,
+    ahead: [0, 0, 1],
+    side: [1, 0, 0],
+    edge: 1,
+    keys: [
+      guard(0.12, 0, 4),
+      { ...guard(0.36, -30, -4), wrist: [-0.02, 0.05, 0.02], elbow: [-0.55, -0.7, -0.45] },
+      { ...guard(0.45, -32, -4), wrist: [-0.03, 0.06, 0.0], elbow: [-0.55, -0.7, -0.45] },
+      { ...guard(0.58, 34, 16), wrist: [0.16, 0.0, 0.47], elbow: [-0.6, -0.6, 0] },
+      { ...guard(0.72, 40, 18), wrist: [0.24, -0.12, 0.39], elbow: [-0.6, -0.2, 0.3] },
+      guard(0.95, 6, 6),
+    ],
+    hit: [0.5, 0.66],
+    lunge: [0.32, 0.56, 0.45],
+    steps: [
+      { foot: 'Left', t0: 0.32, t1: 0.54, to: 0.3, lift: 0.07 },
+      { foot: 'Right', t0: 0.66, t1: 0.88, to: -0.1, lift: 0.05 },
+    ],
+    cost: 26,
+    damage: 16,
+    chainAt: 0.85,
+    next: 3,
+    twoHand: false,
+    wide: 6,
+    drop: 0.08,
+  },
+);
+
 const HEAVY = 2;
+/** The empty-handed set: jab, cross, power punch. */
+const JAB = 3;
+const POWER = 5;
 const STAMINA_MAX = 100;
 /** Stamina comes back this fast (per second), after a short pause. */
 const REGEN = 38;
@@ -217,6 +331,8 @@ export class Combat {
   /** Counts up with every attack started, so the hero can tell a new one began. */
   serial = 0;
   stamina = STAMINA_MAX;
+  /** No sword in hand: the fists are used. */
+  unarmed = false;
   readonly staminaMax = STAMINA_MAX;
   /** A press that came a little early, kept for the moment it can be used. */
   private buffered: Press = null;
@@ -256,8 +372,9 @@ export class Combat {
       const cur = this.attack;
       const heavy = this.buffered === 'heavy';
       let next = -1;
-      if (!cur) next = heavy ? HEAVY : 0;
-      else if (this.t >= cur.chainAt) next = heavy ? HEAVY : cur.heavy ? 0 : cur.next;
+      const [first, big] = this.unarmed ? [JAB, POWER] : [0, HEAVY];
+      if (!cur) next = heavy ? big : first;
+      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy ? first : cur.next;
       if (next >= 0 && this.stamina > 0) {
         this.start(next);
         this.buffered = null;
@@ -305,6 +422,7 @@ export interface Sample {
   wrist?: number[] | undefined;
   elbow?: number[] | undefined;
   lElbow?: number[] | undefined;
+  lWrist?: number[] | undefined;
 }
 
 export function sampleAttack(a: AttackDef, t: number, out: Sample) {
@@ -335,7 +453,7 @@ export function sampleAttack(a: AttackDef, t: number, out: Sample) {
   out.a = f(k0.a, k1.a, k2.a, k3.a);
   out.yaw = f(k0.yaw, k1.yaw, k2.yaw, k3.yaw);
   out.lean = f(k0.lean, k1.lean, k2.lean, k3.lean);
-  const vec = (name: 'dir' | 'wrist' | 'elbow' | 'lElbow') => {
+  const vec = (name: 'dir' | 'wrist' | 'elbow' | 'lElbow' | 'lWrist') => {
     const a1 = k1[name];
     const a2 = k2[name];
     if (!a1 || !a2) return undefined;
@@ -349,6 +467,7 @@ export function sampleAttack(a: AttackDef, t: number, out: Sample) {
   out.wrist = vec('wrist');
   out.elbow = vec('elbow');
   out.lElbow = vec('lElbow');
+  out.lWrist = vec('lWrist');
   return out;
 }
 
@@ -357,6 +476,7 @@ function copyKey(k: AttackKey, out: Sample) {
   out.wrist = k.wrist ? [...k.wrist] : undefined;
   out.elbow = k.elbow ? [...k.elbow] : undefined;
   out.lElbow = k.lElbow ? [...k.lElbow] : undefined;
+  out.lWrist = k.lWrist ? [...k.lWrist] : undefined;
   out.fist[0] = k.fist[0];
   out.fist[1] = k.fist[1];
   out.fist[2] = k.fist[2];

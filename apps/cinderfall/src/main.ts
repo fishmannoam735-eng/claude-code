@@ -50,8 +50,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack, draw or sheathe the sword'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · R: draw or sheathe the sword';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), draw or sheathe the sword'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -262,7 +262,8 @@ function combatStep(dt: number) {
   tmpMid.lerpVectors(bladeA, bladeB, 0.6);
   const a = c.attack;
   // The trail shows while the cut is live (a little either side of it).
-  const live = !!a && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
+  // (Not for a punch: no blade.)
+  const live = !!a && !a.unarmed && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
   trail.update(dt, live, bladeA, bladeB);
   if (c.canHit) {
     // Test the blade now, and the paths its tip and middle swept since the

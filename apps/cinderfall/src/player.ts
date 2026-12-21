@@ -71,10 +71,12 @@ export class Player {
     const amount = Math.min(Math.hypot(input.move.x, input.move.y), 1);
     // Attacks.
     const c = this.combat;
-    const press = input.consumeAttack();
-    // Draw or sheathe (not mid-swing); attacking with the sword sheathed draws it.
-    if (input.consumeToggle() && !c.attack && !this.heroAnim?.sheathing) this.armed = !this.armed;
-    if (press) this.armed = true;
+    // No attacks while the sword is going on or off the back.
+    const sheathing = !!this.heroAnim?.sheathing;
+    const press = sheathing ? (input.consumeAttack(), null) : input.consumeAttack();
+    // Draw or sheathe (not mid-swing). With the sword sheathed he fights with his fists.
+    if (input.consumeToggle() && !c.attack && !sheathing) this.armed = !this.armed;
+    c.unarmed = !this.armed;
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
