@@ -36,10 +36,12 @@ const CLIPS = {
   swordRun: ['Great_Sword_Run', 'cycle', undefined, true],
   // Played once (forward to sheathe on the back, backwards to draw).
   sheathe: ['Sheath_Great_Sword', 'once'],
-  // Empty-handed attacks, played once as filmed. Their feet already stand
-  // on the line of the punch (left foot forward), so no turn is taken out.
-  hook: ['Right_Hook', 'punch'],
-  uppercut: ['Uppercut', 'punch'],
+  // Attacks, played once as filmed. Their feet already stand on the line of
+  // the attack (left foot forward), so no turn is taken out.
+  swordLight: ['Sword_Light', 'attack'],
+  swordHeavy: ['Sword_Heavy', 'attack'],
+  hook: ['Right_Hook', 'attack'],
+  uppercut: ['Uppercut', 'attack'],
 };
 const FPS = 30;
 const FADE = 12;
@@ -88,7 +90,7 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
   // the feet travel decides it instead (the body can face off the line of
   // travel, as in the greatsword run): a planted foot slides straight back.
   let turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
-  if (kind === 'punch') turn = 0;
+  if (kind === 'attack') turn = 0;
   if (kind === 'cycle') {
     let dx = 0, dz = 0;
     for (const k of [I('LeftToeBase'), I('RightToeBase')]) {

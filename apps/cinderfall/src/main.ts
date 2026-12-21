@@ -242,12 +242,13 @@ function setRatio(r: number) {
 let hitStop = 0;
 const bladeA = new THREE.Vector3();
 const bladeB = new THREE.Vector3();
-const prevTip = new THREE.Vector3();
-const prevMid = new THREE.Vector3();
+/** Points along the blade, hilt to tip, and where they were last frame. */
+const SWEEP_K = [0, 0.25, 0.5, 0.75, 1];
+const sweepNow = SWEEP_K.map(() => new THREE.Vector3());
+const sweepPrev = SWEEP_K.map(() => new THREE.Vector3());
 const axA = new THREE.Vector3();
 const axB = new THREE.Vector3();
 const hitAt = new THREE.Vector3();
-const tmpMid = new THREE.Vector3();
 let hadBlade = false;
 const staminaEl = $('stamina-fill');
 const staminaBar = $('stamina');
@@ -259,7 +260,7 @@ function combatStep(dt: number) {
   burst.update(dt);
   if (!hero) return;
   hero.bladeSegment(bladeA, bladeB);
-  tmpMid.lerpVectors(bladeA, bladeB, 0.6);
+  SWEEP_K.forEach((k, i) => sweepNow[i].lerpVectors(bladeA, bladeB, k));
   const a = c.attack;
   // The trail shows while the cut is live (a little either side of it).
   // (Not for a punch: no blade.)
@@ -272,12 +273,14 @@ function combatStep(dt: number) {
     const r = dummy.radius;
     let d = segSegDist(bladeA, bladeB, axA, axB, hitAt);
     if (hadBlade && d > r) {
+      // A cut sweeps the whole blade, hilt to tip: test the path of each part.
       const p = new THREE.Vector3();
-      const d2 = segSegDist(prevTip, bladeB, axA, axB, p);
-      const d3 = segSegDist(prevMid, tmpMid, axA, axB, p.clone());
-      if (Math.min(d2, d3) < d) {
-        d = Math.min(d2, d3);
-        hitAt.copy(p);
+      for (let i = 0; i < SWEEP_K.length; i++) {
+        const di = segSegDist(sweepPrev[i], sweepNow[i], axA, axB, p);
+        if (di < d) {
+          d = di;
+          hitAt.copy(p);
+        }
       }
     }
     if (d <= r) {
@@ -291,8 +294,7 @@ function combatStep(dt: number) {
       player.shake = a!.heavy ? 0.09 : 0.04;
     }
   }
-  prevTip.copy(bladeB);
-  prevMid.copy(tmpMid);
+  sweepNow.forEach((v, i) => sweepPrev[i].copy(v));
   hadBlade = true;
 
   const f = Math.max(0, c.stamina) / c.staminaMax;

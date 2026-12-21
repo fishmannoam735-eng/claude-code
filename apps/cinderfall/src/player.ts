@@ -22,6 +22,9 @@ export class Player {
   shake = 0;
   private atkSerial = 0;
   private atkFacing = 0;
+  /** The attack clip travel already applied to the hero (for the attack numbered travelSerial). */
+  private travelSerial = -1;
+  private travelAt = 0;
 
   yaw = 0; // camera: 0 looks towards -z
   pitch = 0.16;
@@ -95,8 +98,17 @@ export class Player {
     this.vel.y += (tvz - this.vel.y) * Math.min(1, accel * dt);
     this.speed = this.vel.length();
 
-    // The swing carries the body forward a step.
-    const lunge = c.lungeSpeed();
+    // The swing carries the body forward a step, and an attack clip that
+    // leaps on carries the hero with it.
+    let lunge = c.lungeSpeed();
+    const a = c.attack;
+    if (a?.clip && this.heroAnim && dt > 0) {
+      const now = this.heroAnim.attackTravel(a.clip, c.t);
+      const was = c.serial === this.travelSerial ? this.travelAt : 0;
+      lunge += (now - was) / dt;
+      this.travelSerial = c.serial;
+      this.travelAt = now;
+    }
     const next = {
       x: this.pos.x + (this.vel.x + Math.sin(this.facing) * lunge) * dt,
       z: this.pos.z + (this.vel.y + Math.cos(this.facing) * lunge) * dt,

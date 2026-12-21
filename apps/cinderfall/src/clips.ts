@@ -54,6 +54,22 @@ export class Clip {
     return this.frames / this.fps;
   }
 
+  /**
+   * How far forward (character z, metres) the body has travelled `t`
+   * seconds in, from where it started: for an attack that carries the hero
+   * on (a leap) and does not come back. One that ends where it began
+   * travels nothing: it is played on the spot.
+   */
+  travel(t: number) {
+    const h = this.hips;
+    const last = (this.frames - 1) * 3 + 2;
+    if (Math.abs(h[last] - h[2]) < 0.2) return 0;
+    const f = Math.min(Math.max(t * this.fps, 0), this.frames - 1);
+    const i = Math.floor(f);
+    const j = Math.min(i + 1, this.frames - 1);
+    return h[i * 3 + 2] + (h[j * 3 + 2] - h[i * 3 + 2]) * (f - i) - h[2];
+  }
+
   /** The pose at `u` (0..1 through the loop), into `out` (one quaternion per joint) and `pos`. */
   sample(u: number, out: THREE.Quaternion[], pos: THREE.Vector3) {
     const f = (((u % 1) + 1) % 1) * this.frames;

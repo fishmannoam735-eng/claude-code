@@ -27,6 +27,9 @@ interface Joint {
 /** How far the grip runs diagonally across the palm (radians). */
 const GRIP_DIAG = (20 * Math.PI) / 180;
 
+const _rollQ = new THREE.Quaternion();
+const _rollAxis = new THREE.Vector3();
+
 export class Hero {
   readonly root = new THREE.Group();
   private model: THREE.Object3D | null = null;
@@ -500,8 +503,8 @@ export class Hero {
     if (this.mocap) this.applyClips(speed, dt, 1 - aw);
 
     if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = atk.unarmed ? smooth01(aw * 2) : 0;
-    const punch = this.combat?.attack?.clip ? this.mocap?.clips.get(this.combat.attack.clip) : undefined;
-    if (atk.unarmed && aw > 0.001 && punch) this.applyPunchClip(punch, aw);
+    const clip = this.combat?.attack?.clip ? this.mocap?.clips.get(this.combat.attack.clip) : undefined;
+    if (aw > 0.001 && clip) this.applyAttackClip(clip, aw);
     else if (atk.unarmed && aw > 0.001) this.applyFistArms();
     else if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
@@ -1039,16 +1042,25 @@ export class Hero {
     }
   }
 
-  /** The punch clip playing (and how far in, and how much), to blend out of when the next one chains on. */
+  /** The attack clip playing (and how far in, and how much), to blend out of when the next one chains on. */
   private punch: { clip: Clip; t: number; w: number; serial: number } | null = null;
   private punchFrom: { clip: Clip; t: number } | null = null;
 
   /**
-   * A punch played from its motion-captured clip, whole body, by weight `w`.
-   * Chained onto another punch, the first moments blend from where the
+   * How far forward the attack clip `name` has carried the body `t` seconds
+   * in. The player moves the hero on by this, and the clip's body is drawn
+   * that much less far ahead, so the feet stay where the clip puts them.
+   */
+  attackTravel(name: string, t: number) {
+    return this.mocap?.clips.get(name)?.travel(t) ?? 0;
+  }
+
+  /**
+   * An attack played from its motion-captured clip, whole body, by weight
+   * `w`. Chained onto another, the first moments blend from where the
    * last one had got to (it carries on underneath), so there is no jump.
    */
-  private applyPunchClip(clip: Clip, w: number) {
+  private applyAttackClip(clip: Clip, w: number) {
     const c = this.combat!;
     const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, 0.999), P, X);
     if (!this.punch || this.punch.serial !== c.serial) {
@@ -1061,6 +1073,7 @@ export class Hero {
     const P = this.clipPose[6];
     const X = this.clipPos[6];
     at(clip, c.t, P, X);
+    X.z -= clip.travel(c.t);
     const from = this.punchFrom;
     if (from) {
       const k = smooth01(c.t / 0.15);
@@ -1068,6 +1081,7 @@ export class Hero {
         const P2 = this.clipPose[7];
         const X2 = this.clipPos[7];
         at(from.clip, from.t + c.t, P2, X2);
+        X2.z -= from.clip.travel(from.t);
         for (let i = 0; i < P.length; i++) P[i].copy(P2[i].slerp(P[i], k));
         X.copy(X2.lerp(X, k));
       } else this.punchFrom = null;
@@ -1075,6 +1089,13 @@ export class Hero {
     const bones = this.clipBones;
     for (let k = 0; k < bones.length; k++) bones[k].quaternion.slerp(P[k], w);
     if (this.model) this.model.position.lerp(X, w);
+    const roll = c.attack?.wristRoll;
+    const hand = this.joints.get('RightHand')?.bone;
+    if (roll && hand) {
+      // Turn the hand about the forearm (its own position is along it, in the forearm's space).
+      _rollQ.setFromAxisAngle(_rollAxis.copy(hand.position).normalize(), THREE.MathUtils.degToRad(roll) * w);
+      hand.quaternion.premultiply(_rollQ);
+    }
   }
 
   /**
