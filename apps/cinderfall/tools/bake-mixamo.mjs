@@ -103,8 +103,21 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
     const body = ['Hips', 'Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
       'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'].map(I);
     const off = frames.reduce((a, f) => a + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
-    const sq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -off);
-    frames = frames.map((f) => ({ q: f.q.map((q, k) => (body.includes(k) ? sq.clone().multiply(q) : q)), p: f.p }));
+    // Turned about his own spine (hips to chest), not the vertical: he leans
+    // into the run, and a turn about the vertical would swing that lean to
+    // the side.
+    frames = frames.map((f) => {
+      const axis = f.p[I('Spine2')].clone().sub(f.p[I('Hips')]).normalize();
+      const sq = new THREE.Quaternion().setFromAxisAngle(axis, -off);
+      return { q: f.q.map((q, k) => (body.includes(k) ? sq.clone().multiply(q) : q)), p: f.p };
+    });
+    // Then stand the chest up sideways: whatever side tilt is left, on
+    // average over the cycle, is taken out (he leans forward, not over).
+    const up = frames.reduce((a, f) => a.add(new THREE.Vector3(0, 1, 0).applyQuaternion(f.q[I('Spine2')])), new THREE.Vector3());
+    const tilt = Math.atan2(up.x, up.y);
+    const st = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
+    frames = frames.map((f) => ({ q: f.q.map((q, k) => (body.includes(k) ? st.clone().multiply(q) : q)), p: f.p }));
+    console.log(`${name.padEnd(10)} side tilt removed ${(tilt * 180 / Math.PI).toFixed(1)}°`);
     console.log(`${name.padEnd(10)} body squared up by ${(-off * 180 / Math.PI).toFixed(0)}°`);
   }
   let speed = 0;
