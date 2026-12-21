@@ -373,8 +373,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb to move · right thumb to look · buttons on the right: light and heavy attack, Sword to draw or sheathe'
-    : 'WASD move · Shift run · mouse look · left click light attack · right click heavy attack · R draw or sheathe';
+    ? 'Left thumb: move · right thumb: look · Roll to dodge · Sword to draw or sheathe'
+    : 'WASD move · Shift run · Space roll · mouse look · left click light attack · right click heavy attack · R draw or sheathe';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);

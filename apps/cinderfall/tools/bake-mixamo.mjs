@@ -42,6 +42,10 @@ const CLIPS = {
   swordHeavy: ['Sword_Heavy', 'attack'],
   hook: ['Right_Hook', 'attack'],
   uppercut: ['Uppercut', 'attack'],
+  // Dodge rolls, from standing or walking and from a run. Mixamo's "in
+  // place" takes their travel out only in part: it is put back (see below).
+  roll: ['Stand_Roll', 'roll'],
+  sprintRoll: ['Sprint_Roll', 'roll'],
 };
 const FPS = 30;
 const FADE = 12;
@@ -90,7 +94,7 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
   // the feet travel decides it instead (the body can face off the line of
   // travel, as in the greatsword run): a planted foot slides straight back.
   let turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
-  if (kind === 'attack') turn = 0;
+  if (kind === 'attack' || kind === 'roll') turn = 0;
   if (kind === 'cycle') {
     let dx = 0, dz = 0;
     for (const k of [I('LeftToeBase'), I('RightToeBase')]) {
@@ -157,6 +161,35 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
     }
     sp.sort((a, b) => a - b);
     speed = sp[Math.floor(sp.length / 2)];
+  } else if (kind === 'roll') {
+    // Put the travel back. While a foot is planted it should stay still, so
+    // however far it slides back, the body really went forward. In the air
+    // (the roll itself, on the back and shoulders) the rate goes smoothly
+    // from the one before to the one after.
+    const feet = ['LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'].map(I);
+    const minY = feet.map((k) => Math.min(...frames.map((f) => f.p[k].y)));
+    const rate = frames.slice(0, -1).map((f, i) => {
+      const g = frames[i + 1];
+      const d = feet.filter((k, j) => f.p[k].y < minY[j] + 4 && g.p[k].y < minY[j] + 4).map((k) => f.p[k].z - g.p[k].z);
+      return d.length ? d.reduce((a, b) => a + b, 0) / d.length : null;
+    });
+    // The first and last planted steps hold out to the ends.
+    const known = rate.map((r, i) => (r === null ? -1 : i)).filter((i) => i >= 0);
+    const filled = rate.map((r, i) => {
+      if (r !== null) return r;
+      const a = known.filter((k) => k < i).pop(), b = known.find((k) => k > i);
+      if (a === undefined) return rate[b];
+      if (b === undefined) return rate[a];
+      return rate[a] + ((rate[b] - rate[a]) * (i - a)) / (b - a);
+    });
+    let c = 0;
+    const H0 = I('Hips');
+    frames = frames.map((f, i) => {
+      if (i > 0) c += filled[i - 1];
+      return { q: f.q, p: f.p.map((p) => p.clone().add(new THREE.Vector3(0, 0, c))) };
+    });
+    const air = rate.filter((r) => r === null).length;
+    console.log(`${name.padEnd(10)} travel ${(frames[frames.length - 1].p[H0].z - frames[0].p[H0].z).toFixed(0)} cm, ${air} of ${rate.length} steps in the air`);
   } else if (kind === 'idle') {
     // Loop: the frames after the window's end fade into its start.
     const end = win ?? frames.length - FADE;

@@ -80,11 +80,15 @@ export class Player {
     // Draw or sheathe (not mid-swing). With the sword sheathed he fights with his fists.
     if (input.consumeToggle() && !c.attack && !sheathing) this.armed = !this.armed;
     c.unarmed = !this.armed;
+    c.running = input.run && this.speed > (GAIT.plain.walk + GAIT.sword.run) / 2;
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
       // Swing the way the stick or keys point; standing still, the way the camera looks.
       this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
+      // A roll goes the way the stick points (standing still, straight on),
+      // and turns him that way at once.
+      if (c.attack?.dodge) this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
     }
     const busy = c.busy;
     const g = this.armed ? GAIT.sword : GAIT.plain;
@@ -103,7 +107,7 @@ export class Player {
     let lunge = c.lungeSpeed();
     const a = c.attack;
     if (a?.clip && this.heroAnim && dt > 0) {
-      const now = this.heroAnim.attackTravel(a.clip, c.t);
+      const now = this.heroAnim.attackTravel(a, c.t);
       const was = c.serial === this.travelSerial ? this.travelAt : 0;
       lunge += (now - was) / dt;
       this.travelSerial = c.serial;

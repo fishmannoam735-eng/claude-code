@@ -11,7 +11,7 @@ export class Input {
   look = { x: 0, y: 0 };
   readonly touch = isTouchDevice();
   /** An attack button pressed since the last frame. */
-  private press: 'light' | 'heavy' | null = null;
+  private press: 'light' | 'heavy' | 'roll' | null = null;
   /** Draw/sheathe pressed since the last frame. */
   private toggle = false;
   private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
@@ -34,6 +34,7 @@ export class Input {
       if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
+      if (!e.repeat && e.code === 'Space') this.press = 'roll';
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
@@ -84,6 +85,7 @@ export class Input {
     for (const [id, kind] of [
       ['atk-light', 'light'],
       ['atk-heavy', 'heavy'],
+      ['atk-roll', 'roll'],
     ] as const) {
       const el = document.getElementById(id);
       el?.addEventListener('pointerdown', (e) => {

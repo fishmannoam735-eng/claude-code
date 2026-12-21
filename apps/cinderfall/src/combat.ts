@@ -65,6 +65,14 @@ export interface AttackDef {
    * blade trails through the body and the legs.
    */
   wristRoll?: number;
+  /** A dodge roll, not an attack: it never hits, and leaves the sword where it is. */
+  dodge?: boolean;
+  /** How fast the clip plays (1 = as filmed). */
+  rate?: number;
+  /** Seconds after which he can walk again (default: just before the end). */
+  free?: number;
+  /** While nothing can hurt him (seconds into it). */
+  iframes?: [number, number];
   /** Elbows kept forward (two-handed overhead) rather than out to the side. */
   elbowsForward?: boolean;
   /** Legs opened out into a wide stance, degrees each side. */
@@ -126,6 +134,55 @@ export const ATTACKS: AttackDef[] = [
     twoHand: false,
     drop: 0,
   },
+  {
+    // Dodge roll from standing or walking: a dive forward over the shoulder
+    // and up again, about four metres. Played a little faster than filmed.
+    name: 'roll',
+    heavy: false,
+    dodge: true,
+    clip: 'roll',
+    rate: 1.3,
+    dur: 1.82,
+    free: 1.45,
+    iframes: [0.3, 0.9],
+    ahead: [0, 0, 1],
+    side: [1, 0, 0],
+    edge: 1,
+    keys: [still(0.06), still(1.6)],
+    hit: [-1, -1],
+    lunge: [0, 0.1, 0],
+    steps: [],
+    cost: 20,
+    damage: 0,
+    chainAt: 1.3,
+    next: 0,
+    twoHand: false,
+    drop: 0,
+  },
+  {
+    // From a run: straight on into the roll and up running, six metres.
+    name: 'sprint roll',
+    heavy: false,
+    dodge: true,
+    clip: 'sprintRoll',
+    rate: 1,
+    dur: 1.17,
+    free: 0.95,
+    iframes: [0.08, 0.62],
+    ahead: [0, 0, 1],
+    side: [1, 0, 0],
+    edge: 1,
+    keys: [still(0.04), still(1.0)],
+    hit: [-1, -1],
+    lunge: [0, 0.1, 0],
+    steps: [],
+    cost: 20,
+    damage: 0,
+    chainAt: 0.85,
+    next: 0,
+    twoHand: false,
+    drop: 0,
+  },
 ];
 
 // Empty-handed: Mixamo's boxing clips, the same way.
@@ -150,7 +207,7 @@ ATTACKS.push(
     cost: 12,
     damage: 8,
     chainAt: 0.62,
-    next: 2,
+    next: 4,
     twoHand: false,
     drop: 0,
   },
@@ -173,16 +230,19 @@ ATTACKS.push(
     cost: 26,
     damage: 16,
     chainAt: 0.95,
-    next: 2,
+    next: 4,
     twoHand: false,
     drop: 0,
   },
 );
 
 const HEAVY = 1;
+/** Dodge rolls: from standing or walking, and from a run. */
+const ROLL = 2;
+const SPRINT_ROLL = 3;
 /** The empty-handed set: hook (light), uppercut (heavy). */
-const JAB = 2;
-const POWER = 3;
+const JAB = 4;
+const POWER = 5;
 const STAMINA_MAX = 100;
 /** How long a press is remembered (seconds): while an attack runs, and otherwise. */
 const BUFFER_HELD = 1.2;
@@ -191,7 +251,7 @@ const BUFFER = 0.6;
 const REGEN = 38;
 const REGEN_DELAY = 0.7;
 
-export type Press = 'light' | 'heavy' | null;
+export type Press = 'light' | 'heavy' | 'roll' | null;
 
 export class Combat {
   /** Index into ATTACKS of the swing under way, or -1. */
@@ -203,6 +263,8 @@ export class Combat {
   stamina = STAMINA_MAX;
   /** No sword in hand: the fists are used. */
   unarmed = false;
+  /** Running (set each frame): a roll then is the sprinting one. */
+  running = false;
   readonly staminaMax = STAMINA_MAX;
   /** A press that came a little early, kept for the moment it can be used. */
   private buffered: Press = null;
@@ -218,7 +280,13 @@ export class Combat {
   /** True while the hero is committed to a swing (cannot walk or turn freely). */
   get busy(): boolean {
     const a = this.attack;
-    return !!a && this.t < a.dur - 0.12;
+    return !!a && this.t < (a.free ?? a.dur - 0.12);
+  }
+
+  /** Mid-roll, where no blow can land. */
+  get invulnerable(): boolean {
+    const f = this.attack?.iframes;
+    return !!f && this.t >= f[0] && this.t <= f[1];
   }
 
   update(dt: number, press: Press) {
@@ -246,8 +314,10 @@ export class Combat {
       const heavy = this.buffered === 'heavy';
       let next = -1;
       const [first, big] = this.unarmed ? [JAB, POWER] : [0, HEAVY];
-      if (!cur) next = heavy ? big : first;
-      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy ? first : cur.next;
+      if (this.buffered === 'roll') {
+        if (!cur || this.t >= cur.chainAt) next = this.running ? SPRINT_ROLL : ROLL;
+      } else if (!cur) next = heavy ? big : first;
+      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy || cur.dodge ? first : cur.next;
       if (next >= 0 && this.stamina > 0) {
         this.start(next);
         this.buffered = null;

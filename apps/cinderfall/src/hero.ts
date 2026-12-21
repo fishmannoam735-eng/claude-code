@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildSword, HAND_AT, GUARD_UNDER, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
-import { type Sample, sampleAttack, travelAt, type Combat } from './combat';
+import { type Sample, sampleAttack, travelAt, type Combat, type AttackDef } from './combat';
 import { Mocap, type MocapFile, type Clip, GAIT } from './clips';
 
 // The hero: the 3D model made from your A-pose picture. Idle, walk and run
@@ -28,6 +28,12 @@ interface Joint {
 const GRIP_DIAG = (20 * Math.PI) / 180;
 
 const _rollQ = new THREE.Quaternion();
+const _tuckQ = new THREE.Quaternion();
+const _tuckI = new THREE.Quaternion();
+const _tuckP = new THREE.Quaternion();
+const _tuckH = new THREE.Vector3();
+const _tuckT = new THREE.Vector3();
+const _tuckC = new THREE.Vector3();
 const _rollAxis = new THREE.Vector3();
 
 export class Hero {
@@ -513,6 +519,57 @@ export class Hero {
     // After the arm is posed, so the sword changes hands where the hand really is.
     this.placeSword(dt);
     this.glideSword(dt);
+    this.tuckSword(dt, this.combat?.attack?.dodge ? aw : 0);
+  }
+
+  /** How the sword is turned in the fist while rolling (character space), eased. */
+  private rollTilt = new THREE.Quaternion();
+
+  /**
+   * Rolling with the sword drawn: the clip's hand would drive a metre of
+   * blade into the ground and through his own body. So, as he goes low, it
+   * pivots in the fist to point out from the body and upwards, its tip
+   * kept above the ground, by weight `w` (and eased, so it never snaps).
+   */
+  private tuckSword(dt: number, w: number) {
+    const hand = this.swordHand;
+    const hips = this.joints.get('Hips')?.bone;
+    if (!hand || !hips || !this.swordInHand || this.swordMove) {
+      this.rollTilt.identity();
+      return;
+    }
+    const target = _tuckQ.identity();
+    this.sword.quaternion.copy(hand.quat);
+    if (w > 0.001) {
+      this.root.updateMatrixWorld(true);
+      const H = this.cPos(this.sword, _tuckH);
+      const tip = this.root.worldToLocal(this.sword.localToWorld(_tuckT.set(0, GRIP_LEN / 2 + 0.018 + BLADE_LEN, 0)));
+      const L = tip.distanceTo(H);
+      const b = tip.sub(H).normalize();
+      // Away from the middle of the body, and up: only as the body goes
+      // low (upright, the clip's own way of holding it is right).
+      const hc = this.cPos(hips, _tuckC);
+      const rest = this.legs?.rest ?? 0.95;
+      const low = smooth01((0.85 * rest - hc.y) / (0.3 * rest));
+      const want = H.clone().sub(hc).normalize();
+      want.y += 0.6;
+      want.normalize().multiplyScalar(low).addScaledVector(b, 1 - low).normalize();
+      // The tip stays 8 cm above the ground.
+      const minY = Math.min(1, (0.08 - H.y) / L);
+      if (want.y < minY) {
+        const flat = Math.hypot(want.x, want.z) || 1;
+        const k = Math.sqrt(Math.max(0, 1 - minY * minY)) / flat;
+        want.set(want.x * k, minY, want.z * k);
+      }
+      target.setFromUnitVectors(b, want);
+      target.slerp(_tuckI, 1 - w);
+    }
+    if (dt > 0) this.rollTilt.slerp(target, 1 - Math.exp(-25 * dt));
+    else this.rollTilt.copy(target);
+    if (this.rollTilt.w > 0.99999) return;
+    // A character-space turn of the sword, into the hand's own space.
+    const hq = this.cQuat(this.sword.parent!, _tuckP);
+    this.sword.quaternion.copy(hq.clone().invert().multiply(this.rollTilt).multiply(hq).multiply(hand.quat));
   }
 
   // ------------------------------------------------------------ clips
@@ -596,7 +653,7 @@ export class Hero {
     const atk = this.combat?.attack;
     if (atk) {
       this.sheath = null;
-      if (!atk.unarmed && !this.swordInHand) this.moveSword(true, false);
+      if (!atk.unarmed && !atk.dodge && !this.swordInHand) this.moveSword(true, false);
       return;
     }
     if (!this.sheath && this.armed !== this.swordInHand) this.sheath = { draw: this.armed, u: 0 };
@@ -1051,8 +1108,8 @@ export class Hero {
    * in. The player moves the hero on by this, and the clip's body is drawn
    * that much less far ahead, so the feet stay where the clip puts them.
    */
-  attackTravel(name: string, t: number) {
-    return this.mocap?.clips.get(name)?.travel(t) ?? 0;
+  attackTravel(a: AttackDef, t: number) {
+    return (a.clip && this.mocap?.clips.get(a.clip)?.travel(t * (a.rate ?? 1))) || 0;
   }
 
   /**
@@ -1068,19 +1125,21 @@ export class Hero {
       this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t } : null;
       this.punch = { clip, t: 0, w, serial: c.serial };
     }
-    this.punch.t = c.t;
+    // The clip's own time (some play faster than filmed).
+    const ct = c.t * (c.attack?.rate ?? 1);
+    this.punch.t = ct;
     this.punch.w = w;
     const P = this.clipPose[6];
     const X = this.clipPos[6];
-    at(clip, c.t, P, X);
-    X.z -= clip.travel(c.t);
+    at(clip, ct, P, X);
+    X.z -= clip.travel(ct);
     const from = this.punchFrom;
     if (from) {
       const k = smooth01(c.t / 0.15);
       if (k < 1) {
         const P2 = this.clipPose[7];
         const X2 = this.clipPos[7];
-        at(from.clip, from.t + c.t, P2, X2);
+        at(from.clip, from.t + ct, P2, X2);
         X2.z -= from.clip.travel(from.t);
         for (let i = 0; i < P.length; i++) P[i].copy(P2[i].slerp(P[i], k));
         X.copy(X2.lerp(X, k));
@@ -1089,6 +1148,18 @@ export class Hero {
     const bones = this.clipBones;
     for (let k = 0; k < bones.length; k++) bones[k].quaternion.slerp(P[k], w);
     if (this.model) this.model.position.lerp(X, w);
+    if (c.attack?.dodge && this.model) {
+      // Over the shoulder, not through the ground: the knight is built a
+      // little differently from the filmed body, so lift him where his
+      // head, shoulders or back would go into it.
+      this.model.updateMatrixWorld(true);
+      let low = 9;
+      for (const n of ['Head', 'neck', 'Spine02', 'Spine', 'Hips', 'LeftArm', 'RightArm']) {
+        const b = this.joints.get(n)?.bone;
+        if (b) low = Math.min(low, this.cPos(b, _tuckC).y);
+      }
+      this.model.position.y += Math.max(0, 0.13 - low) * w;
+    }
     const roll = c.attack?.wristRoll;
     const hand = this.joints.get('RightHand')?.bone;
     if (roll && hand) {
