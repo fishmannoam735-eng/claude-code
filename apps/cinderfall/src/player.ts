@@ -73,6 +73,22 @@ export class Player {
    * A blow from `from` (world position). Mid-roll nothing lands. Returns
    * true if it hurt him.
    */
+  /** Step out of another body standing at (x, z), to `gap` centre to centre. */
+  keepFrom(x: number, z: number, gap: number) {
+    const dx = this.pos.x - x;
+    const dz = this.pos.z - z;
+    const d = Math.hypot(dx, dz);
+    if (d >= gap) return;
+    // Exactly on top: out the way he faces back.
+    const ux = d > 1e-4 ? dx / d : -Math.sin(this.facing);
+    const uz = d > 1e-4 ? dz / d : -Math.cos(this.facing);
+    const next = { x: x + ux * gap, z: z + uz * gap };
+    colliders.resolve(next, RADIUS);
+    this.pos.set(next.x, heightAt(next.x, next.z), next.z);
+    this.hero.position.x = next.x;
+    this.hero.position.z = next.z;
+  }
+
   hurt(damage: number, from: THREE.Vector3): boolean {
     if (!this.alive || this.combat.invulnerable) return false;
     this.hp = Math.max(0, this.hp - damage);

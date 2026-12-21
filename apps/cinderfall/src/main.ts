@@ -10,7 +10,7 @@ import { Input } from './input';
 import { Player } from './player';
 import { buildPost, type Post } from './post';
 import { Dummy, Burst, Trail, segSegDist } from './arena';
-import { Enemy } from './enemy';
+import { Enemy, BODY_GAP } from './enemy';
 import { START } from './terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -258,6 +258,21 @@ const bladeA = new THREE.Vector3();
 const bladeB = new THREE.Vector3();
 /** Points along the blade, hilt to tip, and where they were last frame. */
 const SWEEP_K = [0, 0.25, 0.5, 0.75, 1];
+/**
+ * Pressed up close the arm is already past the other body when the blade
+ * comes round, so the blade alone would miss: while a cut is live, anyone
+ * standing within arm's reach in front of the one cutting is struck.
+ */
+const CLOSE = 1.35;
+function closeIn(from: THREE.Vector3, facing: number, to: THREE.Vector3) {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const d = Math.hypot(dx, dz);
+  if (d > CLOSE) return false;
+  if (d < 1e-4) return true;
+  // Within 60 degrees either side of where he faces.
+  return (dx * Math.sin(facing) + dz * Math.cos(facing)) / d > 0.5;
+}
 const sweepNow = SWEEP_K.map(() => new THREE.Vector3());
 const sweepPrev = SWEEP_K.map(() => new THREE.Vector3());
 const axA = new THREE.Vector3();
@@ -285,6 +300,8 @@ function enemyStep(dt: number) {
   if (player.respawned) enemy?.reset();
   if (enemy) {
     enemy.update(dt, player);
+    // Neither walks, rolls nor lunges into the other.
+    if (enemy.alive && player.alive) player.keepFrom(enemy.pos.x, enemy.pos.z, BODY_GAP);
     const dmg = enemy.swingLive;
     if (enemy.bladeSegment(eA, eB)) {
       SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
@@ -295,7 +312,7 @@ function enemyStep(dt: number) {
         const r = 0.36;
         let d = segSegDist(eA, eB, pA, pB, hitAt);
         if (eHad) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(ePrev[i], eNow[i], pA, pB, hitAt));
-        if (d <= r) {
+        if (d <= r || closeIn(enemy.pos, enemy.facing, player.pos)) {
           // Mid-roll the blade passes through him; the swing is spent all the same.
           enemy.landed();
           if (player.hurt(dmg, enemy.pos)) {
@@ -351,7 +368,7 @@ function combatStep(dt: number) {
           }
         }
       }
-      if (d > r) continue;
+      if (d > r && !closeIn(player.pos, player.facing, tg.base)) continue;
       c.hitDone = true;
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());

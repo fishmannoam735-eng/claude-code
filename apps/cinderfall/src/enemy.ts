@@ -25,6 +25,8 @@ const RADIUS = 0.4;
 const WALK = 1.41; // the clips' own ground speeds, so the feet do not slide
 const RUN = 3.86;
 const MAX_HP = 100;
+/** Centre to centre, he and the hero never come closer: shield and shoulders do not pass into each other. */
+export const BODY_GAP = 1.0;
 
 type State = 'guard' | 'chase' | 'swing' | 'stagger' | 'dead' | 'return';
 
@@ -51,7 +53,7 @@ export class Enemy {
   private swingHit: boolean[] = [];
   private cooldown = 0;
   private deadFor = 0;
-  private facing = 0;
+  facing = 0;
   readonly pos = new THREE.Vector3();
   private home = new THREE.Vector3();
   private homeFacing = 0;
@@ -280,9 +282,9 @@ export class Enemy {
     const sx = next.x - hero.pos.x;
     const sz = next.z - hero.pos.z;
     const sd = Math.hypot(sx, sz);
-    if (hero.alive && this.alive && sd < 0.85 && sd > 1e-4) {
-      next.x = hero.pos.x + (sx / sd) * 0.85;
-      next.z = hero.pos.z + (sz / sd) * 0.85;
+    if (hero.alive && this.alive && sd < BODY_GAP && sd > 1e-4) {
+      next.x = hero.pos.x + (sx / sd) * BODY_GAP;
+      next.z = hero.pos.z + (sz / sd) * BODY_GAP;
     }
     this.pos.set(next.x, heightAt(next.x, next.z), next.z);
 
