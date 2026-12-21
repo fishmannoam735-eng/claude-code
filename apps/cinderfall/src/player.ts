@@ -107,6 +107,25 @@ export class Player {
   }
 
   /**
+   * How far to step in (metres) so a fist swung along `dir` reaches an
+   * enemy in front: the nearest live one within 2.4 m and 50 degrees of it,
+   * brought to 1.1 m (never past the bodies' gap).
+   */
+  private stepIn(dir: number) {
+    const fx = Math.sin(dir);
+    const fz = Math.cos(dir);
+    let best = Infinity;
+    for (const t of this.lockables) {
+      if (!t.alive) continue;
+      const dx = t.pos.x - this.pos.x;
+      const dz = t.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 2.4 && d > 1e-3 && (dx * fx + dz * fz) / d > 0.64) best = Math.min(best, d);
+    }
+    return best === Infinity ? 0 : THREE.MathUtils.clamp(best - 1.1, 0, 0.9);
+  }
+
+  /**
    * The target to lock on to: the nearest live one in reach, favouring
    * the ones in front of the camera (one behind counts as twice as far).
    */
@@ -222,6 +241,8 @@ export class Player {
       this.atkFacing = this.locked
         ? Math.atan2(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z)
         : amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
+      // A punch steps in on an enemy just out of a fist's reach.
+      if (c.attack?.unarmed) c.reach = this.stepIn(this.atkFacing);
       // A roll goes the way the stick points (standing still, straight on),
       // and turns him that way at once.
       if (c.attack?.dodge) this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;

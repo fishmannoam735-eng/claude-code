@@ -52,6 +52,7 @@ export class Enemy {
   private staggerFor = 0.62;
   private flinches = 0;
   private sinceFlinch = 99;
+  private armour = 0;
   /** Which of the swing's cuts have landed. */
   private swingHit: boolean[] = [];
   private cooldown = 0;
@@ -178,12 +179,15 @@ export class Enemy {
       return true;
     }
     // Every blow tells: he reels, and a swing he was in is lost. But after
-    // three flinches close together he digs in and swings through the next
+    // three flinches close together he shrugs off the next and carries on
     // (poise), so he cannot be kept reeling for ever.
     if (this.sinceFlinch > 2.5) this.flinches = 0;
-    const poised = this.state === 'swing' && this.flinches >= 3;
-    if (poised) this.flinches = 0;
-    else {
+    if (this.flinches >= 3) {
+      // Dug in: blows do not stop him for a moment, long enough to answer.
+      this.flinches = 0;
+      this.armour = 1.2;
+    }
+    if (this.armour <= 0) {
       this.flinches++;
       this.sinceFlinch = 0;
       this.state = 'stagger';
@@ -201,6 +205,7 @@ export class Enemy {
     this.t += dt;
     this.cooldown -= dt;
     this.sinceFlinch += dt;
+    this.armour -= dt;
     this.flash = Math.max(0, this.flash - dt * 5);
     for (const m of this.mats) m.emissiveIntensity = this.flash * 0.35;
 

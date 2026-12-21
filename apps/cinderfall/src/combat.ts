@@ -339,20 +339,30 @@ export class Combat {
     this.t = 0;
     this.serial++;
     this.hitDone = false;
+    this.reach = 0;
     // As in the genre: you can swing with a little stamina left, going below zero.
     this.stamina = Math.max(-20, this.stamina - ATTACKS[i].cost);
     this.sinceSpend = 0;
   }
 
+  /**
+   * Extra step in (metres) for this swing, set as it starts: a punch closes
+   * on an enemy standing just out of reach, before the fist arrives.
+   */
+  reach = 0;
+
   /** Forward speed (m/s) the swing carries the body at this moment. */
   lungeSpeed(): number {
     const a = this.attack;
     if (!a) return 0;
-    const [t0, t1, d] = a.lunge;
-    if (this.t < t0 || this.t > t1) return 0;
-    const u = (this.t - t0) / (t1 - t0);
     // A bell-shaped push whose area is exactly d.
-    return ((d / (t1 - t0)) * (1 - Math.cos(u * Math.PI * 2))) as number;
+    const bell = (t0: number, t1: number, d: number) => {
+      if (d === 0 || this.t < t0 || this.t > t1) return 0;
+      const u = (this.t - t0) / (t1 - t0);
+      return (d / (t1 - t0)) * (1 - Math.cos(u * Math.PI * 2));
+    };
+    const [t0, t1, d] = a.lunge;
+    return bell(t0, t1, d) + bell(0.02, Math.max(0.12, a.hit[0]), this.reach);
   }
 
   get canHit(): boolean {
