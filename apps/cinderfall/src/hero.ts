@@ -24,6 +24,9 @@ interface Joint {
   parentRestInv: THREE.Quaternion;
 }
 
+/** How far the grip runs diagonally across the palm (radians). */
+const GRIP_DIAG = (20 * Math.PI) / 180;
+
 export class Hero {
   readonly root = new THREE.Group();
   private model: THREE.Object3D | null = null;
@@ -41,6 +44,8 @@ export class Hero {
   /** Leg bone lengths and rest directions (side view), measured once. */
   private legs: Record<'Left' | 'Right', LegGeom> & { rest: number } | null = null;
   private swordWrist = new THREE.Quaternion();
+  /** How far the carry would bend the wrist sideways (degrees; at most 30 is used), for checking. */
+  wristBend = 0;
   private tmpV = new THREE.Vector3();
 
   /** The fight state; while it holds a swing, the arms and body follow it. */
@@ -1194,7 +1199,12 @@ export class Hero {
     }
     // Sword axes in the hand bone's space: blade along the bar towards the
     // thumb, edges in line with the fingers.
+    // The grip runs a little diagonally across the palm, as a real sword's
+    // does (from the index knuckle to the heel of the hand): the blade tilts
+    // towards the fingers' end, so it points down without the wrist bending.
     const y = grip.axis.clone();
+    const tilt = new THREE.Quaternion().setFromAxisAngle(y.clone().cross(grip.along).normalize(), GRIP_DIAG);
+    y.applyQuaternion(tilt);
     const x = grip.along.clone().addScaledVector(y, -grip.along.dot(y)).normalize();
     const z = new THREE.Vector3().crossVectors(x, y);
     this.sword.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
@@ -1225,7 +1235,23 @@ export class Hero {
     // As a swordsman carries a long sword at rest: blade forward and down at
     // about 42°, angled a little out to the side (about 15°).
     const want = new THREE.Vector3(-0.19, -0.67, 0.72).normalize();
-    const delta = new THREE.Quaternion().setFromUnitVectors(wNow, want);
+    // Most of the turn is the forearm rolling (about its own length), which
+    // leaves the wrist straight; only what that can't reach is a bend, and
+    // that one sideways, towards the little finger, as a hand holding a
+    // sword tilts. (The shortest turn bent the hand in towards the thigh.)
+    const F = this.cPos(handJ.bone, new THREE.Vector3()).sub(this.cPos(foreJ!.bone, new THREE.Vector3())).normalize();
+    const flat = (v: THREE.Vector3) => v.clone().addScaledVector(F, -v.dot(F)).normalize();
+    const a0 = flat(wNow), a1 = flat(want);
+    const roll = Math.atan2(a0.clone().cross(a1).dot(F), a0.dot(a1));
+    const rollQ = new THREE.Quaternion().setFromAxisAngle(F, roll);
+    // A wrist tilts that way about 30° at most: the blade points down only
+    // as far as that allows.
+    const bendQ = new THREE.Quaternion().setFromUnitVectors(wNow.clone().applyQuaternion(rollQ), want);
+    const full = 2 * Math.acos(Math.min(1, Math.abs(bendQ.w)));
+    const MAX_BEND = (30 * Math.PI) / 180;
+    if (full > MAX_BEND) bendQ.copy(new THREE.Quaternion().slerp(bendQ, MAX_BEND / full));
+    this.wristBend = (full * 180) / Math.PI;
+    const delta = bendQ.multiply(rollQ);
     const restQ = handJ.parentRest.clone().multiply(handJ.rest);
     const P = handQ.clone().multiply(restQ.clone().invert());
     this.swordWrist.copy(P.clone().invert().multiply(delta).multiply(P));
