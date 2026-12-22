@@ -176,6 +176,6 @@ export class Mocap {
 
 /** Walking and running speeds, metres per second: sheathed, and with the sword drawn (a heavier gait). */
 export const GAIT = {
-  plain: { walk: 1.55, run: 4.8 },
-  sword: { walk: 1.3, run: 4.2 },
+  plain: { walk: 2.05, run: 4.8 },
+  sword: { walk: 1.95, run: 4.2 },
 };

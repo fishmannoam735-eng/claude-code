@@ -258,7 +258,7 @@ export class Player {
     }
     const busy = c.busy;
     const g = this.armed ? GAIT.sword : GAIT.plain;
-    const target = busy ? 0 : amount * (input.run ? g.run : g.walk * (input.touch ? 1.15 : 1));
+    const target = busy ? 0 : amount * (input.run ? g.run : g.walk);
     const len = Math.hypot(wx, wz) || 1;
     const tvx = (wx / len) * target;
     const tvz = (wz / len) * target;
