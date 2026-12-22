@@ -512,6 +512,8 @@ export class Hero {
 
     if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = atk.unarmed ? smooth01(aw * 2) : 0;
     const clip = this.combat?.attack?.clip ? this.mocap?.clips.get(this.combat.attack.clip) : undefined;
+    // Once an attack is over, or cut short, the next one must not blend from it.
+    if (!(aw > 0.001 && clip)) this.punch = null;
     if (aw > 0.001 && clip) this.applyAttackClip(clip, aw);
     else if (atk.unarmed && aw > 0.001) this.applyFistArms();
     else if (aw > 0.001 || atk.two > 0.001) this.applyAttackArms();
@@ -1112,7 +1114,10 @@ export class Hero {
    * that much less far ahead, so the feet stay where the clip puts them.
    */
   attackTravel(a: AttackDef, t: number) {
-    return (a.clip && this.mocap?.clips.get(a.clip)?.travel(t * (a.rate ?? 1))) || 0;
+    const clip = a.clip && this.mocap?.clips.get(a.clip);
+    if (!clip) return 0;
+    const skip = a.skip ?? 0;
+    return clip.travel(skip + t * (a.rate ?? 1)) - clip.travel(skip);
   }
 
   /**
@@ -1122,14 +1127,14 @@ export class Hero {
    */
   private applyAttackClip(clip: Clip, w: number) {
     const c = this.combat!;
-    const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, 0.999), P, X);
+    const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, (cl.frames - 1) / cl.frames), P, X);
     if (!this.punch || this.punch.serial !== c.serial) {
       const last = this.punch;
       this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t } : null;
       this.punch = { clip, t: 0, w, serial: c.serial };
     }
     // The clip's own time (some play faster than filmed).
-    const ct = c.t * (c.attack?.rate ?? 1);
+    const ct = (c.attack?.skip ?? 0) + c.t * (c.attack?.rate ?? 1);
     this.punch.t = ct;
     this.punch.w = w;
     const P = this.clipPose[6];
@@ -1138,14 +1143,20 @@ export class Hero {
     X.z -= clip.travel(ct);
     const from = this.punchFrom;
     if (from) {
+      // Into a roll, the last swing stops where it was, and a body that was
+      // leaning out over its front foot is brought back over his place
+      // slowly, under the roll: quickly, he would jerk back before diving.
+      const dodge = !!c.attack?.dodge;
       const k = smooth01(c.t / 0.15);
-      if (k < 1) {
+      const kx = dodge ? smooth01(c.t / 0.6) : k;
+      if (kx < 1) {
+        const ft = from.t + (dodge ? 0 : ct - (c.attack?.skip ?? 0));
         const P2 = this.clipPose[7];
         const X2 = this.clipPos[7];
-        at(from.clip, from.t + ct, P2, X2);
-        X2.z -= from.clip.travel(from.t);
+        at(from.clip, ft, P2, X2);
+        X2.z -= from.clip.travel(ft);
         for (let i = 0; i < P.length; i++) P[i].copy(P2[i].slerp(P[i], k));
-        X.copy(X2.lerp(X, k));
+        X.set(lerp(X2.x, X.x, kx), lerp(X2.y, X.y, k), lerp(X2.z, X.z, kx));
       } else this.punchFrom = null;
     }
     const bones = this.clipBones;

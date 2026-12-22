@@ -75,6 +75,8 @@ export interface AttackDef {
   free?: number;
   /** While nothing can hurt him (seconds into it). */
   iframes?: [number, number];
+  /** Seconds of the clip left out at its start. */
+  skip?: number;
   /** Elbows kept forward (two-handed overhead) rather than out to the side. */
   elbowsForward?: boolean;
   /** Legs opened out into a wide stance, degrees each side. */
@@ -144,20 +146,22 @@ export const ATTACKS: AttackDef[] = [
     heavy: false,
     dodge: true,
     clip: 'roll',
+    // Straight into the dive: the clip's wind-up (a step back) is left out.
+    skip: 0.42,
     rate: 1.3,
-    dur: 1.82,
-    free: 1.45,
-    iframes: [0.12, 0.85],
+    dur: 1.48,
+    free: 1.13,
+    iframes: [0.05, 0.6],
     ahead: [0, 0, 1],
     side: [1, 0, 0],
     edge: 1,
-    keys: [still(0.06), still(1.6)],
+    keys: [still(0.12), still(1.28)],
     hit: [-1, -1],
     lunge: [0, 0.1, 0],
     steps: [],
     cost: 20,
     damage: 0,
-    chainAt: 1.3,
+    chainAt: 1.0,
     next: 0,
     twoHand: false,
     drop: 0,

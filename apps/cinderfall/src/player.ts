@@ -45,6 +45,9 @@ export class Player {
   private fall = 0;
   private atkSerial = 0;
   private atkFacing = 0;
+  /** Turning into a roll: how far the body still is from the way he rolls, and for how long. */
+  private turnLag = 0;
+  private turnT = 1;
   /** The attack clip travel already applied to the hero (for the attack numbered travelSerial). */
   private travelSerial = -1;
   private travelAt = 0;
@@ -244,8 +247,14 @@ export class Player {
       // A punch steps in on an enemy just out of a fist's reach.
       if (c.attack?.unarmed) c.reach = this.stepIn(this.atkFacing);
       // A roll goes the way the stick points (standing still, straight on),
-      // and turns him that way at once.
-      if (c.attack?.dodge) this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
+      // and moves that way at once; the body whips round over a few frames.
+      if (c.attack?.dodge) {
+        const shown = this.hero.rotation.y;
+        this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
+        const d = shown - this.facing;
+        this.turnLag = Math.atan2(Math.sin(d), Math.cos(d));
+        this.turnT = 0;
+      }
     }
     const busy = c.busy;
     const g = this.armed ? GAIT.sword : GAIT.plain;
@@ -311,7 +320,8 @@ export class Player {
       this.facing += d * Math.min(1, 8 * dt);
     }
     this.hero.position.set(this.pos.x, this.smoothY, this.pos.z);
-    this.hero.rotation.y = this.facing;
+    this.turnT = Math.min(1, this.turnT + dt / 0.13);
+    this.hero.rotation.y = this.facing + this.turnLag * (1 - THREE.MathUtils.smoothstep(this.turnT, 0, 1));
     this.knock.multiplyScalar(Math.exp(-dt * 7));
     // Fallen: he topples backwards over his heels.
     // (Only if the fall clip did not load: it plays the real fall.)
