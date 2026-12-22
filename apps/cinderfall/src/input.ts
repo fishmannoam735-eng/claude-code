@@ -41,6 +41,8 @@ export class Input {
       if (!e.repeat && e.code === 'KeyE') this.drink = true;
       if (!e.repeat && e.code === 'Space') this.press = 'roll';
       if (!e.repeat && (e.code === 'KeyQ' || e.code === 'Tab')) this.lock = true;
+      // Kept in the order pressed, newest last (see axis).
+      if (!e.repeat) this.keys.delete(e.code);
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     });
@@ -200,15 +202,24 @@ export class Input {
     this.canvas.addEventListener('touchcancel', end, opts);
   }
 
+  /**
+   * -1, 0 or 1 from two opposite sets of keys. With both held the newest
+   * wins: changing from forward to back, the fingers overlap for a moment.
+   */
+  private axis(plus: string[], minus: string[]) {
+    let v = 0;
+    for (const k of this.keys) {
+      if (plus.includes(k)) v = 1;
+      else if (minus.includes(k)) v = -1;
+    }
+    return v;
+  }
+
   /** Read the devices into move/run. Call once per frame, before use. */
   poll() {
     const k = this.keys;
-    let x = 0;
-    let y = 0;
-    if (k.has('KeyW') || k.has('ArrowUp')) y += 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) y -= 1;
-    if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
-    if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
+    let x = this.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
+    let y = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']);
     let run = k.has('ShiftLeft') || k.has('ShiftRight');
     if (this.stickId !== null) {
       x = this.stickVec.x;

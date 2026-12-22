@@ -17,6 +17,9 @@ const LOCK_KEEP = 20; // lets go beyond this
 /** On a phone the stick is nearly always at its edge, which means run: this close to the target he side-steps all the same. */
 const LOCK_STRAFE = 4.5;
 const BACK_PACE = 0.8; // backing away is slower
+/** A roll goes the way the stick pointed when it was asked for: a direction let go this long before the press, or given this long after it, still counts (seconds). */
+const AIM_BEFORE = 0.2;
+const AIM_AFTER = 0.12;
 const FLASKS = 4;
 const FLASK_HEAL = 45;
 const _lockAt = new THREE.Vector3();
@@ -62,6 +65,12 @@ export class Player {
   /** Turning into a roll: how far the body still is from the way he rolls, and for how long. */
   private turnLag = 0;
   private turnT = 1;
+  /** The last way the stick pointed (world angle), and how long ago. */
+  private aim = 0;
+  private aimAge = 99;
+  /** The way the roll asked for last should go (null: no direction given), and how long ago that was. */
+  private rollAim: number | null = null;
+  private rollAge = 99;
   /** The attack clip travel already applied to the hero (for the attack numbered travelSerial). */
   private travelSerial = -1;
   private travelAt = 0;
@@ -236,6 +245,15 @@ export class Player {
     this.flasks = Math.min(this.maxFlasks, this.flasks + 1);
   }
 
+  /** Roll towards `dir` from now; the body shown catches up over a few frames. */
+  private turnInto(dir: number) {
+    const d = this.hero.rotation.y - dir;
+    if (Math.abs(Math.sin(dir - this.facing)) < 1e-3 && Math.cos(dir - this.facing) > 0 && this.turnT < 1) return;
+    this.facing = this.atkFacing = dir;
+    this.turnLag = Math.atan2(Math.sin(d), Math.cos(d));
+    this.turnT = 0;
+  }
+
   update(dt: number, input: Input) {
     // Look.
     const look = input.consumeLook();
@@ -294,6 +312,22 @@ export class Player {
     const strafe = !!this.locked && this.alive && (!input.run || (input.touch && Math.hypot(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) < LOCK_STRAFE));
     const run = input.run && !strafe && !drinking;
     c.running = run && this.speed > (GAIT.plain.walk + GAIT.sword.run) / 2;
+    // The way a roll goes is settled by the press, not by when it starts: it
+    // may have to wait for a swing to end, with the stick let go by then.
+    this.aimAge += dt;
+    this.rollAge += dt;
+    if (amount > 0.15) {
+      this.aim = Math.atan2(wx, wz);
+      this.aimAge = 0;
+    }
+    if (press === 'roll') {
+      this.rollAim = this.aimAge < AIM_BEFORE ? this.aim : null;
+      this.rollAge = 0;
+    } else if (this.rollAge < AIM_AFTER && this.aimAge === 0) {
+      // Button and stick together, the button a touch early.
+      this.rollAim = this.aim;
+      if (c.attack?.dodge && this.atkSerial === c.serial) this.turnInto(this.aim);
+    }
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
@@ -308,11 +342,7 @@ export class Player {
       // and moves that way at once; the body whips round over a few frames.
       if (c.attack?.flinch) this.atkFacing = this.facing;
       if (c.attack?.dodge) {
-        const shown = this.hero.rotation.y;
-        this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
-        const d = shown - this.facing;
-        this.turnLag = Math.atan2(Math.sin(d), Math.cos(d));
-        this.turnT = 0;
+        this.turnInto(this.rollAim ?? (amount > 0.15 ? this.aim : this.facing));
       }
     }
     const busy = c.busy;

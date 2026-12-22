@@ -1,6 +1,6 @@
 // All the game's sound, made in code (no audio files): short bursts of
-// filtered noise for steps, cloth and swings, struck-metal partials for
-// armour and blades, and a low wind underneath.
+// filtered noise for steps, cloth and swings, clanking noise for armour and
+// blades, and a low wind underneath.
 
 export type Material = 'metal' | 'wood';
 
@@ -83,11 +83,15 @@ export class Sound {
     o.stop(t + a + d * 1.25 + 0.02);
   }
 
-  /** Struck metal: partials that do not line up, the high ones dying first. */
-  private clang(to: AudioNode, base: number, gain: number, ring: number, at = 0) {
-    [1, 1.51, 2.32, 3.17, 4.6].forEach((m, i) => {
-      const f = base * m * (0.98 + Math.random() * 0.04);
-      this.tone(to, 'sine', f, f * 0.995, gain / (i + 1.3), 0.002, ring / (1 + i * 0.6), at);
+  /**
+   * Plate struck or knocked: bursts of noise through narrow filters, close
+   * together and dying fast, so it clanks. (Pure tones that ring on sound
+   * like glass.)
+   */
+  private clank(to: AudioNode, base: number, gain: number, d: number, at = 0) {
+    [1, 1.34, 1.83, 2.47, 3.6].forEach((m, i) => {
+      const f = base * m * (0.94 + Math.random() * 0.12);
+      this.hiss(to, 'bandpass', [f, f * 0.93], 7, (gain * 5) / (i * 0.7 + 1), 0.001, d / (1 + i * 0.35), at);
     });
   }
 
@@ -120,7 +124,7 @@ export class Sound {
     this.hiss(c, 'lowpass', [run ? 420 : 340, 140], 0.8, 2.2, 0.004, run ? 0.12 : 0.1);
     this.hiss(c, 'bandpass', [1500 + Math.random() * 700], 1.2, 0.4, 0.004, 0.07, 0.01);
     // Plates knocking together, not on every step.
-    if (Math.random() < 0.6) this.clang(c, 1900 + Math.random() * 900, 0.035, 0.07, 0.02);
+    if (Math.random() < 0.6) this.clank(c, 900 + Math.random() * 500, 0.03, 0.05, 0.02);
   }
 
   swing(heavy: boolean, gain = 1, pan = 0) {
@@ -129,43 +133,53 @@ export class Sound {
     this.hiss(c, 'bandpass', f, 1.4, heavy ? 1.6 : 1.1, 0.09, heavy ? 0.24 : 0.16);
   }
 
+  /** The weight of a blow: a low thump with a crunch on top. */
+  private thud(to: AudioNode, gain: number, d: number) {
+    this.tone(to, 'sine', 115, 42, gain, 0.002, d);
+    this.hiss(to, 'lowpass', [700, 130], 0.7, gain * 1.6, 0.002, d * 0.7);
+    this.hiss(to, 'bandpass', [1300, 500], 0.6, gain * 0.8, 0.001, 0.06);
+  }
+
   /** A blade landing. */
   hit(on: Material, heavy: boolean, gain = 1, pan = 0) {
-    const c = this.chan(gain * 1.7, pan);
-    this.tone(c, 'sine', heavy ? 150 : 190, 48, heavy ? 0.9 : 0.6, 0.002, heavy ? 0.24 : 0.15);
-    this.hiss(c, 'highpass', [2200], 0.7, 0.35, 0.001, 0.05);
-    if (on === 'metal') this.clang(c, heavy ? 520 : 760, heavy ? 0.3 : 0.22, heavy ? 0.7 : 0.4);
-    else this.hiss(c, 'bandpass', [700, 300], 2, 0.8, 0.002, 0.1);
+    const c = this.chan(gain * 1.5, pan);
+    this.thud(c, heavy ? 1 : 0.75, heavy ? 0.26 : 0.17);
+    if (on === 'metal') {
+      // The edge biting into plate, then the plates knocking together.
+      this.clank(c, heavy ? 290 : 360, heavy ? 0.5 : 0.4, heavy ? 0.2 : 0.13);
+      this.hiss(c, 'bandpass', [3200, 1500], 0.9, 0.35, 0.001, heavy ? 0.12 : 0.08);
+      this.clank(c, 520, 0.12, 0.07, 0.07 + Math.random() * 0.03);
+      if (heavy) this.clank(c, 430, 0.1, 0.08, 0.15 + Math.random() * 0.04);
+    } else this.hiss(c, 'bandpass', [700, 300], 2, 0.8, 0.002, 0.1);
   }
 
   /** A fist landing. */
   punch(heavy: boolean, gain = 1, pan = 0) {
-    const c = this.chan(gain * 1.7, pan);
-    this.tone(c, 'sine', heavy ? 140 : 180, 45, heavy ? 1 : 0.75, 0.002, heavy ? 0.2 : 0.13);
-    this.hiss(c, 'lowpass', [1400, 300], 0.7, 0.6, 0.002, 0.07);
-    this.clang(c, 1100, 0.05, 0.12);
+    const c = this.chan(gain * 1.5, pan);
+    this.thud(c, heavy ? 1 : 0.8, heavy ? 0.2 : 0.13);
+    this.clank(c, 420, 0.08, 0.06, 0.01);
   }
 
-  /** The hero struck: a dull blow and the ring of his own armour. */
+  /** The hero struck: a dull blow, and his own armour jolting. */
   hurt() {
-    const c = this.chan(1, 0);
-    this.tone(c, 'sine', 120, 38, 1, 0.002, 0.3);
-    this.hiss(c, 'lowpass', [900, 200], 0.7, 0.7, 0.002, 0.14);
-    this.clang(c, 430, 0.2, 0.45);
+    const c = this.chan(1.1, 0);
+    this.thud(c, 1, 0.3);
+    this.clank(c, 260, 0.3, 0.15);
+    this.clank(c, 480, 0.09, 0.07, 0.09);
   }
 
   roll() {
     const c = this.chan(2.6, 0);
     this.hiss(c, 'bandpass', [500, 1100, 400], 0.8, 0.3, 0.08, 0.3);
     this.hiss(c, 'lowpass', [240, 90], 0.8, 0.9, 0.01, 0.18, 0.42);
-    for (let i = 0; i < 4; i++) this.clang(c, 1500 + Math.random() * 1400, 0.04, 0.08, 0.36 + i * 0.07);
+    for (let i = 0; i < 4; i++) this.clank(c, 700 + Math.random() * 600, 0.04, 0.06, 0.36 + i * 0.07);
   }
 
   /** The sword leaving the scabbard, or going home. */
   blade(draw: boolean) {
     const c = this.chan(2, 0);
     this.hiss(c, 'bandpass', draw ? [2200, 5200] : [4800, 1900], 3, 0.35, 0.05, 0.28);
-    this.clang(c, draw ? 1750 : 900, draw ? 0.1 : 0.12, draw ? 0.7 : 0.12, draw ? 0.22 : 0.3);
+    this.clank(c, draw ? 1500 : 600, draw ? 0.08 : 0.12, draw ? 0.25 : 0.08, draw ? 0.22 : 0.3);
   }
 
   gulp() {
@@ -194,7 +208,7 @@ export class Sound {
     const c = this.chan(gain * 0.6, pan);
     const at = hero ? 0.9 : 1.1;
     this.tone(c, 'sine', 95, 32, 1, 0.004, 0.45, at);
-    for (let i = 0; i < 6; i++) this.clang(c, 600 + Math.random() * 1500, 0.09, 0.2, at + i * 0.06 * (1 + Math.random()));
+    for (let i = 0; i < 6; i++) this.clank(c, 300 + Math.random() * 500, 0.12, 0.12, at + i * 0.06 * (1 + Math.random()));
     if (hero) for (const f of [55, 82.6, 110.7, 131]) this.tone(c, 'triangle', f, f * 0.97, 0.3, 0.25, 3.2, 0.5);
   }
 }
