@@ -69,6 +69,8 @@ export interface AttackDef {
   wristRoll?: number;
   /** A dodge roll, not an attack: it never hits, and leaves the sword where it is. */
   dodge?: boolean;
+  /** Struck: not an attack, but it takes over the body like one, for as long as it lasts. */
+  flinch?: boolean;
   /** How fast the clip plays (1 = as filmed). */
   rate?: number;
   /** Seconds after which he can walk again (default: just before the end). */
@@ -260,6 +262,32 @@ const REGEN_DELAY = 0.7;
 
 export type Press = 'light' | 'heavy' | 'roll' | null;
 
+// Struck: the sword-and-shield pack's impact (the Paladin's own). He can
+// roll or strike again a little before he has quite straightened up.
+ATTACKS.push({
+  name: 'flinch',
+  heavy: false,
+  flinch: true,
+  clip: 'impact',
+  wristRoll: 50,
+  dur: 0.7,
+  free: 0.45,
+  ahead: [0, 0, 1],
+  side: [1, 0, 0],
+  edge: 1,
+  keys: [still(0.05), still(0.45)],
+  hit: [-1, -1],
+  lunge: [0, 0.1, 0],
+  steps: [],
+  cost: 0,
+  damage: 0,
+  chainAt: 0.4,
+  next: 0,
+  twoHand: false,
+  drop: 0,
+});
+const FLINCH = ATTACKS.length - 1;
+
 export class Combat {
   /** Index into ATTACKS of the swing under way, or -1. */
   current = -1;
@@ -327,7 +355,7 @@ export class Combat {
       if (this.buffered === 'roll') {
         if (!cur || this.t >= cur.chainAt) next = this.running ? SPRINT_ROLL : ROLL;
       } else if (!cur) next = heavy ? big : first;
-      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy || cur.dodge ? first : cur.next;
+      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy || cur.dodge || cur.flinch ? first : cur.next;
       if (next >= 0 && this.stamina > 0) {
         this.start(next);
         this.buffered = null;
@@ -336,6 +364,14 @@ export class Combat {
 
     this.sinceSpend += dt;
     if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + REGEN * dt);
+  }
+
+  /** Struck: he reels, whatever he was about is lost, and so is any press he had waiting. */
+  flinch() {
+    const spent = this.sinceSpend;
+    this.start(FLINCH);
+    this.sinceSpend = spent;
+    this.buffered = null;
   }
 
   private start(i: number) {

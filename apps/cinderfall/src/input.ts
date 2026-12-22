@@ -16,6 +16,8 @@ export class Input {
   private toggle = false;
   /** Lock-on pressed since the last frame. */
   private lock = false;
+  /** Drink pressed since the last frame. */
+  private drink = false;
   private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
 
   private keys = new Set<string>();
@@ -36,6 +38,7 @@ export class Input {
       if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
+      if (!e.repeat && e.code === 'KeyE') this.drink = true;
       if (!e.repeat && e.code === 'Space') this.press = 'roll';
       if (!e.repeat && (e.code === 'KeyQ' || e.code === 'Tab')) this.lock = true;
       this.keys.add(e.code);
@@ -121,6 +124,12 @@ export class Input {
       e.preventDefault();
       e.stopPropagation();
       this.lock = true;
+    });
+
+    document.getElementById('atk-flask')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.drink = true;
     });
 
     if (this.touch) this.bindTouch();
@@ -221,6 +230,12 @@ export class Input {
     const p = this.press;
     this.press = null;
     return p;
+  }
+
+  consumeDrink() {
+    const d = this.drink;
+    this.drink = false;
+    return d;
   }
 
   consumeToggle() {

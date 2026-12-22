@@ -36,6 +36,36 @@ const _tuckT = new THREE.Vector3();
 const _tuckC = new THREE.Vector3();
 const _rollAxis = new THREE.Vector3();
 
+/** Drinking (seconds): the flask leaves the belt, reaches his lips, comes away, is back on the belt; and the whole. */
+export const DRINK = { take: 0.26, sip: 0.62, done: 1.12, stow: 1.38, dur: 1.55 };
+/** His mouth from the head joint (character space, standing straight, metres). */
+const MOUTH: [number, number, number] = [0, 0.015, 0.125];
+/** From the middle of the flask to its lip (metres). */
+const FLASK_NECK = 0.12;
+/** Side-stepping: the share of the legs' turn each joint keeps, hips to head. */
+const TURN_CHAIN: [string, number][] = [['Hips', 1], ['Spine02', 0.78], ['Spine01', 0.56], ['Spine', 0.35], ['neck', 0.17], ['Head', 0]];
+const _turnQ = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _right = new THREE.Vector3(1, 0, 0);
+
+/** The ember flask: a small dark bottle with fire-coloured glass, its middle at the origin, neck up. */
+function buildFlask() {
+  const g = new THREE.Group();
+  const pts = [[0, -0.075], [0.036, -0.072], [0.044, -0.05], [0.044, 0.0], [0.034, 0.03], [0.015, 0.055], [0.014, 0.1], [0.019, 0.105], [0.019, 0.118], [0, 0.118]];
+  const body = new THREE.Mesh(
+    new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 14),
+    new THREE.MeshStandardMaterial({ color: 0xb4602a, emissive: 0xff7a22, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.1 }),
+  );
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0455, 0.0455, 0.014, 14, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.7, metalness: 0.6 }),
+  );
+  band.position.y = -0.03;
+  g.add(body, band);
+  g.visible = false;
+  return g;
+}
+
 export class Hero {
   readonly root = new THREE.Group();
   private model: THREE.Object3D | null = null;
@@ -113,6 +143,20 @@ export class Hero {
   /** Motion-captured clips fitted to this skeleton (null: code walk only). */
   private mocap: Mocap | null = null;
   private clipPhase = 0;
+  /** Feet put down so far (walking or running), for the sound of them. */
+  steps = 0;
+  /**
+   * Which way he walks, from the way he faces (radians, + to his left): not
+   * 0 when he keeps his eyes on a target and side-steps or backs away.
+   */
+  moveAngle = 0;
+  /** How far the legs are turned from the chest's front, and whether they step forwards (1) or back (-1), eased. */
+  private legYaw = 0;
+  private gaitDir = 1;
+  private backing = false;
+  /** Seconds into drinking from the flask, or -1. */
+  drinking = -1;
+  private flask = buildFlask();
   private idleTime = 0;
   private clipPose: THREE.Quaternion[][] = [];
   /** Seconds since he fell (the death clip plays over everything), or -1 while he lives. */
@@ -161,7 +205,7 @@ export class Hero {
         m.metalness = 0.55;
       }
     });
-    this.root.add(model);
+    this.root.add(model, this.flask);
     this.model = model;
     model.updateMatrixWorld(true);
 
@@ -520,6 +564,7 @@ export class Hero {
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
     else if (this.sheath) this.applySheathArm();
     else this.lastRoll = 0;
+    this.applyDrink();
     if (this.dying >= 0) this.applyDeathClip();
     // After the arm is posed, so the sword changes hands where the hand really is.
     this.placeSword(dt);
@@ -613,7 +658,11 @@ export class Hero {
       cycles += lerp(rate(walk), rate(run), tRun) * (s ? this.armedW : 1 - this.armedW);
     });
     if (dt > 0) {
-      this.clipPhase = (this.clipPhase + cycles * dt) % 1;
+      this.stepAside(dt, speed);
+      const was = this.clipPhase;
+      const now = was + cycles * dt * this.gaitDir;
+      if (speed > 0.4 && Math.floor(now * 2) !== Math.floor(was * 2)) this.steps++;
+      this.clipPhase = ((now % 1) + 1) % 1;
       this.idleTime += dt;
     }
     const P = this.clipPose;
@@ -648,6 +697,109 @@ export class Hero {
     this.phase = this.clipPhase;
     X[0].lerp(X[3], this.armedW);
     if (this.model) this.model.position.lerp(X[0], w);
+    this.turnLegs(w);
+  }
+
+  /** Ease the legs round to the way he is going (see moveAngle). */
+  private stepAside(dt: number, speed: number) {
+    const a = speed > 0.2 ? this.moveAngle : 0;
+    // More than a little behind him, he walks backwards instead (the edge
+    // moves with the choice, so the legs never dither between the two).
+    this.backing = Math.abs(a) > (this.backing ? 1.7 : 1.95);
+    const want = this.backing ? a - Math.sign(a) * Math.PI : a;
+    this.legYaw += (want - this.legYaw) * (1 - Math.exp(-dt * 10));
+    this.gaitDir += ((this.backing ? -1 : 1) - this.gaitDir) * (1 - Math.exp(-dt * 12));
+  }
+
+  /**
+   * Side-stepping: the hips and legs turn to the way he goes, and the spine
+   * turns back again joint by joint, so the chest is only half turned and
+   * the head stays on the target.
+   */
+  private turnLegs(w: number) {
+    const yaw = this.legYaw * w;
+    if (Math.abs(yaw) < 0.004) return;
+    this.root.updateMatrixWorld(true);
+    const Q = TURN_CHAIN.map(([n]) => {
+      const b = this.joints.get(n)?.bone;
+      return b ? this.cQuat(b.parent!, new THREE.Quaternion()) : null;
+    });
+    let above = 0;
+    TURN_CHAIN.forEach(([n, part], i) => {
+      const b = this.joints.get(n)?.bone;
+      const pq = Q[i];
+      if (!b || !pq) return;
+      // Turned about the vertical by its own share, less what its parent already has.
+      const d = _turnQ.setFromAxisAngle(_up, yaw * part - above);
+      b.quaternion.premultiply(pq.clone().invert().multiply(d).multiply(pq).normalize());
+      above = yaw * part;
+    });
+  }
+
+  /**
+   * Drinking: the left hand takes the flask from the belt, brings it to his
+   * mouth, tips it, and puts it back, while the legs go on walking. The
+   * flask points its neck at his mouth and the hand is turned to hold it.
+   */
+  private applyDrink() {
+    const t = this.drinking;
+    this.flask.visible = false;
+    if (t < 0) return;
+    const head = this.joints.get('Head')?.bone;
+    const arm = this.joints.get('LeftArm')?.bone;
+    const fore = this.joints.get('LeftForeArm')?.bone;
+    const hand = this.joints.get('LeftHand');
+    const palm = this.palmN.Left;
+    if (!head || !arm || !fore || !hand || !palm) return;
+    const D = DRINK;
+    const w = smooth01(t / 0.22) * (1 - smooth01((t - (D.dur - 0.25)) / 0.25));
+    const up = smooth01((t - D.take) / (D.sip - D.take)) * (1 - smooth01((t - D.done) / (D.stow - D.done)));
+    const tip = smooth01((t - D.sip + 0.1) / 0.25) * (1 - smooth01((t - D.done + 0.1) / 0.2));
+    // The head goes back as he drinks.
+    this.root.updateMatrixWorld(true);
+    this.turnBone(head, _turnQ.setFromAxisAngle(_right, -0.3 * tip * w).clone());
+    const hq = this.cQuat(head, new THREE.Quaternion()).multiply(this.joints.get('Head')!.rest.clone().invert().multiply(this.joints.get('Head')!.parentRestInv));
+    const mouth = this.cPos(head, new THREE.Vector3()).add(new THREE.Vector3(...MOUTH).applyQuaternion(hq));
+    const hips = this.cPos(this.joints.get('Hips')!.bone, new THREE.Vector3());
+    const belt = hips.clone().add(new THREE.Vector3(0.24, 0.06, 0.17));
+    // Where the fist closes on the flask, and the way its neck points.
+    const nk = new THREE.Vector3(-0.1, 1, -0.15).normalize();
+    const drinkDir = new THREE.Vector3(-0.1, lerp(0.75, -0.25, tip), -0.9).normalize();
+    const axis = nk.lerp(drinkDir, up).normalize();
+    const hold = belt.lerp(mouth.clone().addScaledVector(drinkDir, -FLASK_NECK), up);
+    // Out in front on the way, clear of the chest.
+    hold.z += 0.1 * Math.sin(Math.PI * up);
+    const wrist0 = this.cPos(hand.bone, new THREE.Vector3());
+    const S = this.cPos(arm, new THREE.Vector3());
+    const pole = new THREE.Vector3(0.75, -0.65, 0.1).normalize();
+    // The wrist sits a hand's length back along the forearm from what it holds.
+    let W = hold.clone();
+    for (let i = 0; i < 2; i++) {
+      const F = W.clone().sub(this.cPos(fore, new THREE.Vector3())).normalize();
+      if (i === 0) F.set(-0.6, lerp(0, 0.5, up), 0.5).normalize();
+      W = hold.clone().addScaledVector(F, -0.085);
+      const pw = wrist0.clone().lerp(W, w);
+      const curPole = this.cPos(fore, new THREE.Vector3()).sub(S.clone().add(wrist0).multiplyScalar(0.5)).normalize();
+      this.reachArm('Left', pw, pole.clone().lerp(curPole, i ? 0 : 1 - w).normalize());
+    }
+    // Turn the hand about the forearm until the flask lies across the palm.
+    const before = hand.bone.quaternion.clone();
+    hand.bone.quaternion.copy(hand.rest);
+    hand.bone.updateMatrixWorld(true);
+    const F = this.cPos(hand.bone, new THREE.Vector3()).sub(this.cPos(fore, new THREE.Vector3())).normalize();
+    const n = palm.clone().applyQuaternion(this.cQuat(hand.bone, new THREE.Quaternion()));
+    const want = F.clone().cross(axis);
+    if (want.x > 0) want.negate(); // palm inwards
+    const flat = (v: THREE.Vector3) => v.clone().addScaledVector(F, -v.dot(F)).normalize();
+    const a0 = flat(n);
+    const a1 = flat(want);
+    this.turnBone(hand.bone, new THREE.Quaternion().setFromAxisAngle(F, Math.atan2(a0.clone().cross(a1).dot(F), a0.dot(a1))));
+    hand.bone.quaternion.copy(before.slerp(hand.bone.quaternion, w));
+    hand.bone.updateMatrixWorld(true);
+    if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = smooth01(w * 1.5);
+    this.flask.visible = t > D.take - 0.08 && t < D.stow;
+    this.flask.position.copy(this.cPos(hand.bone, new THREE.Vector3())).addScaledVector(F, 0.085).addScaledVector(a1, 0.03);
+    this.flask.quaternion.setFromUnitVectors(_up, axis);
   }
 
   /** Sword in the hand when drawn, across his back when sheathed: start a draw or a sheathe when that changes. */
@@ -658,7 +810,7 @@ export class Hero {
     const atk = this.combat?.attack;
     if (atk) {
       this.sheath = null;
-      if (!atk.unarmed && !atk.dodge && !this.swordInHand) this.moveSword(true, false);
+      if (!atk.unarmed && !atk.dodge && !atk.flinch && !this.swordInHand) this.moveSword(true, false);
       return;
     }
     if (!this.sheath && this.armed !== this.swordInHand) this.sheath = { draw: this.armed, u: 0 };
@@ -1174,7 +1326,7 @@ export class Hero {
       }
       this.model.position.y += Math.max(0, 0.13 - low) * w;
     }
-    const roll = c.attack?.wristRoll;
+    const roll = c.attack?.flinch && !this.swordInHand ? 0 : c.attack?.wristRoll;
     const hand = this.joints.get('RightHand')?.bone;
     if (roll && hand) {
       // Turn the hand about the forearm (its own position is along it, in the forearm's space).

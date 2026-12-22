@@ -12,6 +12,7 @@ import { buildPost, type Post } from './post';
 import { Dummy, Burst, Trail, segSegDist } from './arena';
 import { Enemy, BODY_GAP } from './enemy';
 import { START } from './terrain';
+import { Sound } from './sound';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -51,8 +52,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), roll, lock on to an enemy, draw or sheathe the sword'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · Space: roll · Q / middle click: lock on · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), roll, drink from the flask, lock on to an enemy, draw or sheathe the sword'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · Space: roll · E: drink from the flask · Q / middle click: lock on · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -202,7 +203,7 @@ const hintEl = $('hint');
 
 function markQuality() {
   const current = auto ? 'auto' : tier;
-  document.querySelectorAll<HTMLButtonElement>('#quality button').forEach((b) => {
+  document.querySelectorAll<HTMLButtonElement>('#quality button[data-q]').forEach((b) => {
     b.classList.toggle('on', b.dataset.q === current);
     b.onclick = () => {
       localStorage.setItem('hr.quality', b.dataset.q!);
@@ -303,6 +304,125 @@ let hadBlade = false;
 const staminaEl = $('stamina-fill');
 const staminaBar = $('stamina');
 
+// Sound. Browsers allow it only once the player has pressed something, so it
+// starts with the game.
+let sound: Sound | null = null;
+let muted = localStorage.getItem('hr.muted') === '1';
+const muteBtn = $('mute');
+function showMute() {
+  muteBtn.textContent = muted ? 'Sound off' : 'Sound on';
+  muteBtn.classList.toggle('on', !muted);
+}
+function toggleMute() {
+  muted = !muted;
+  localStorage.setItem('hr.muted', muted ? '1' : '0');
+  sound?.setMuted(muted);
+  showMute();
+}
+muteBtn.addEventListener('click', toggleMute);
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && !e.repeat) toggleMute();
+});
+showMute();
+function startSound() {
+  try {
+    const ctx = new AudioContext();
+    sound = new Sound(ctx);
+    sound.setMuted(muted);
+    sound.wind();
+    // A phone stops the sound when the game goes to the background (or a
+    // call comes in): silent while away, back on return or the next touch.
+    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
+    addEventListener('pointerdown', () => ctx.state !== 'running' && !document.hidden && void ctx.resume());
+  } catch (e) {
+    console.warn('No sound.', e);
+  }
+}
+
+/** What each thing was doing last frame, to tell when a sound is due. */
+const heard = { serial: 0, cut: 0, steps: 0, draw: true, alive: true, eSteps: 0, eCut: false, eSwings: 0, eAlive: true };
+const healedEl = $('healed');
+const flaskEl = $('flask');
+const flaskCount = $('flask-count');
+let healGlow = 0;
+
+/** How loud something at `p` is, and to which side. */
+function placed(p: THREE.Vector3) {
+  const dx = p.x - camera.position.x;
+  const dz = p.z - camera.position.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const right = (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / d;
+  return { gain: Math.min(1, 5 / d) ** 1.4, pan: right * 0.7 };
+}
+
+function soundStep(dt: number) {
+  const s = sound;
+  const h = heard;
+  const c = player.combat;
+  const hero = player.heroAnimation;
+  for (const e of player.events) {
+    if (e === 'heal') healGlow = 1;
+    if (e === 'gulp') s?.gulp();
+    else if (e === 'heal') s?.heal();
+    else if (e === 'no') s?.no();
+    else s?.lock(e === 'lock');
+  }
+  player.events.length = 0;
+  healGlow = Math.max(0, healGlow - dt * 1.3);
+  healedEl.style.opacity = healGlow.toFixed(2);
+  if (flaskCount.textContent !== String(player.flasks)) flaskCount.textContent = String(player.flasks);
+  flaskEl.classList.toggle('empty', !player.flasks);
+  // His own moves.
+  const a = c.attack;
+  if (c.serial !== h.serial) {
+    h.serial = c.serial;
+    h.cut = 0;
+    if (a?.dodge) s?.roll();
+  }
+  if (a && !a.dodge && !a.flinch) {
+    // The rush of air leads the blow by a moment.
+    const cuts = a.hit2 ? [a.hit, a.hit2] : [a.hit];
+    if (h.cut < cuts.length && c.t >= cuts[h.cut][0] - 0.1) {
+      h.cut++;
+      s?.swing(a.heavy, a.unarmed ? 0.45 : 1);
+    }
+  }
+  if (hero && hero.steps !== h.steps) {
+    h.steps = hero.steps;
+    if (!a) s?.step(player.speed > 3 ? 0.55 : 0.34, 0, player.speed > 3);
+  }
+  if (player.armed !== h.draw) {
+    h.draw = player.armed;
+    s?.blade(player.armed);
+  }
+  if (player.alive !== h.alive) {
+    h.alive = player.alive;
+    if (!player.alive) s?.fall(true);
+  }
+  // The enemy's, from where he is.
+  if (!enemy) return;
+  const at = placed(enemy.pos);
+  if (enemy.steps !== h.eSteps) {
+    h.eSteps = enemy.steps;
+    s?.step(at.gain * 0.6, at.pan, true);
+  }
+  // Plates shifting as he winds up: something to hear before the blow.
+  if (enemy.swings !== h.eSwings) {
+    h.eSwings = enemy.swings;
+    s?.swing(true, at.gain * 0.3, at.pan);
+  }
+  const live = enemy.swingLive > 0;
+  if (live && !h.eCut) s?.swing(true, at.gain, at.pan);
+  h.eCut = live;
+  if (enemy.alive !== h.eAlive) {
+    h.eAlive = enemy.alive;
+    if (!enemy.alive) {
+      s?.fall(false, at.gain, at.pan);
+      player.refill();
+    }
+  }
+}
+
 const eA = new THREE.Vector3();
 const eB = new THREE.Vector3();
 const eNow = SWEEP_K.map(() => new THREE.Vector3());
@@ -338,6 +458,7 @@ function enemyStep(dt: number) {
           // Mid-roll the blade passes through him; the swing is spent all the same.
           enemy.landed();
           if (player.hurt(dmg, enemy.pos)) {
+            sound?.hurt();
             hitStop = 0.1;
             burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);
           }
@@ -396,6 +517,9 @@ function combatStep(dt: number) {
       }
       if (d > r && !closeIn(player.pos, player.facing, tg.base)) continue;
       c.hitDone = true;
+      const where = placed(tg.base);
+      if (a!.unarmed) sound?.punch(a!.heavy, 0.9, where.pan);
+      else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());
       // The burst on the target's surface, on the hero's side.
@@ -410,6 +534,7 @@ function combatStep(dt: number) {
   hadBlade = true;
 
   enemyStep(dt);
+  soundStep(dt);
 
   const f = Math.max(0, c.stamina) / c.staminaMax;
   staminaEl.style.width = `${(f * 100).toFixed(1)}%`;
@@ -487,8 +612,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb: move · right thumb: look · Roll to dodge · Lock to face an enemy · Sword to draw or sheathe'
-    : 'WASD move · Shift run · Space roll · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
+    ? 'Left thumb: move · right thumb: look · Roll to dodge · Flask to heal · Lock to face an enemy · Sword to draw or sheathe'
+    : 'WASD move · Shift run · Space roll · E heal · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
@@ -498,6 +623,7 @@ function begin() {
       .lock?.('landscape')
       .catch(() => {});
   }
+  startSound();
   input = new Input(canvas);
   last = performance.now();
   requestAnimationFrame(frame);
@@ -528,6 +654,10 @@ load().catch((e) => {
   get enemy() {
     return enemy;
   },
+  get sound() {
+    return sound;
+  },
+  Sound,
   renderer,
   begin,
 };

@@ -70,6 +70,10 @@ export class Enemy {
   private blade = { base: new THREE.Vector3(), tip: new THREE.Vector3() };
   private mats: THREE.MeshStandardMaterial[] = [];
   private ready = false;
+  /** Feet put down so far, and swings and falls begun (for the sounds). */
+  steps = 0;
+  swings = 0;
+  private stepAt = 0;
   /** Metres, hilt to tip (for checking). */
   bladeLength = 0;
 
@@ -307,6 +311,11 @@ export class Enemy {
     this.pos.set(next.x, heightAt(next.x, next.z), next.z);
 
     this.mixer.update(dt);
+    if (this.current && speed > 0) {
+      const half = Math.floor((this.current.time / this.current.getClip().duration) * 2);
+      if (half !== this.stepAt) this.steps++;
+      this.stepAt = half;
+    }
     this.sync();
   }
 
@@ -315,6 +324,7 @@ export class Enemy {
     this.swing = s;
     this.swingHit = [];
     this.t = 0;
+    this.swings++;
     this.play(s, 0.12);
   }
 

@@ -19,6 +19,10 @@ import { fileURLToPath } from 'url';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 
+// A clip downloaded with its character carries textures, which Node cannot
+// load and the bake does not need: stand-in images that never arrive.
+globalThis.document ??= { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }) };
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = process.argv[2];
 if (!dir) throw new Error('usage: node tools/bake-mixamo.mjs <fbx folder>');
@@ -45,6 +49,8 @@ const CLIPS = {
   shieldHeavy: ['Shield_Heavy', 'attack'],
   // Struck down: falls back onto the ground. Played once, as filmed.
   death: ['Shield_Death', 'fall'],
+  // Struck, but still standing: rocks back and catches himself.
+  impact: ['Shield_Impact', 'attack'],
   hook: ['Right_Hook', 'attack'],
   uppercut: ['Uppercut', 'attack'],
   // Dodge rolls, from standing or walking and from a run. Mixamo's "in

@@ -343,3 +343,46 @@ body.touch #attacks {
   }
   #boss p { font-size: 13px; }
 }
+
+/* The ember flask: how many draughts are left, under the bars. */
+#flask {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 116px);
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e8dccb;
+  font: 600 15px/1 system-ui, sans-serif;
+  text-shadow: 0 1px 3px #000;
+}
+#flask i {
+  width: 14px;
+  height: 18px;
+  border-radius: 4px 4px 7px 7px;
+  background: linear-gradient(#ffb066, #c4561a);
+  box-shadow: 0 0 8px rgba(255, 130, 40, 0.6);
+}
+#flask.empty i { background: #3a332d; box-shadow: none; }
+#flask kbd {
+  font: 600 11px/1 system-ui, sans-serif;
+  padding: 3px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+}
+body.touch #flask kbd { display: none; }
+#healed {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 150, 60, 0.4));
+}
+#atk-flask { right: 76px; bottom: 150px; width: 54px; height: 54px; font-size: 12px; }
+/* On a phone the row would reach the enemy's health bar: sound goes underneath. */
+body.touch #mute {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  white-space: nowrap;
+}

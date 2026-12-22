@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt, WALK_LIMIT, START } from './terrain';
 import { colliders } from './collision';
 import type { Input } from './input';
-import type { Hero } from './hero';
+import { DRINK, type Hero } from './hero';
 import { Combat } from './combat';
 import { GAIT } from './clips';
 
@@ -14,6 +14,11 @@ export interface LockTarget {
 
 const LOCK_FIND = 15; // finds a target this close (metres)
 const LOCK_KEEP = 20; // lets go beyond this
+/** On a phone the stick is nearly always at its edge, which means run: this close to the target he side-steps all the same. */
+const LOCK_STRAFE = 4.5;
+const BACK_PACE = 0.8; // backing away is slower
+const FLASKS = 4;
+const FLASK_HEAL = 45;
 const _lockAt = new THREE.Vector3();
 
 // Moving the hero and the camera that follows behind his shoulder.
@@ -34,6 +39,15 @@ export class Player {
   hp = 100;
   readonly maxHp = 100;
   alive = true;
+  /** Draughts left in the flask; full again when he rises. */
+  flasks = FLASKS;
+  readonly maxFlasks = FLASKS;
+  /** Seconds into drinking, or -1. */
+  private drinkT = -1;
+  /** Health still to come from the last draught. */
+  private healing = 0;
+  /** What just happened, for the sounds; read and emptied each frame. */
+  readonly events: ('gulp' | 'heal' | 'no' | 'lock' | 'unlock')[] = [];
   /** Seconds since he fell. */
   private deadFor = 0;
   /** Set for one frame when he gets up again (the world resets with him). */
@@ -162,8 +176,11 @@ export class Player {
     const dz = this.pos.z - from.z;
     const d = Math.hypot(dx, dz) || 1;
     this.knock.set((dx / d) * 3.2, (dz / d) * 3.2);
-    // A blow breaks his own swing.
-    if (this.combat.attack && !this.combat.attack.dodge) this.combat.current = -1;
+    // He reels: a blow breaks his own swing, and spills the flask from his
+    // lips. (Not in the first moment of a roll: that carries on.)
+    const roll = this.combat.attack?.dodge ? this.combat.attack.iframes : undefined;
+    if (!roll || this.combat.t > roll[0]) this.combat.flinch();
+    this.drinkT = -1;
     if (this.hp <= 0) {
       this.alive = false;
       this.deadFor = 0;
@@ -176,6 +193,8 @@ export class Player {
   private rise() {
     this.alive = true;
     this.hp = this.maxHp;
+    this.flasks = this.maxFlasks;
+    this.healing = 0;
     this.combat.stamina = this.combat.staminaMax;
     this.pos.set(START.x, heightAt(START.x, START.z), START.z);
     this.smoothY = this.pos.y;
@@ -186,12 +205,46 @@ export class Player {
     this.respawned = true;
   }
 
+  /** The flask: start a draught, and the health it gives once it is at his lips. */
+  private drinkStep(dt: number, wanted: boolean, sheathing: boolean) {
+    if (wanted && this.alive && this.drinkT < 0 && !this.combat.attack && !sheathing) {
+      if (this.flasks > 0 && this.hp < this.maxHp) this.drinkT = 0;
+      else this.events.push('no');
+    }
+    if (this.drinkT >= 0) {
+      const was = this.drinkT;
+      this.drinkT += dt;
+      const past = (t: number) => was < t && this.drinkT >= t;
+      if (past(DRINK.sip)) this.events.push('gulp');
+      // Struck before this, he loses nothing but the time.
+      if (past(DRINK.sip + 0.25)) {
+        this.flasks--;
+        this.healing = FLASK_HEAL;
+        this.events.push('heal');
+      }
+      if (this.drinkT >= DRINK.dur || !this.alive) this.drinkT = -1;
+    }
+    if (this.healing > 0 && this.alive) {
+      const h = Math.min(this.healing, 90 * dt);
+      this.healing -= h;
+      this.hp = Math.min(this.maxHp, this.hp + h);
+    }
+  }
+
+  /** A beaten enemy gives a draught back. */
+  refill() {
+    this.flasks = Math.min(this.maxFlasks, this.flasks + 1);
+  }
+
   update(dt: number, input: Input) {
     // Look.
     const look = input.consumeLook();
     const sens = input.touch ? 0.0042 : 0.0026;
     // Lock on (or off).
-    if (input.consumeLock()) this.locked = this.locked ? null : this.findTarget();
+    if (input.consumeLock()) {
+      this.locked = this.locked ? null : this.findTarget();
+      this.events.push(this.locked ? 'lock' : 'unlock');
+    }
     const lt = this.locked;
     if (lt && (!lt.alive || !this.alive || Math.hypot(lt.pos.x - this.pos.x, lt.pos.z - this.pos.z) > LOCK_KEEP)) this.locked = null;
     if (this.locked) {
@@ -231,11 +284,16 @@ export class Player {
     const c = this.combat;
     // No attacks while the sword is going on or off the back.
     const sheathing = !!this.heroAnim?.sheathing;
-    const press = sheathing || !this.alive ? (input.consumeAttack(), null) : input.consumeAttack();
+    this.drinkStep(dt, input.consumeDrink(), sheathing);
+    const drinking = this.drinkT >= 0;
+    const press = sheathing || drinking || !this.alive ? (input.consumeAttack(), null) : input.consumeAttack();
     // Draw or sheathe (not mid-swing). With the sword sheathed he fights with his fists.
-    if (input.consumeToggle() && !c.attack && !sheathing) this.armed = !this.armed;
+    if (input.consumeToggle() && !c.attack && !sheathing && !drinking) this.armed = !this.armed;
     c.unarmed = !this.armed;
-    c.running = input.run && this.speed > (GAIT.plain.walk + GAIT.sword.run) / 2;
+    // Eyes on the target he side-steps round it; at a run he goes where he runs.
+    const strafe = !!this.locked && this.alive && (!input.run || (input.touch && Math.hypot(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) < LOCK_STRAFE));
+    const run = input.run && !strafe && !drinking;
+    c.running = run && this.speed > (GAIT.plain.walk + GAIT.sword.run) / 2;
     c.update(dt, press);
     if (c.serial !== this.atkSerial) {
       this.atkSerial = c.serial;
@@ -248,6 +306,7 @@ export class Player {
       if (c.attack?.unarmed) c.reach = this.stepIn(this.atkFacing);
       // A roll goes the way the stick points (standing still, straight on),
       // and moves that way at once; the body whips round over a few frames.
+      if (c.attack?.flinch) this.atkFacing = this.facing;
       if (c.attack?.dodge) {
         const shown = this.hero.rotation.y;
         this.facing = this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
@@ -258,7 +317,8 @@ export class Player {
     }
     const busy = c.busy;
     const g = this.armed ? GAIT.sword : GAIT.plain;
-    const target = busy ? 0 : amount * (input.run ? g.run : g.walk);
+    const behind = strafe && amount > 0.15 && Math.cos(Math.atan2(wx, wz) - this.facing) < -0.3;
+    const target = busy ? 0 : amount * (run ? g.run : g.walk * (drinking ? 0.55 : behind ? BACK_PACE : 1));
     const len = Math.hypot(wx, wz) || 1;
     const tvx = (wx / len) * target;
     const tvz = (wz / len) * target;
@@ -308,6 +368,11 @@ export class Player {
       let d = this.atkFacing - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.facing += d * Math.min(1, (c.t < 0.2 ? 20 : 4) * dt);
+    } else if (strafe && this.locked) {
+      // Locked on: square up to the target, whichever way he steps.
+      let d = Math.atan2(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) - this.facing;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.facing += d * Math.min(1, 10 * dt);
     } else if (this.speed > 0.15) {
       const want = Math.atan2(this.vel.x, this.vel.y);
       let d = want - this.facing;
@@ -330,7 +395,12 @@ export class Player {
     this.hero.rotation.x = -1.42 * this.fall * this.fall;
     if (this.heroAnim) this.heroAnim.dying = this.alive ? -1 : this.deadFor;
     // The legs stand in a fighting stance while swinging, rather than walking.
-    if (this.heroAnim) this.heroAnim.armed = this.armed;
+    if (this.heroAnim) {
+      this.heroAnim.armed = this.armed;
+      this.heroAnim.drinking = this.drinkT;
+      const m = Math.atan2(this.vel.x, this.vel.y) - this.facing;
+      this.heroAnim.moveAngle = strafe && !busy && this.speed > 0.15 ? Math.atan2(Math.sin(m), Math.cos(m)) : 0;
+    }
     this.heroAnim?.update(dt, busy ? 0 : this.speed);
 
     this.updateCamera(dt);
