@@ -2,6 +2,8 @@
 // solid thing is a circle, a thick line segment or a rotated box. Stored in a
 // grid so each frame only checks what is nearby.
 
+import { keepOnRoad, GATE } from './route';
+
 type Shape =
   | { kind: 'circle'; x: number; z: number; r: number }
   | { kind: 'segment'; ax: number; az: number; bx: number; bz: number; r: number }
@@ -11,6 +13,8 @@ const CELL = 16;
 
 class Colliders {
   private grid = new Map<string, Shape[]>();
+  /** The fog stands in the gate: nobody passes (but one walking through it on purpose). */
+  gateShut = true;
 
   private add(shape: Shape, minX: number, minZ: number, maxX: number, maxZ: number) {
     for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++)
@@ -48,8 +52,25 @@ class Colliders {
     );
   }
 
-  /** Push a circle of radius r at p out of everything it overlaps. Mutates p. */
-  resolve(p: { x: number; z: number }, r: number) {
+  /** Push a circle of radius r at p out of everything it overlaps, and keep it on the road. Mutates p. */
+  resolve(p: { x: number; z: number }, r: number, throughGate = false) {
+    this.solid(p, r);
+    keepOnRoad(p, r);
+    if (this.gateShut && !throughGate) {
+      const dx = p.x - GATE.x;
+      const dz = p.z - GATE.z;
+      const deep = dx * GATE.nx + dz * GATE.nz;
+      const side = Math.abs(-dx * GATE.nz + dz * GATE.nx);
+      const by = r + 0.25 - Math.abs(deep);
+      if (by > 0 && side < GATE.half + 1) {
+        const s = deep < 0 ? -1 : 1;
+        p.x += GATE.nx * by * s;
+        p.z += GATE.nz * by * s;
+      }
+    }
+  }
+
+  private solid(p: { x: number; z: number }, r: number) {
     const k = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
     const list = this.grid.get(k);
     if (!list) return;

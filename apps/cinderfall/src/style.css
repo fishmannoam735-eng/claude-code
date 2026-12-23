@@ -170,8 +170,11 @@ h1 {
   padding: 6px 12px;
   border-radius: 4px;
   transition: opacity 1s;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 94vw;
+  text-align: center;
 }
+body.touch #hint { bottom: auto; top: 44%; max-width: 34vw; }
 #hint.gone { opacity: 0; }
 
 #stick {
@@ -387,4 +390,104 @@ body.touch #mute {
   top: calc(100% + 4px);
   right: 0;
   white-space: nowrap;
+}
+
+/* Embers carried, beside the flask. */
+#embers {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 117px);
+  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f0d9bd;
+  font: 600 15px/18px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+}
+#embers i {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #ff8a3c;
+  box-shadow: 0 0 8px 2px rgba(255, 110, 30, 0.7);
+}
+#embers.up b { animation: gained 0.7s; }
+@keyframes gained {
+  30% { color: #ffb066; text-shadow: 0 0 10px #ff7a2a; }
+}
+
+/* Health over the heads of those he is fighting. */
+#foes div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 5px;
+  margin: 0 0 0 -32px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+#foes i {
+  display: block;
+  height: 100%;
+  background: #a8352c;
+}
+
+/* What he can do here: a key on a computer, a button on a phone. */
+#use {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  color: #efe6d8;
+  background: rgba(10, 8, 6, 0.6);
+  border: 1px solid rgba(226, 164, 106, 0.5);
+  border-radius: 4px;
+  font: 600 14px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  touch-action: none;
+}
+#use[hidden] { display: none; }
+#use kbd {
+  font: 600 12px/1 system-ui, sans-serif;
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+body.touch #use { pointer-events: auto; padding: 14px 22px; }
+body.touch #use kbd { display: none; }
+
+/* A fire lit, a boss beaten. */
+#banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s;
+  background: linear-gradient(transparent 34%, rgba(0, 0, 0, 0.6) 46%, rgba(0, 0, 0, 0.6) 54%, transparent 66%);
+}
+#banner.show { opacity: 1; }
+#banner p {
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  color: #e8a25c;
+  font: clamp(26px, 5vw, 50px)/1.1 'Cinzel', serif;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 24px rgba(255, 120, 40, 0.45);
+}
+#dark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: #000;
 }

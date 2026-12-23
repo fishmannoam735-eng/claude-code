@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WALK_LIMIT, START } from './terrain';
 import { colliders } from './collision';
+import { GATE } from './route';
 import type { Input } from './input';
 import { DRINK, type Hero } from './hero';
 import { Combat } from './combat';
@@ -10,6 +11,8 @@ import { GAIT } from './clips';
 export interface LockTarget {
   readonly pos: THREE.Vector3;
   readonly alive: boolean;
+  /** How big, against a man. */
+  readonly size?: number;
 }
 
 const LOCK_FIND = 15; // finds a target this close (metres)
@@ -55,6 +58,12 @@ export class Player {
   private deadFor = 0;
   /** Set for one frame when he gets up again (the world resets with him). */
   respawned = false;
+  /** Where he rises again. */
+  checkpoint = { x: START.x, z: START.z, facing: Math.PI };
+  /** Busy with something (lighting a fire, resting): no control for this many seconds, and nothing harms him. */
+  hold = 0;
+  /** Walking by himself to this spot (through the fog); nothing harms him. */
+  walkTo: { x: number; z: number } | null = null;
   /** Rises when he is struck, for a moment (the screen edge flashes red). */
   hurtFlash = 0;
   /** Pushed back by a blow (metres per second, world x/z). */
@@ -85,6 +94,7 @@ export class Player {
   yaw = 0; // camera: 0 looks towards -z
   pitch = 0.16;
   private camDist = 3.7;
+  private camFar = 0;
   private camPos = new THREE.Vector3();
   private smoothY = 0;
   private first = true;
@@ -186,7 +196,7 @@ export class Player {
   }
 
   hurt(damage: number, from: THREE.Vector3): boolean {
-    if (!this.alive || this.combat.invulnerable) return false;
+    if (!this.alive || this.combat.invulnerable || this.hold > 0 || this.walkTo) return false;
     this.hp = Math.max(0, this.hp - damage);
     this.hurtFlash = 1;
     this.shake = 0.12;
@@ -207,19 +217,27 @@ export class Player {
     return true;
   }
 
-  /** Up again at the start, whole. */
-  private rise() {
-    this.alive = true;
+  /** Whole again: health, breath and flask. */
+  restore() {
     this.hp = this.maxHp;
     this.flasks = this.maxFlasks;
     this.healing = 0;
     this.combat.stamina = this.combat.staminaMax;
-    this.pos.set(START.x, heightAt(START.x, START.z), START.z);
+  }
+
+  /** Up again at the last fire, whole. */
+  private rise() {
+    this.alive = true;
+    this.restore();
+    const at = this.checkpoint;
+    this.walkTo = null;
+    this.pos.set(at.x, heightAt(at.x, at.z), at.z);
+    this.first = this.lookFirst = true;
     this.smoothY = this.pos.y;
     this.vel.set(0, 0);
     this.knock.set(0, 0);
-    this.facing = Math.PI;
-    this.yaw = 0;
+    this.facing = at.facing;
+    this.yaw = at.facing + Math.PI;
     this.respawned = true;
   }
 
@@ -273,7 +291,12 @@ export class Player {
       this.events.push(this.locked ? 'lock' : 'unlock');
     }
     const lt = this.locked;
-    if (lt && (!lt.alive || !this.alive || Math.hypot(lt.pos.x - this.pos.x, lt.pos.z - this.pos.z) > LOCK_KEEP)) this.locked = null;
+    if (lt && !lt.alive && this.alive) {
+      // Down: on to the next one, if another is upon him.
+      const next = this.findTarget();
+      if (next && Math.hypot(next.pos.x - this.pos.x, next.pos.z - this.pos.z) < 7) this.locked = next;
+      else this.locked = null;
+    } else if (lt && (!lt.alive || !this.alive || Math.hypot(lt.pos.x - this.pos.x, lt.pos.z - this.pos.z) > LOCK_KEEP)) this.locked = null;
     if (this.locked) {
       // The camera swings round behind him to keep the target in view,
       // looking a little down at the two of them.
@@ -300,13 +323,28 @@ export class Player {
       this.deadFor += dt;
       if (this.deadFor > 4) this.rise();
     }
+    this.hold = Math.max(0, this.hold - dt);
+    if (this.hold > 0 || this.walkTo) {
+      input.move.x = input.move.y = 0;
+      input.run = false;
+      input.consumeToggle();
+      input.consumeAttack();
+      input.consumeDrink();
+    }
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw);
     const rz = -Math.sin(this.yaw);
-    const wx = rx * input.move.x + fx * input.move.y;
-    const wz = rz * input.move.x + fz * input.move.y;
-    const amount = Math.min(Math.hypot(input.move.x, input.move.y), 1);
+    let wx = rx * input.move.x + fx * input.move.y;
+    let wz = rz * input.move.x + fz * input.move.y;
+    let amount = Math.min(Math.hypot(input.move.x, input.move.y), 1);
+    if (this.walkTo) {
+      wx = this.walkTo.x - this.pos.x;
+      wz = this.walkTo.z - this.pos.z;
+      const d = Math.hypot(wx, wz);
+      amount = 1;
+      if (d < 0.25) this.walkTo = null;
+    }
     // Attacks.
     const c = this.combat;
     // No attacks while the sword is going on or off the back.
@@ -387,7 +425,7 @@ export class Player {
       x: this.pos.x + (this.vel.x + Math.sin(this.facing) * lunge + this.knock.x) * dt,
       z: this.pos.z + (this.vel.y + Math.cos(this.facing) * lunge + this.knock.y) * dt,
     };
-    colliders.resolve(next, RADIUS);
+    colliders.resolve(next, RADIUS, !!this.walkTo);
     // Keep inside the walkable world.
     const lim = WALK_LIMIT;
     next.x = THREE.MathUtils.clamp(next.x, -lim, lim);
@@ -460,13 +498,24 @@ export class Player {
     // the target shows past him.
     this.shoulder += ((this.locked ? 0.85 : 0.42) - this.shoulder) * Math.min(1, 4 * dt);
     const pivot = head.clone().addScaledVector(right, this.shoulder);
-    const want = pivot.clone().addScaledVector(back, this.camDist);
+    // Further back from someone much bigger than he is, so he stays in the frame.
+    const big = Math.max(0, (this.locked?.size ?? 1) - 1.1);
+    this.camFar += (big * 4.5 - this.camFar) * Math.min(1, 2.5 * dt);
+    const want = pivot.clone().addScaledVector(back, this.camDist + this.camFar);
     // Never under the ground: pull in towards the pivot if needed.
     for (let i = 0; i < 6; i++) {
       const g = heightAt(want.x, want.z) + 0.35;
       if (want.y >= g) break;
       want.lerp(pivot, 0.25);
       want.y = Math.max(want.y, g);
+    }
+    // In the boss's court with the fog shut behind him the camera stays in there too.
+    if (colliders.gateShut && !this.walkTo) {
+      const deep = (x: number, z: number) => (x - GATE.x) * GATE.nx + (z - GATE.z) * GATE.nz;
+      const from = deep(pivot.x, pivot.z);
+      const to = deep(want.x, want.z);
+      const near = 0.9;
+      if (Math.abs(this.pos.x - GATE.x) < 9 && Math.abs(this.pos.z - GATE.z) < 9 && from > 1 && to < near) want.lerp(pivot, 1 - (from - near) / (from - to));
     }
     if (this.first) {
       this.camPos.copy(want);
@@ -484,7 +533,7 @@ export class Player {
       // Locked on: look between the two, so both are in the frame and he
       // does not stand in the way of the target.
       const t = this.locked.pos;
-      this.lookAt.set(pivot.x, pivot.y - 0.1, pivot.z).lerp(_lockAt.set(t.x, t.y + 1.1, t.z), 0.5);
+      this.lookAt.set(pivot.x, pivot.y - 0.1, pivot.z).lerp(_lockAt.set(t.x, t.y + 1.1 * (this.locked.size ?? 1) ** 1.6, t.z), 0.5);
     } else this.lookAt.set(pivot.x, pivot.y - 0.1, pivot.z);
     this.lookSmooth.lerp(this.lookAt, this.lookFirst ? 1 : Math.min(1, 10 * dt));
     this.lookFirst = false;

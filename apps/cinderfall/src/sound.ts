@@ -211,6 +211,40 @@ export class Sound {
     this.tone(c, 'sine', on ? 900 : 700, on ? 1150 : 520, 0.25, 0.004, 0.09);
   }
 
+  /** A fire catches. */
+  fire() {
+    const c = this.chan(1.2, 0);
+    this.hiss(c, 'bandpass', [300, 1500, 500], 0.7, 0.5, 0.12, 1.1);
+    this.hiss(c, 'lowpass', [160, 70], 0.8, 0.8, 0.05, 0.7);
+    for (let i = 0; i < 7; i++) this.hiss(c, 'highpass', [2600], 1, 0.16, 0.002, 0.03, 0.3 + Math.random() * 1.2);
+  }
+
+  /** Embers gathered: a breath of sparks. */
+  gather() {
+    const c = this.chan(0.6, 0);
+    this.hiss(c, 'bandpass', [700, 3200], 2, 0.25, 0.25, 0.7);
+    [196, 294, 440].forEach((f, i) => this.tone(c, 'sine', f, f * 1.01, 0.14, 0.2, 1, i * 0.09));
+  }
+
+  /** Into the fog. */
+  fog() {
+    this.hiss(this.chan(1, 0), 'bandpass', [250, 900, 300], 0.6, 0.45, 0.7, 1.2);
+  }
+
+  /** The fire bursts out of the boss. */
+  eruption(gain = 1, pan = 0) {
+    const c = this.chan(gain * 1.1, pan);
+    this.tone(c, 'sine', 80, 28, 1, 0.01, 1.1);
+    this.hiss(c, 'lowpass', [900, 120], 0.7, 1, 0.03, 1.3);
+    this.hiss(c, 'bandpass', [500, 1800, 400], 0.8, 0.4, 0.05, 1);
+  }
+
+  /** The boss is dead: a slow low chord. */
+  victory() {
+    const c = this.chan(0.7, 0);
+    for (const [f, at] of [[65.4, 0], [98, 0.15], [130.8, 0.5], [196, 0.9], [261.6, 1.4]]) this.tone(c, 'triangle', f, f, 0.24, 0.5, 3.4, at);
+  }
+
   /** Someone goes down: the enemy (a collapse of armour) or the hero (a long low toll as well). */
   fall(hero: boolean, gain = 1, pan = 0) {
     const c = this.chan(gain * 0.6, pan);

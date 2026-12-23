@@ -5,6 +5,8 @@ import { heightAt, ravineZ, ashiness, WALK_LIMIT, normalAt } from './terrain';
 import { barkMaps, makeMaterial, rustMaps, stoneMaps } from './textures';
 import type { QualitySettings } from './quality';
 import { colliders } from './collision';
+import { roadAt } from './route';
+import { dressRoad } from './site';
 
 // The ruins, dead trees, chains and rocks. Repeated things are instanced so a
 // phone draws hundreds of them in a handful of draw calls.
@@ -13,7 +15,7 @@ const rnd = mulberry32(7);
 const R = (a: number, b: number) => a + (b - a) * rnd();
 const pick = <T>(arr: T[]) => arr[Math.floor(rnd() * arr.length)];
 
-interface Mats {
+export interface Mats {
   stone: THREE.MeshStandardMaterial;
   stoneDark: THREE.MeshStandardMaterial;
   bark: THREE.MeshStandardMaterial;
@@ -21,7 +23,7 @@ interface Mats {
   iron: THREE.MeshStandardMaterial;
 }
 
-function boxUV(geo: THREE.BufferGeometry, scale = 1) {
+export function boxUV(geo: THREE.BufferGeometry, scale = 1) {
   // World-ish UVs so stone blocks keep the same size on any wall.
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const nor = geo.attributes.normal as THREE.BufferAttribute;
@@ -51,7 +53,7 @@ function boxUV(geo: THREE.BufferGeometry, scale = 1) {
   return geo;
 }
 
-function stoneBox(w: number, h: number, d: number) {
+export function stoneBox(w: number, h: number, d: number) {
   return boxUV(new THREE.BoxGeometry(w, h, d));
 }
 
@@ -298,7 +300,7 @@ function ruinedWall(m: Mats): THREE.Group {
   return g;
 }
 
-function gravestone(m: Mats): THREE.Mesh {
+export function gravestone(m: Mats): THREE.Mesh {
   const s = new THREE.Shape();
   s.moveTo(-0.35, 0);
   s.lineTo(0.35, 0);
@@ -426,7 +428,7 @@ function giantChain(m: Mats, x: number, z: number, angle: number, q: QualitySett
 
 // ---------------------------------------------------------------- trees
 
-function treeGeometry(seed: number): THREE.BufferGeometry {
+export function treeGeometry(seed: number): THREE.BufferGeometry {
   const r = mulberry32(seed);
   const parts: THREE.BufferGeometry[] = [];
   const up = new THREE.Vector3(0, 1, 0);
@@ -460,7 +462,7 @@ function treeGeometry(seed: number): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- rocks & grass
 
-function rockGeometry(seed: number): THREE.BufferGeometry {
+export function rockGeometry(seed: number): THREE.BufferGeometry {
   const n = new Noise2D(seed);
   const g = new THREE.IcosahedronGeometry(1, 2);
   const p = g.attributes.position as THREE.BufferAttribute;
@@ -501,6 +503,7 @@ function scatterPoint(minDist = 0): { x: number; z: number } | null {
     const x = R(-WALK_LIMIT - 40, WALK_LIMIT + 40);
     const z = R(-WALK_LIMIT - 40, WALK_LIMIT + 40);
     if (Math.hypot(x, z - 2) < Math.max(minDist, 16)) continue;
+    if (roadAt(x, z).d < 5) continue;
     return { x, z };
   }
   return null;
@@ -511,6 +514,7 @@ export const GRASS_RANGE = 70;
 
 export interface Props {
   root: THREE.Group;
+  mats: Mats;
   grass: THREE.InstancedMesh | null;
   grassMaterial: THREE.MeshStandardMaterial | null;
 }
@@ -528,6 +532,7 @@ export function buildProps(q: QualitySettings): Props {
   const root = new THREE.Group();
 
   startLedge(mats, root, q);
+  dressRoad(mats, root, q);
 
   // Landmarks, placed to echo the title art: cathedral left, iron tower right,
   // broken aqueduct across the ravine ahead.
@@ -704,7 +709,7 @@ export function buildProps(q: QualitySettings): Props {
     root.add(grass);
   }
 
-  return { root, grass, grassMaterial };
+  return { root, mats, grass, grassMaterial };
 }
 
 export { pick };

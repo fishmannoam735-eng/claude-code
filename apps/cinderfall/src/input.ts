@@ -19,6 +19,8 @@ export class Input {
   private lock = false;
   /** Drink pressed since the last frame. */
   private drink = false;
+  /** Use (rest, light, walk through) pressed since the last frame. */
+  private use = false;
   private downAt = { x: 0, y: 0, t: 0, moved: 0, locking: false };
 
   private keys = new Set<string>();
@@ -42,6 +44,7 @@ export class Input {
       if (!e.repeat && e.code === 'KeyC') this.press = 'kick';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
       if (!e.repeat && e.code === 'KeyE') this.drink = true;
+      if (!e.repeat && e.code === 'KeyG') this.use = true;
       if (!e.repeat && e.code === 'Space') this.press = 'roll';
       if (!e.repeat && (e.code === 'KeyQ' || e.code === 'Tab')) this.lock = true;
       // Kept in the order pressed, newest last (see axis).
@@ -137,6 +140,12 @@ export class Input {
       e.preventDefault();
       e.stopPropagation();
       this.drink = true;
+    });
+
+    document.getElementById('use')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.use = true;
     });
 
     if (this.touch) this.bindTouch();
@@ -252,6 +261,12 @@ export class Input {
     const d = this.drink;
     this.drink = false;
     return d;
+  }
+
+  consumeUse() {
+    const u = this.use;
+    this.use = false;
+    return u;
   }
 
   consumeToggle() {

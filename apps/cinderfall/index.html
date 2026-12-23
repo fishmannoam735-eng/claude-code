@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <title>Cinderfall</title>
-    <meta name="claude:search" content="A third-person dark fantasy world test you walk through as a hooded armored knight holding a sword. Explore a ruined, ash-covered wasteland with a ravine, broken stone bridges, a gothic cathedral, dead trees and giant chains under a stormy sky with a low sun. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
+    <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -19,7 +19,7 @@
       <div class="title-shade"></div>
       <div class="title-content">
         <h1>Cinderfall</h1>
-        <p class="subtitle">World test</p>
+        <p class="subtitle">The broken road</p>
         <button id="start" type="button" disabled>Loading…</button>
         <div id="progress"><div id="progress-bar"></div></div>
         <p class="controls-hint" id="controls-hint"></p>
@@ -44,10 +44,15 @@
       <div id="health"><div id="health-fill"></div></div>
       <div id="stamina"><div id="stamina-fill"></div></div>
       <div id="flask"><i></i><b id="flask-count">4</b><kbd>E</kbd></div>
-      <div id="boss" hidden><p>Fallen Paladin</p><div id="boss-bar"><div id="boss-fill"></div></div></div>
+      <div id="embers"><i></i><b id="embers-count">0</b></div>
+      <div id="foes"></div>
+      <button id="use" type="button" hidden><kbd>G</kbd><span id="use-text"></span></button>
+      <div id="boss" hidden><p id="boss-name">Garrod</p><div id="boss-bar"><div id="boss-fill"></div></div></div>
       <div id="hurt"></div>
       <div id="healed"></div>
       <div id="died"><p>You died</p></div>
+      <div id="banner"><p></p></div>
+      <div id="dark"></div>
       <div id="attacks">
         <button id="atk-heavy" type="button" aria-label="Heavy attack">Heavy</button>
         <button id="atk-light" type="button" aria-label="Light attack">Light</button>

@@ -28,8 +28,11 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('page:', e.message));
   await page.route('**/fbx/*', (r) =>
-    r.fulfill({ body: fs.readFileSync(path.join(dir, decodeURIComponent(r.request().url().split('/fbx/')[1]))), contentType: 'application/octet-stream' }),
-  );
+{
+    const b = fs.readFileSync(path.join(dir, decodeURIComponent(r.request().url().split('/fbx/')[1])));
+    // Some files end in more padding than the loader expects (see bake-mixamo.mjs).
+    return r.fulfill({ body: b.subarray(0, b.length - 32), contentType: 'application/octet-stream' });
+  });
   await page.goto('http://localhost:4199/');
   await page.waitForFunction(() => window.ready, null, { timeout: 120000 });
   const { log, glb } = await page.evaluate(() => window.convert());

@@ -10,7 +10,9 @@ import { Input } from './input';
 import { Player } from './player';
 import { buildPost, type Post } from './post';
 import { Dummy, Burst, Trail, segSegDist } from './arena';
-import { Enemy, BODY_GAP } from './enemy';
+import { EnemyModel, type Enemy } from './enemy';
+import { Level } from './level';
+import { buildSite, type Site } from './site';
 import { START } from './terrain';
 import { Sound } from './sound';
 import { ATTACKS } from './combat';
@@ -53,8 +55,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light (press again for a combo) and heavy attack (fists with the sword sheathed), roll, parry, kick, drink from the flask, lock on to an enemy, draw or sheathe the sword'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light (press again for a combo) and heavy attack (fists with the sword sheathed), roll, parry, kick, drink from the flask, lock on to an enemy, draw or sheathe the sword. Rest at a bonfire to heal and set where you rise again'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · G: use (light or rest at a bonfire, walk through fog) · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -66,7 +68,8 @@ let grassMat: THREE.MeshStandardMaterial | null = null;
 /** Why the knight model failed to load, shown in the game until it loads. */
 let heroError = '';
 let dummy: Dummy;
-let enemy: Enemy | null = null;
+let site: Site;
+let level: Level;
 const burst = new Burst();
 
 /** Lock-on marker: a small glowing ring on the target's chest, drawn over everything. */
@@ -125,6 +128,8 @@ async function load() {
     if (o.name === 'grass' && (o as THREE.InstancedMesh).isInstancedMesh) grassPatches.push(o as THREE.InstancedMesh);
   });
   scene.add(props.root);
+  site = buildSite(q, props.mats);
+  scene.add(site.root);
   scene.add(lockMark);
   grassMat = props.grassMaterial;
   setProgress(0.55);
@@ -171,19 +176,20 @@ async function load() {
   // A training dummy a few steps ahead of where you start.
   dummy = new Dummy(START.x + 0.4, START.z - 3.4);
   scene.add(dummy.group, burst.points, trail.mesh);
-  // The first enemy, on guard by the chained wall to the north-west. He
-  // loads in the background: the game starts without waiting for him.
-  const foe = new Enemy();
-  foe
-    .load(new URL('models/enemy.gltf.json', location.href).href)
-    .then(() => {
-      foe.place(START.x - 5, START.z - 8, 0.4);
-      scene.add(foe.root);
-      renderer.compile(scene, camera);
-      enemy = foe;
-    })
-    .catch((e) => console.warn('Enemy failed to load.', e));
   player = new Player(camera, heroObj, hero.ready ? hero : null);
+  level = new Level(player, site);
+  // The enemies load in the background: the game starts without waiting.
+  const enemies = async (n: number): Promise<void> => {
+    try {
+      level.populate(await EnemyModel.load(new URL('models/enemy.gltf.json', location.href).href));
+      for (const e of level.enemies) scene.add(e.root);
+      renderer.compile(scene, camera);
+    } catch (e) {
+      console.warn('Enemies failed to load.', e);
+      if (n < 6) setTimeout(() => void enemies(n + 1), 4000);
+    }
+  };
+  void enemies(1);
 
   if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom);
 
@@ -287,11 +293,11 @@ const SWEEP_K = [0, 0.25, 0.5, 0.75, 1];
  * standing within arm's reach in front of the one cutting is struck.
  */
 const CLOSE = 1.35;
-function closeIn(from: THREE.Vector3, facing: number, to: THREE.Vector3) {
+function closeIn(from: THREE.Vector3, facing: number, to: THREE.Vector3, reach = CLOSE) {
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   const d = Math.hypot(dx, dz);
-  if (d > CLOSE) return false;
+  if (d > reach) return false;
   if (d < 1e-4) return true;
   // Within 60 degrees either side of where he faces.
   return (dx * Math.sin(facing) + dz * Math.cos(facing)) / d > 0.5;
@@ -341,7 +347,8 @@ function startSound() {
 }
 
 /** What each thing was doing last frame, to tell when a sound is due. */
-const heard = { serial: 0, cut: false, steps: 0, draw: true, alive: true, eSteps: 0, eCut: false, eSwings: 0, eAlive: true };
+const heard = { serial: 0, cut: false, steps: 0, draw: true, alive: true };
+const heardOf = new Map<Enemy, { steps: number; cut: boolean; swings: number; alive: boolean }>();
 const healedEl = $('healed');
 const flaskEl = $('flask');
 const flaskCount = $('flask-count');
@@ -399,97 +406,194 @@ function soundStep(dt: number) {
     h.alive = player.alive;
     if (!player.alive) s?.fall(true);
   }
-  // The enemy's, from where he is.
-  if (!enemy) return;
-  const at = placed(enemy.pos);
-  if (enemy.steps !== h.eSteps) {
-    h.eSteps = enemy.steps;
-    s?.step(at.gain * 0.6, at.pan, true);
-  }
-  // Plates shifting as he winds up: something to hear before the blow.
-  if (enemy.swings !== h.eSwings) {
-    h.eSwings = enemy.swings;
-    s?.swing(true, at.gain * 0.3, at.pan);
-  }
-  const live = enemy.swingLive > 0;
-  if (live && !h.eCut) s?.swing(true, at.gain, at.pan);
-  h.eCut = live;
-  if (enemy.alive !== h.eAlive) {
-    h.eAlive = enemy.alive;
-    if (!enemy.alive) {
-      s?.fall(false, at.gain, at.pan);
-      player.refill();
+  // The enemies', from where each one is.
+  for (const e of level.enemies) {
+    let m = heardOf.get(e);
+    if (!m) heardOf.set(e, (m = { steps: 0, cut: false, swings: 0, alive: true }));
+    const at = placed(e.pos);
+    const big = e.kind.boss ? 1.6 : 1;
+    if (e.steps !== m.steps) {
+      m.steps = e.steps;
+      if (at.gain > 0.05) s?.step(at.gain * 0.6 * big, at.pan, true);
+    }
+    // Plates shifting as he winds up: something to hear before the blow.
+    if (e.swings !== m.swings) {
+      m.swings = e.swings;
+      s?.swing(true, at.gain * 0.3, at.pan);
+    }
+    const live = e.swingLive > 0;
+    if (live && !m.cut) s?.swing(true, at.gain, at.pan);
+    m.cut = live;
+    if (e.alive !== m.alive) {
+      m.alive = e.alive;
+      if (!e.alive) {
+        s?.fall(false, at.gain * big, at.pan);
+        level.slain(e);
+      }
     }
   }
+  for (const e of level.events) {
+    if (e === 'light') {
+      s?.fire();
+      banner('Bonfire lit', 2.6);
+    } else if (e === 'rest') s?.fire();
+    else if (e === 'gate') s?.fog();
+    else if (e === 'gather') {
+      s?.gather();
+      banner('Embers recovered', 1.8);
+    } else if (e === 'won') {
+      s?.victory();
+      banner(`${level.boss!.name.split(',')[0]} has fallen`, 5.5);
+    } else if (e === 'burst') eruption();
+  }
+  level.events.length = 0;
+}
+
+const bannerEl = $('banner');
+let bannerFor = 0;
+function banner(text: string, seconds: number) {
+  bannerEl.firstElementChild!.textContent = text;
+  bannerEl.classList.add('show');
+  bannerFor = seconds;
+}
+
+/** The fire breaks out of the boss: it throws back anyone standing close. */
+function eruption() {
+  const b = level.boss!;
+  const at = placed(b.pos);
+  sound?.eruption(at.gain, at.pan);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    burst.emit(hitAt.set(b.pos.x + Math.sin(a) * 0.5, b.pos.y + 1.3, b.pos.z + Math.cos(a) * 0.5), new THREE.Vector3(Math.sin(a) * 0.8, 0.5, Math.cos(a) * 0.8), 30);
+  }
+  player.shake = 0.16;
+  if (player.pos.distanceTo(b.pos) < 4 && player.hurt(14, b.pos)) sound?.hurt();
 }
 
 const eA = new THREE.Vector3();
 const eB = new THREE.Vector3();
 const eNow = SWEEP_K.map(() => new THREE.Vector3());
-const ePrev = SWEEP_K.map(() => new THREE.Vector3());
-let eHad = false;
 const pA = new THREE.Vector3();
 const pB = new THREE.Vector3();
 const healthEl = $('health-fill');
 const bossEl = $('boss');
 const bossFill = $('boss-fill');
+const bossName = $('boss-name');
+const embersEl = $('embers');
+const embersCount = $('embers-count');
+const useEl = $('use');
+const useText = $('use-text');
+const darkEl = $('dark');
+const foesEl = $('foes');
+const foeBars: HTMLElement[] = [];
+let shownEmbers = 0;
+const onScreen = new THREE.Vector3();
 const diedEl = $('died');
 const hurtEl = $('hurt');
 
-/** The enemy: his move, his blade against the hero, and the bars. */
+/** The enemies: their moves, their blades against the hero, and the bars. */
 function enemyStep(dt: number) {
-  if (player.respawned) enemy?.reset();
-  if (enemy && !player.lockables.length) player.lockables = [enemy];
-  if (enemy) {
-    enemy.update(dt, player);
-    // Neither walks, rolls nor lunges into the other.
-    if (enemy.alive && player.alive) player.keepFrom(enemy.pos.x, enemy.pos.z, BODY_GAP);
-    const dmg = enemy.swingLive;
-    if (enemy.bladeSegment(eA, eB)) {
-      SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
-      if (dmg && player.alive) {
-        // The hero's body: a capsule from the knees to the head.
-        pA.copy(player.pos).y += 0.4;
-        pB.copy(player.pos).y += 1.65;
-        const r = 0.36;
-        let d = segSegDist(eA, eB, pA, pB, hitAt);
-        if (eHad) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(ePrev[i], eNow[i], pA, pB, hitAt));
-        if (d <= r || closeIn(enemy.pos, enemy.facing, player.pos)) {
-          // Mid-roll the blade passes through him; the swing is spent all the same.
-          const turned = player.parries(enemy.pos);
-          const hurt = !turned && player.hurt(dmg, enemy.pos);
-          enemy.landed(hurt);
-          if (turned) {
-            player.combat.parried();
-            enemy.parried();
-            sound?.parry();
-            hitStop = 0.16;
-            player.shake = 0.07;
-            const fwd = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
-            hitAt.copy(player.pos).addScaledVector(fwd, 0.6).y += 1.35;
-            burst.emit(hitAt, fwd.multiplyScalar(0.3), 34);
-          }
-          if (hurt) {
-            sound?.hurt();
-            hitStop = 0.1;
-            burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);
-          }
-        }
-      }
-      eNow.forEach((v, i) => ePrev[i].copy(v));
-      eHad = true;
+  const before = level.enemies.map((e) => e.swings);
+  for (const e of level.enemies) {
+    e.update(dt, player);
+    if (!e.root.visible) {
+      e.sweep = null;
+      continue;
     }
-    bossEl.hidden = !((enemy.engaged || player.locked === enemy) && enemy.alive && player.alive);
-    if (!bossEl.hidden) hintEl.classList.add('gone');
-    bossFill.style.width = `${((enemy.hp / enemy.maxHp) * 100).toFixed(1)}%`;
+    // Neither walks, rolls nor lunges into the other.
+    if (e.alive && player.alive && !player.walkTo) player.keepFrom(e.pos.x, e.pos.z, e.gap);
+    strike(e);
   }
-  const lt = player.locked;
+  level.settle(before);
+  player.lockables = level.targets;
+  bars();
+}
+
+/** One enemy's blade against the hero. */
+function strike(e: Enemy) {
+  if (!e.bladeSegment(eA, eB)) return;
+  SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
+  const dmg = e.swingLive;
+  if (dmg && player.alive) {
+    // The hero's body: a capsule from the knees to the head.
+    pA.copy(player.pos).y += 0.4;
+    pB.copy(player.pos).y += 1.65;
+    const r = 0.36;
+    let d = segSegDist(eA, eB, pA, pB, hitAt);
+    if (e.sweep) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(e.sweep[i], eNow[i], pA, pB, hitAt));
+    if (d <= r || closeIn(e.pos, e.facing, player.pos, CLOSE + e.gap - 1)) {
+      // Mid-roll the blade passes through him; the swing is spent all the same.
+      const turned = player.parries(e.pos);
+      const hurt = !turned && player.hurt(dmg, e.pos);
+      e.landed(hurt);
+      if (turned) {
+        player.combat.parried();
+        e.parried();
+        sound?.parry();
+        hitStop = 0.16;
+        player.shake = 0.07;
+        const fwd = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
+        hitAt.copy(player.pos).addScaledVector(fwd, 0.6).y += 1.35;
+        burst.emit(hitAt, fwd.multiplyScalar(0.3), 34);
+      }
+      if (hurt) {
+        sound?.hurt();
+        hitStop = 0.1;
+        burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);
+      }
+    }
+  }
+  e.sweep ??= SWEEP_K.map(() => new THREE.Vector3());
+  eNow.forEach((v, i) => e.sweep![i].copy(v));
+}
+
+/** Health and stamina, the boss's bar, the small ones over the others' heads, and what he carries. */
+function bars() {
+  const boss = level.boss;
+  bossEl.hidden = !(boss && boss.engaged && level.inside && boss.alive && player.alive);
+  if (boss && !bossEl.hidden) {
+    hintEl.classList.add('gone');
+    if (bossName.textContent !== boss.name) bossName.textContent = boss.name;
+    bossFill.style.width = `${((boss.hp / boss.maxHp) * 100).toFixed(1)}%`;
+  }
+  let n = 0;
+  for (const e of level.enemies) {
+    if (e === boss || !e.alive || !e.root.visible || !(player.locked === e || (e.engaged && e.hp < e.maxHp))) continue;
+    onScreen.set(e.pos.x, e.pos.y + 2.05 * e.kind.scale, e.pos.z).project(camera);
+    if (onScreen.z > 1 || Math.abs(onScreen.x) > 1 || Math.abs(onScreen.y) > 1) continue;
+    let b = foeBars[n];
+    if (!b) {
+      b = document.createElement('div');
+      b.append(document.createElement('i'));
+      foesEl.append(b);
+      foeBars.push(b);
+    }
+    n++;
+    b.style.display = '';
+    b.style.transform = `translate(${((onScreen.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - onScreen.y * 0.5) * innerHeight).toFixed(1)}px)`;
+    (b.firstChild as HTMLElement).style.width = `${((e.hp / e.maxHp) * 100).toFixed(1)}%`;
+  }
+  for (; n < foeBars.length; n++) foeBars[n].style.display = 'none';
+
+  const lt = player.locked as Enemy | null;
   lockMark.visible = !!lt;
-  if (lt) lockMark.position.set(lt.pos.x, lt.pos.y + 1.25, lt.pos.z);
+  if (lt) lockMark.position.set(lt.pos.x, lt.pos.y + 1.25 * (lt.kind?.scale ?? 1), lt.pos.z);
   lockBtn?.classList.toggle('on', !!lt);
   healthEl.style.width = `${((player.hp / player.maxHp) * 100).toFixed(1)}%`;
   diedEl.classList.toggle('show', !player.alive);
   hurtEl.style.opacity = player.hurtFlash.toFixed(2);
+  darkEl.style.opacity = level.dark.toFixed(2);
+  useEl.hidden = !level.use;
+  if (level.use && useText.textContent !== level.use.text) useText.textContent = level.use.text;
+  if (level.embers !== shownEmbers) {
+    if (level.embers > shownEmbers) {
+      embersEl.classList.remove('up');
+      void embersEl.offsetWidth; // so the flash starts again
+      embersEl.classList.add('up');
+    }
+    shownEmbers = level.embers;
+    embersCount.textContent = String(shownEmbers);
+  }
 }
 
 function combatStep(dt: number) {
@@ -509,10 +613,13 @@ function combatStep(dt: number) {
     // Test the blade against each target: now, and the paths each part of
     // it (hilt to tip) swept since the last frame, so a fast cut cannot pass
     // through between frames.
-    const targets: { axis: (a: THREE.Vector3, b: THREE.Vector3) => void; r: number; base: THREE.Vector3; hit: (dir: THREE.Vector3) => void }[] = [
-      { axis: (a, b) => dummy.axis(a, b), r: dummy.radius, base: dummy.base, hit: (dir) => dummy.hit(dir, c.attack!.heavy ? 1.8 : 1) },
+    const targets: { axis: (a: THREE.Vector3, b: THREE.Vector3) => void; r: number; base: THREE.Vector3; close?: number; foe?: Enemy; hit: (dir: THREE.Vector3) => void }[] = [
+      { axis: (a, b) => dummy.axis(a, b), r: dummy.radius, base: dummy.base, hit: (dir) => dummy.hit(dir, a!.heavy ? 1.8 : 1) },
     ];
-    if (enemy?.alive) targets.push({ axis: (a, b) => enemy!.axis(a, b), r: enemy.radius, base: enemy.pos, hit: () => enemy!.hurt(c.attack!.damage, c.attack!.heavy, c.attack!.push, player.pos) });
+    for (const e of level.targets) {
+      if (!e.alive || !e.root.visible) continue;
+      targets.push({ axis: (a, b) => e.axis(a, b), r: e.radius, base: e.pos, close: CLOSE + e.gap - 1, foe: e, hit: () => e.hurt(a!.damage, a!.heavy, a!.push, player.pos) });
+    }
     for (const tg of targets) {
       tg.axis(axA, axB);
       const r = tg.r;
@@ -527,10 +634,11 @@ function combatStep(dt: number) {
           }
         }
       }
-      if (d > r && !closeIn(player.pos, player.facing, tg.base)) continue;
+      if (d > r && !closeIn(player.pos, player.facing, tg.base, tg.close)) continue;
+      // (One sweep strikes everyone it reaches.)
       c.hitDone = true;
       const where = placed(tg.base);
-      const deep = tg.base === enemy?.pos && enemy.open;
+      const deep = !!tg.foe?.open;
       if (a!.strike) sound?.punch(a!.heavy, 0.9, where.pan);
       else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
@@ -538,9 +646,8 @@ function combatStep(dt: number) {
       // The burst on the target's surface, on the hero's side.
       hitAt.set(tg.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.8), tg.base.z - dir.z * r);
       burst.emit(hitAt, dir.multiplyScalar(-0.3), deep ? 44 : a!.heavy ? 30 : 16);
-      hitStop = deep ? 0.2 : a!.heavy ? 0.12 : 0.07;
+      hitStop = Math.max(hitStop, deep ? 0.2 : a!.heavy ? 0.12 : 0.07);
       player.shake = a!.heavy ? 0.09 : 0.04;
-      break;
     }
   }
   sweepNow.forEach((v, i) => sweepPrev[i].copy(v));
@@ -552,6 +659,15 @@ function combatStep(dt: number) {
   const f = Math.max(0, c.stamina) / c.staminaMax;
   staminaEl.style.width = `${(f * 100).toFixed(1)}%`;
   staminaBar.classList.toggle('empty', c.stamina <= 0);
+}
+
+/** Stops the game's own clock (the automated checks drive it themselves). */
+let paused = false;
+/** One step of play. */
+function play(dt: number, from: Input) {
+  player.update(dt, from);
+  level.update(dt, from.consumeUse());
+  combatStep(dt);
 }
 
 function frame(now: number) {
@@ -566,8 +682,9 @@ function frame(now: number) {
   last = now;
   const t = now / 1000;
 
-  player.update(dt, input);
-  combatStep(dt);
+  if (!paused) play(dt, input);
+  site.update(dt, t, player.pos);
+  if (bannerFor > 0 && (bannerFor -= realDt) <= 0) bannerEl.classList.remove('show');
   effects.update(dt, t, camera);
   sky.material.uniforms.uTime.value = t;
   sky.mesh.position.copy(camera.position);
@@ -625,8 +742,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Sword to draw or sheathe'
-    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
+    ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Follow the fires'
+    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · left click light · right click heavy · follow the fires';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
@@ -665,8 +782,17 @@ load().catch((e) => {
     return dummy;
   },
   get enemy() {
-    return enemy;
+    return level?.enemies.find((e) => e.type === 'paladin') ?? null;
   },
+  get level() {
+    return level;
+  },
+  play,
+  set paused(v: boolean) {
+    paused = v;
+  },
+  camera,
+  scene,
   get sound() {
     return sound;
   },

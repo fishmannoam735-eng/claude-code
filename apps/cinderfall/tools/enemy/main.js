@@ -6,7 +6,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', slash: 'Slash', attack: 'Attack', impact: 'Impact', death: 'Death' };
+const CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', slash: 'Slash', attack: 'Attack', impact: 'Impact', death: 'Death', cut: 'Cut', combo: 'Combo', spin: 'Spin', leap: 'Leap', rouse: 'Rouse' };
 const FPS = 30;
 
 const loaded = (tex) =>
