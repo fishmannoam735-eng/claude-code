@@ -25,6 +25,10 @@ const RADIUS = 0.4;
 const WALK = 1.41; // the clips' own ground speeds, so the feet do not slide
 const RUN = 3.86;
 const MAX_HP = 100;
+/** After a parry: how long he reels (seconds), and how much harder the first blow lands. */
+const OPEN_FOR = 1.7;
+const RIPOSTE = 2.5;
+const SHOVE_DECAY = 7;
 /** Centre to centre, he and the hero never come closer: shield and shoulders do not pass into each other. */
 export const BODY_GAP = 1.0;
 
@@ -56,6 +60,10 @@ export class Enemy {
   /** Which of the swing's cuts have landed. */
   private swingHit: boolean[] = [];
   private cooldown = 0;
+  /** Staggered by a parry rather than a blow. */
+  private broken = false;
+  /** Being driven back (metres per second, world x/z). */
+  private shove = new THREE.Vector2();
   private deadFor = 0;
   facing = 0;
   readonly pos = new THREE.Vector3();
@@ -125,6 +133,8 @@ export class Enemy {
     this.state = 'guard';
     this.engaged = false;
     this.cooldown = 0;
+    this.broken = false;
+    this.shove.set(0, 0);
     this.root.visible = true;
     if (this.ready) this.play('idle', 0);
     this.sync();
@@ -171,8 +181,16 @@ export class Enemy {
    * (his weight is committed); a heavy one always does. Returns true if it
    * finished him.
    */
-  hurt(damage: number, heavy: boolean) {
+  hurt(damage: number, heavy: boolean, push = 0, from?: THREE.Vector3) {
     if (!this.alive) return false;
+    // Thrown open by a parry: the first blow after it goes deep.
+    if (this.open) damage *= RIPOSTE;
+    if (push && from) {
+      const dx = this.pos.x - from.x;
+      const dz = this.pos.z - from.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.shove.set(dx / d, dz / d).multiplyScalar(push * SHOVE_DECAY);
+    }
     this.hp = Math.max(0, this.hp - damage);
     this.flash = 1;
     this.engaged = true;
@@ -192,17 +210,34 @@ export class Enemy {
       this.flinches = 0;
       this.armour = 1.2;
     }
-    if (this.armour <= 0) {
+    if (this.armour <= 0 || push) {
       this.flinches++;
       this.sinceFlinch = 0;
       this.state = 'stagger';
       this.t = 0;
       // A light blow rocks him briefly; a heavy one for the whole flinch.
-      this.staggerFor = heavy ? 0.62 : 0.42;
-      this.play('impact', 0.08);
+      this.broken = false;
+      this.staggerFor = push ? 0.85 : heavy ? 0.62 : 0.42;
+      this.play('impact', 0.08, push ? 0.8 : 1);
       this.cooldown = Math.max(this.cooldown, 0.6);
     }
     return false;
+  }
+
+  /** His blade knocked aside: he reels, wide open, for as long as it takes to answer. */
+  parried() {
+    if (!this.alive) return;
+    this.state = 'stagger';
+    this.t = 0;
+    this.broken = true;
+    this.staggerFor = OPEN_FOR;
+    this.play('impact', 0.06, 0.4);
+    this.cooldown = Math.max(this.cooldown, 0.6);
+  }
+
+  /** Reeling from a parry. */
+  get open() {
+    return this.state === 'stagger' && this.broken;
   }
 
   update(dt: number, hero: Target) {
@@ -299,6 +334,8 @@ export class Enemy {
       step.x += d.x * c + d.y * s;
       step.y += -d.x * s + d.y * c;
     }
+    step.addScaledVector(this.shove, dt);
+    this.shove.multiplyScalar(Math.exp(-dt * SHOVE_DECAY));
     const next = { x: this.pos.x + step.x, z: this.pos.z + step.y };
     colliders.resolve(next, RADIUS);
     // Not into the hero.
@@ -334,12 +371,13 @@ export class Enemy {
     this.cooldown = 1.1 + Math.random() * 1.2;
   }
 
-  private play(name: string, fade: number) {
+  private play(name: string, fade: number, rate = 1) {
     const next = this.actions.get(name);
     if (!next) return;
     next.reset();
     next.enabled = true;
     next.setEffectiveWeight(1);
+    next.setEffectiveTimeScale(rate);
     next.play();
     if (this.current && this.current !== next && fade > 0) this.current.crossFadeTo(next, fade, false);
     else if (this.current && this.current !== next) this.current.stop();

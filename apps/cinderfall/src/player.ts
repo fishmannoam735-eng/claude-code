@@ -176,6 +176,15 @@ export class Player {
     return best;
   }
 
+  /** Whether a blow from `from` meets his parry: in time, and from in front. */
+  parries(from: THREE.Vector3): boolean {
+    if (!this.alive || !this.combat.parrying) return false;
+    const dx = from.x - this.pos.x;
+    const dz = from.z - this.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    return (dx * Math.sin(this.facing) + dz * Math.cos(this.facing)) / d > 0.35;
+  }
+
   hurt(damage: number, from: THREE.Vector3): boolean {
     if (!this.alive || this.combat.invulnerable) return false;
     this.hp = Math.max(0, this.hp - damage);
@@ -337,10 +346,15 @@ export class Player {
         ? Math.atan2(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z)
         : amount > 0.15 ? Math.atan2(wx, wz) : Math.atan2(fx, fz);
       // A punch steps in on an enemy just out of a fist's reach.
-      if (c.attack?.unarmed) c.reach = this.stepIn(this.atkFacing);
+      if (c.attack?.strike) c.reach = this.stepIn(this.atkFacing);
       // A roll goes the way the stick points (standing still, straight on),
       // and moves that way at once; the body whips round over a few frames.
       if (c.attack?.flinch) this.atkFacing = this.facing;
+      // A parry meets whoever is upon him.
+      if (c.attack?.parry && !this.locked) {
+        const near = this.lockables.find((e) => e.alive && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < 3.5);
+        if (near) this.atkFacing = Math.atan2(near.pos.x - this.pos.x, near.pos.z - this.pos.z);
+      }
       if (c.attack?.dodge) {
         this.turnInto(this.rollAim ?? (amount > 0.15 ? this.aim : this.facing));
       }

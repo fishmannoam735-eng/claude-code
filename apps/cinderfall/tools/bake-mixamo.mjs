@@ -31,7 +31,9 @@ const out = path.join(here, '../public/anim/mixamo.json');
 const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
   'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
   'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
-// game name: [file, kind, idle loop window (frames, optional)]
+// game name: [file (or files, joined end to end), kind, window (optional), squared up (optional)]
+// The window is the loop's length in frames for an idle, and the seconds
+// kept, [from, to], for anything else.
 const CLIPS = {
   idle: ['Idle', 'idle'],
   walk: ['Walking', 'cycle'],
@@ -44,9 +46,27 @@ const CLIPS = {
   // the attack (left foot forward), so no turn is taken out.
   swordLight: ['Sword_Light', 'attack'],
   swordHeavy: ['Sword_Heavy', 'attack'],
-  // The heavy now: the sword-and-shield pack's lunge, forehand then
-  // backhand, two metres on (the Paladin's own, so the two match in pace).
-  shieldHeavy: ['Shield_Heavy', 'attack'],
+  // The sword-and-shield pack's: a cut back from left to right; the leaping
+  // chop that ends its long combo; a low cut from a crouch (out of a roll);
+  // from a run, a cut in passing and a leap; a kick; and the shield block,
+  // up and down again (a parry with the forearm).
+  swordBack: ['Slash_L2R', 'attack'],
+  swordChop: ['Slash_Combo', 'attack', [1.6, 3.5]],
+  swordLow: ['Slash_Crouch', 'attack'],
+  runSlash: ['Run_Slash', 'attack'],
+  runChop: ['Run_Chop', 'attack'],
+  kick: ['Kick', 'attack'],
+  parry: [['Block_Up', 'Block_Down'], 'attack'],
+  jabCross: ['Jab_Cross', 'attack', [0, 1.3]],
+  // Upper body only: from the flask in front of him to his lips and down.
+  drink: ['Drinking', 'attack', [2.1, 5.8]],
+  // Eyes on a target: side-steps and backing away, at a walk and a run.
+  leftWalk: ['StrafeL_Walk', 'side'],
+  leftRun: ['StrafeL_Run', 'side'],
+  rightWalk: ['StrafeR_Walk', 'side'],
+  rightRun: ['StrafeR_Run', 'side'],
+  backWalk: ['Back_Walk', 'side'],
+  backRun: ['Back_Run', 'side'],
   // Struck down: falls back onto the ground. Played once, as filmed.
   death: ['Shield_Death', 'fall'],
   // Struck, but still standing: rocks back and catches himself.
@@ -67,7 +87,10 @@ const yawOf = (q) => {
 };
 
 function load(file) {
-  const b = fs.readFileSync(path.join(dir, `${file}.fbx`));
+  let b = fs.readFileSync(path.join(dir, `${file}.fbx`));
+  // Some files end in more padding than the loader expects, and it reads on
+  // into it: leave the end of the footer off.
+  b = b.subarray(0, b.length - 32);
   const obj = new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
   const bone = {};
   obj.traverse((o) => { if (o.isBone) bone[o.name.replace(/^mixamorig\d*[:_]?/, '')] = o; });
@@ -98,15 +121,36 @@ const I = (n) => BONES.indexOf(n);
 let restOut = null;
 const clipsOut = {};
 for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
-  const { rest, frames: raw } = load(file);
+  const parts = [file].flat().map(load);
+  const rest = parts[0].rest;
+  let raw = parts[0].frames;
+  for (const part of parts.slice(1)) {
+    // Carried on from where the last one left him, its pose eased in.
+    const end = raw[raw.length - 1];
+    const by = end.p[I('Hips')].clone().sub(part.frames[0].p[I('Hips')]);
+    const EASE = 6;
+    raw = raw.concat(part.frames.map((f, i) => {
+      const u = Math.min(1, i / EASE);
+      const k = u * u * (3 - 2 * u);
+      return { p: f.p.map((p, j) => end.p[j].clone().lerp(p.clone().add(by), k)), q: f.q.map((q, j) => end.q[j].clone().slerp(q, k)) };
+    }));
+  }
+  if (kind !== 'idle' && win) {
+    // Cut out of a longer clip: the way he had come by then is left behind.
+    const z0 = raw[0].p[I('Hips')].z;
+    raw = raw.slice(Math.round(win[0] * FPS), Math.round(win[1] * FPS));
+    const dz = raw[0].p[I('Hips')].z - z0;
+    for (const f of raw) for (const p of f.p) p.z -= dz;
+  }
   restOut ??= { q: rest.q.flatMap((q) => q.toArray().map(r4)), p: rest.p.flatMap((p) => p.toArray().map(r1)) };
   let frames = raw;
+  let sideSpeed = 0;
   // Average turn of hips and chest, taken out. For a walk or run, the way
   // the feet travel decides it instead (the body can face off the line of
   // travel, as in the greatsword run): a planted foot slides straight back.
   let turn = frames.reduce((s, f) => s + (yawOf(f.q[I('Hips')].toArray()) + yawOf(f.q[I('Spine2')].toArray())) / 2, 0) / frames.length;
   // (A fall twists as it goes down: played as filmed.)
-  if (kind === 'attack' || kind === 'roll' || kind === 'fall') turn = 0;
+  if (kind !== 'idle' && kind !== 'cycle' && kind !== 'once') turn = 0;
   if (kind === 'cycle') {
     let dx = 0, dz = 0;
     for (const k of [I('LeftToeBase'), I('RightToeBase')]) {
@@ -155,7 +199,62 @@ for (const [name, [file, kind, win, square]] of Object.entries(CLIPS)) {
     console.log(`${name.padEnd(10)} side tilt removed ${(side * 180 / Math.PI).toFixed(1)}°, stood up ${UPRIGHT * 180 / Math.PI}°`);
     console.log(`${name.padEnd(10)} body squared up by ${(-off * 180 / Math.PI).toFixed(0)}°`);
   }
-  let speed = 0;
+  if (kind === 'attack') {
+    // One that veers off to the side: turned, over its first moments, so the
+    // way it goes is straight ahead.
+    const H1 = I('Hips');
+    const [a, b] = [frames[0].p[H1], frames[frames.length - 1].p[H1]];
+    const veer = Math.abs(b.x - a.x) > 30 ? Math.atan2(b.x - a.x, b.z - a.z) : 0;
+    if (veer) {
+      const at = new THREE.Vector3().copy(a);
+      const was = new THREE.Vector3().copy(a);
+      const Y = new THREE.Vector3(0, 1, 0);
+      const bent = frames.map((f, i) => {
+        const u = Math.min(1, i / (0.35 * FPS));
+        const r = new THREE.Quaternion().setFromAxisAngle(Y, -veer * u * u * (3 - 2 * u));
+        const h = f.p[H1].clone();
+        at.add(h.clone().sub(was).applyQuaternion(r));
+        was.copy(h);
+        return { q: f.q.map((q) => r.clone().multiply(q)), p: f.p.map((p) => p.clone().sub(h).applyQuaternion(r).add(at)) };
+      });
+      const off = at.x - a.x;
+      bent.forEach((f, i) => { for (const p of f.p) p.x -= (off * i) / (bent.length - 1); });
+      frames = bent;
+      console.log(`${name.padEnd(10)} veered ${(veer * 180 / Math.PI).toFixed(0)}°: straightened`);
+    }
+  }
+  if (kind === 'side') {
+    // Take the travel out, and find which way it goes and how fast.
+    const H1 = I('Hips');
+    const n = frames.length;
+    const d = frames[n - 1].p[H1].clone().sub(frames[0].p[H1]).setY(0).multiplyScalar(1 / (n - 1));
+    const go = d.clone().normalize();
+    sideSpeed = d.length() * FPS;
+    frames.forEach((f, i) => { for (const p of f.p) p.addScaledVector(d, -i); });
+    // Set back over his place (the clip's own sway stays).
+    const mid = frames.reduce((s, f) => s.add(f.p[H1]), new THREE.Vector3()).multiplyScalar(1 / n).sub(rest.p[H1]).setY(0);
+    for (const f of frames) for (const p of f.p) p.sub(mid);
+    // Filmed side-on behind a shield. The legs stay so; above them the spine
+    // turns back joint by joint until the chest is all but square.
+    const chest = frames.reduce((s, f) => s + yawOf(f.q[I('Spine2')].toArray()), 0) / n;
+    const share = { Spine: 0.25, Spine1: 0.5, Spine2: 0.75 };
+    const Y = new THREE.Vector3(0, 1, 0);
+    frames = frames.map((f) => ({ p: f.p, q: f.q.map((q, k) => {
+      const b = BONES[k];
+      const s = share[b] ?? (/Arm|Hand|Shoulder/.test(b) ? share.Spine2 : 0);
+      return s ? new THREE.Quaternion().setFromAxisAngle(Y, -chest * s).multiply(q) : q;
+    }) }));
+    // Start where the left foot is furthest along the way he goes, as for a walk.
+    const L = I('LeftToeBase'), R = I('RightToeBase');
+    const lead = (f) => f.p[L].clone().sub(f.p[R]).dot(go);
+    let s0 = 0;
+    frames.forEach((f, i) => { if (lead(f) > lead(frames[s0])) s0 = i; });
+    frames = frames.slice(s0).concat(frames.slice(0, s0));
+    const hipYaw = frames.reduce((s, f) => s + yawOf(f.q[I('Hips')].toArray()), 0) / n;
+    const headYaw = frames.reduce((s, f) => s + yawOf(f.q[I('Head')].toArray()), 0) / n;
+    console.log(`${name.padEnd(10)} goes x ${go.x.toFixed(2)} z ${go.z.toFixed(2)}, hips ${(hipYaw * 180 / Math.PI).toFixed(0)}°, chest ${(chest * 180 / Math.PI).toFixed(0)}° -> ${(chest * 45 / Math.PI).toFixed(0)}°, head ${(headYaw * 180 / Math.PI).toFixed(0)}°`);
+  }
+  let speed = sideSpeed;
   if (kind === 'cycle') {
     // Start where the left foot is furthest ahead (about to land).
     const L = I('LeftToeBase'), R = I('RightToeBase');

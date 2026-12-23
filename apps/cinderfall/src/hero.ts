@@ -42,11 +42,9 @@ export const DRINK = { take: 0.26, sip: 0.62, done: 1.12, stow: 1.38, dur: 1.55 
 const MOUTH: [number, number, number] = [0, 0.015, 0.125];
 /** From the middle of the flask to its lip (metres). */
 const FLASK_NECK = 0.12;
-/** Side-stepping: the share of the legs' turn each joint keeps, hips to head. */
-const TURN_CHAIN: [string, number][] = [['Hips', 1], ['Spine02', 0.78], ['Spine01', 0.56], ['Spine', 0.35], ['neck', 0.17], ['Head', 0]];
-const _turnQ = new THREE.Quaternion();
+/** The drinking clip's own time (seconds) for each moment of DRINK: at his waist, at his lips, leaving them, down again. */
+const DRINK_CLIP: [number, number][] = [[0, 0], [0.62, 1.65], [1.12, 2.5], [1.55, 3.6]];
 const _up = new THREE.Vector3(0, 1, 0);
-const _right = new THREE.Vector3(1, 0, 0);
 
 /** The ember flask: a small dark bottle with fire-coloured glass, its middle at the origin, neck up. */
 function buildFlask() {
@@ -150,10 +148,11 @@ export class Hero {
    * 0 when he keeps his eyes on a target and side-steps or backs away.
    */
   moveAngle = 0;
-  /** How far the legs are turned from the chest's front, and whether they step forwards (1) or back (-1), eased. */
-  private legYaw = 0;
-  private gaitDir = 1;
-  private backing = false;
+  /** The way he steps, eased: x to his left, z ahead (a unit, or shorter while it changes). */
+  private stepX = 0;
+  private stepZ = 1;
+  private drinkLast = 0;
+  private drinkFade = 0;
   /** Seconds into drinking from the flask, or -1. */
   drinking = -1;
   private flask = buildFlask();
@@ -564,13 +563,17 @@ export class Hero {
     else if (this.sheath && this.sheatheClip) this.applySheatheClip();
     else if (this.sheath) this.applySheathArm();
     else this.lastRoll = 0;
-    this.applyDrink();
+    this.applyDrink(dt);
     if (this.dying >= 0) this.applyDeathClip();
     // After the arm is posed, so the sword changes hands where the hand really is.
     this.placeSword(dt);
     this.glideSword(dt);
     this.tuckSword(dt, this.combat?.attack?.dodge ? aw : 0);
   }
+
+  private wristNow = 0;
+  private wristFrom = 0;
+  private wristSerial = -1;
 
   /** How the sword is turned in the fist while rolling (character space), eased. */
   private rollTilt = new THREE.Quaternion();
@@ -657,10 +660,39 @@ export class Hero {
       // Both sets share one stride phase, each weighted by how drawn the sword is.
       cycles += lerp(rate(walk), rate(run), tRun) * (s ? this.armedW : 1 - this.armedW);
     });
+    // Eyes on a target: the side-steps and the backward walk, each a walk
+    // and a run mixed to match his pace, and mixed with one another for the
+    // ways between. All of them start a stride on the same foot.
     if (dt > 0) {
-      this.stepAside(dt, speed);
+      const k = 1 - Math.exp(-dt * 10);
+      const a = speed > 0.2 ? this.moveAngle : 0;
+      this.stepX += (Math.sin(a) - this.stepX) * k;
+      this.stepZ += (Math.cos(a) - this.stepZ) * k;
+    }
+    const ways: [number, string][] = [
+      [Math.max(0, this.stepZ), ''],
+      [Math.max(0, this.stepX), 'left'],
+      [Math.max(0, -this.stepX), 'right'],
+      [Math.max(0, -this.stepZ), 'back'],
+    ];
+    const total = Math.max(1, ways.reduce((sum, [v]) => sum + v, 0));
+    const aside = ways
+      .slice(1)
+      .filter(([v]) => v > 0.02)
+      .map(([v, n]) => {
+        const slow = m.clips.get(`${n}Walk`);
+        const fast = m.clips.get(`${n}Run`);
+        if (!slow || !fast) return null;
+        const mix = Math.min(1, Math.max(0, (speed - slow.speed) / (fast.speed - slow.speed)));
+        const pace = speed / lerp(slow.speed, fast.speed, mix);
+        return { v: v / total, slow, fast, mix, rate: Math.max(0.5, pace) * lerp(1 / slow.duration, 1 / fast.duration, mix) };
+      })
+      .filter((x) => x !== null);
+    const asideW = aside.reduce((sum, x) => sum + x.v, 0);
+    cycles = cycles * (1 - asideW) + aside.reduce((sum, x) => sum + x.v * x.rate, 0);
+    if (dt > 0) {
       const was = this.clipPhase;
-      const now = was + cycles * dt * this.gaitDir;
+      const now = was + cycles * dt;
       if (speed > 0.4 && Math.floor(now * 2) !== Math.floor(was * 2)) this.steps++;
       this.clipPhase = ((now % 1) + 1) % 1;
       this.idleTime += dt;
@@ -677,6 +709,28 @@ export class Hero {
       for (let k = 0; k < P[a].length; k++) P[a][k].slerp(P[a + 1][k], tWalk).slerp(P[a + 2][k], tRun);
       X[a].lerp(X[a + 1], tWalk).lerp(X[a + 2], tRun);
     });
+    if (asideW > 0.01) {
+      // Each into slot 5 (slot 4 for its run), gathered in slot 2 by share, then over the walk of both sets.
+      let sum = 0;
+      for (const x of aside) {
+        x.slow.sample(this.clipPhase, P[5], X[5]);
+        x.fast.sample(this.clipPhase, P[4], X[4]);
+        sum += x.v;
+        for (let k = 0; k < P[5].length; k++) {
+          P[5][k].slerp(P[4][k], x.mix);
+          if (sum === x.v) P[2][k].copy(P[5][k]);
+          else P[2][k].slerp(P[5][k], x.v / sum);
+        }
+        X[5].lerp(X[4], x.mix);
+        if (sum === x.v) X[2].copy(X[5]);
+        else X[2].lerp(X[5], x.v / sum);
+      }
+      for (const s of [0, 1]) {
+        const on = asideW * weights[s][0];
+        for (let k = 0; k < P[2].length; k++) P[s * 3][k].slerp(P[2][k], on);
+        X[s * 3].lerp(X[2], on);
+      }
+    }
     // Sheathed (slot 0) to drawn (slot 3), then over the code pose by w.
     // Sword drawn and not running, the sword arm keeps the code's carry:
     // the fist firm at the crossguard, the blade forward and down.
@@ -697,109 +751,74 @@ export class Hero {
     this.phase = this.clipPhase;
     X[0].lerp(X[3], this.armedW);
     if (this.model) this.model.position.lerp(X[0], w);
-    this.turnLegs(w);
-  }
-
-  /** Ease the legs round to the way he is going (see moveAngle). */
-  private stepAside(dt: number, speed: number) {
-    const a = speed > 0.2 ? this.moveAngle : 0;
-    // More than a little behind him, he walks backwards instead (the edge
-    // moves with the choice, so the legs never dither between the two).
-    this.backing = Math.abs(a) > (this.backing ? 1.7 : 1.95);
-    const want = this.backing ? a - Math.sign(a) * Math.PI : a;
-    this.legYaw += (want - this.legYaw) * (1 - Math.exp(-dt * 10));
-    this.gaitDir += ((this.backing ? -1 : 1) - this.gaitDir) * (1 - Math.exp(-dt * 12));
   }
 
   /**
-   * Side-stepping: the hips and legs turn to the way he goes, and the spine
-   * turns back again joint by joint, so the chest is only half turned and
-   * the head stays on the target.
+   * Drinking: the head, chest and left arm play Mixamo's drink while the
+   * legs go on walking (and the sword arm keeps its carry). The flask sits
+   * in his left fist, neck on the thumb's side; he is built differently
+   * from the filmed man, so the hand is moved the last bit that brings the
+   * flask's lip to his own.
    */
-  private turnLegs(w: number) {
-    const yaw = this.legYaw * w;
-    if (Math.abs(yaw) < 0.004) return;
-    this.root.updateMatrixWorld(true);
-    const Q = TURN_CHAIN.map(([n]) => {
-      const b = this.joints.get(n)?.bone;
-      return b ? this.cQuat(b.parent!, new THREE.Quaternion()) : null;
-    });
-    let above = 0;
-    TURN_CHAIN.forEach(([n, part], i) => {
-      const b = this.joints.get(n)?.bone;
-      const pq = Q[i];
-      if (!b || !pq) return;
-      // Turned about the vertical by its own share, less what its parent already has.
-      const d = _turnQ.setFromAxisAngle(_up, yaw * part - above);
-      b.quaternion.premultiply(pq.clone().invert().multiply(d).multiply(pq).normalize());
-      above = yaw * part;
-    });
-  }
-
-  /**
-   * Drinking: the left hand takes the flask from the belt, brings it to his
-   * mouth, tips it, and puts it back, while the legs go on walking. The
-   * flask points its neck at his mouth and the hand is turned to hold it.
-   */
-  private applyDrink() {
-    const t = this.drinking;
+  private applyDrink(dt: number) {
     this.flask.visible = false;
-    if (t < 0) return;
-    const head = this.joints.get('Head')?.bone;
-    const arm = this.joints.get('LeftArm')?.bone;
+    // Cut short (a blow), the arm lets go of it quickly rather than at once.
+    if (this.drinking >= 0) {
+      this.drinkLast = this.drinking;
+      this.drinkFade = 1;
+    } else this.drinkFade = Math.max(0, this.drinkFade - dt / 0.15);
+    const fade = smooth01(this.drinkFade);
+    if (fade <= 0) return;
+    const t = this.drinkLast;
+    const clip = this.mocap?.clips.get('drink');
+    const head = this.joints.get('Head');
     const fore = this.joints.get('LeftForeArm')?.bone;
-    const hand = this.joints.get('LeftHand');
+    const arm = this.joints.get('LeftArm')?.bone;
+    const hand = this.joints.get('LeftHand')?.bone;
     const palm = this.palmN.Left;
-    if (!head || !arm || !fore || !hand || !palm) return;
+    if (!clip || !head || !fore || !arm || !hand || !palm) return;
     const D = DRINK;
-    const w = smooth01(t / 0.22) * (1 - smooth01((t - (D.dur - 0.25)) / 0.25));
-    const up = smooth01((t - D.take) / (D.sip - D.take)) * (1 - smooth01((t - D.done) / (D.stow - D.done)));
-    const tip = smooth01((t - D.sip + 0.1) / 0.25) * (1 - smooth01((t - D.done + 0.1) / 0.2));
-    // The head goes back as he drinks.
+    const w = smooth01(t / 0.22) * (1 - smooth01((t - (D.dur - 0.28)) / 0.28)) * fade;
+    let i = 0;
+    while (i < DRINK_CLIP.length - 2 && t > DRINK_CLIP[i + 1][0]) i++;
+    const [t0, c0] = DRINK_CLIP[i];
+    const [t1, c1] = DRINK_CLIP[i + 1];
+    const ct = Math.min(lerp(c0, c1, (t - t0) / (t1 - t0)), (clip.frames - 1) / clip.fps);
+    const P = this.clipPose[6];
+    clip.sample(ct / clip.duration, P, this.clipPos[6]);
+    const bones = this.clipBones;
+    for (let k = 0; k < bones.length; k++) if (this.upperBody[k] && !this.swordArm[k]) bones[k].quaternion.slerp(P[k], w);
     this.root.updateMatrixWorld(true);
-    this.turnBone(head, _turnQ.setFromAxisAngle(_right, -0.3 * tip * w).clone());
-    const hq = this.cQuat(head, new THREE.Quaternion()).multiply(this.joints.get('Head')!.rest.clone().invert().multiply(this.joints.get('Head')!.parentRestInv));
-    const mouth = this.cPos(head, new THREE.Vector3()).add(new THREE.Vector3(...MOUTH).applyQuaternion(hq));
-    const hips = this.cPos(this.joints.get('Hips')!.bone, new THREE.Vector3());
-    const belt = hips.clone().add(new THREE.Vector3(0.24, 0.06, 0.17));
-    // Where the fist closes on the flask, and the way its neck points.
-    const nk = new THREE.Vector3(-0.1, 1, -0.15).normalize();
-    const drinkDir = new THREE.Vector3(-0.1, lerp(0.75, -0.25, tip), -0.9).normalize();
-    const axis = nk.lerp(drinkDir, up).normalize();
-    const hold = belt.lerp(mouth.clone().addScaledVector(drinkDir, -FLASK_NECK), up);
-    // Out in front on the way, clear of the chest.
-    hold.z += 0.1 * Math.sin(Math.PI * up);
-    const wrist0 = this.cPos(hand.bone, new THREE.Vector3());
-    const S = this.cPos(arm, new THREE.Vector3());
-    const pole = new THREE.Vector3(0.75, -0.65, 0.1).normalize();
-    // The wrist sits a hand's length back along the forearm from what it holds.
-    let W = hold.clone();
-    for (let i = 0; i < 2; i++) {
-      const F = W.clone().sub(this.cPos(fore, new THREE.Vector3())).normalize();
-      if (i === 0) F.set(-0.6, lerp(0, 0.5, up), 0.5).normalize();
-      W = hold.clone().addScaledVector(F, -0.085);
-      const pw = wrist0.clone().lerp(W, w);
-      const curPole = this.cPos(fore, new THREE.Vector3()).sub(S.clone().add(wrist0).multiplyScalar(0.5)).normalize();
-      this.reachArm('Left', pw, pole.clone().lerp(curPole, i ? 0 : 1 - w).normalize());
+    // How the flask lies in the fist: held across the palm.
+    const held = (at: THREE.Vector3, up: THREE.Vector3) => {
+      const F = this.cPos(hand, new THREE.Vector3()).sub(this.cPos(fore, new THREE.Vector3())).normalize();
+      const n = palm.clone().applyQuaternion(this.cQuat(hand, new THREE.Quaternion()));
+      n.addScaledVector(F, -n.dot(F)).normalize();
+      up.crossVectors(n, F).normalize();
+      at.copy(this.cPos(hand, new THREE.Vector3())).addScaledVector(F, 0.085).addScaledVector(n, 0.03);
+    };
+    const at = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    held(at, up);
+    const near = w * smooth01((t - D.take) / (D.sip - D.take)) * (1 - smooth01((t - D.done) / (D.stow - D.done)));
+    if (near > 0.01) {
+      const hq = this.cQuat(head.bone, new THREE.Quaternion()).multiply(head.rest.clone().invert().multiply(head.parentRestInv));
+      const mouth = this.cPos(head.bone, new THREE.Vector3()).add(new THREE.Vector3(...MOUTH).applyQuaternion(hq));
+      for (let k = 0; k < 2; k++) {
+        const off = mouth.clone().sub(at).addScaledVector(up, -FLASK_NECK).multiplyScalar(near);
+        const wrist = this.cPos(hand, new THREE.Vector3());
+        const pole = this.cPos(fore, new THREE.Vector3()).sub(this.cPos(arm, new THREE.Vector3()).add(wrist).multiplyScalar(0.5)).normalize();
+        const keep = this.cQuat(hand, new THREE.Quaternion());
+        this.reachArm('Left', wrist.add(off), pole);
+        // The hand itself stays turned as filmed.
+        this.turnBone(hand, keep.multiply(this.cQuat(hand, new THREE.Quaternion()).invert()));
+        held(at, up);
+      }
     }
-    // Turn the hand about the forearm until the flask lies across the palm.
-    const before = hand.bone.quaternion.clone();
-    hand.bone.quaternion.copy(hand.rest);
-    hand.bone.updateMatrixWorld(true);
-    const F = this.cPos(hand.bone, new THREE.Vector3()).sub(this.cPos(fore, new THREE.Vector3())).normalize();
-    const n = palm.clone().applyQuaternion(this.cQuat(hand.bone, new THREE.Quaternion()));
-    const want = F.clone().cross(axis);
-    if (want.x > 0) want.negate(); // palm inwards
-    const flat = (v: THREE.Vector3) => v.clone().addScaledVector(F, -v.dot(F)).normalize();
-    const a0 = flat(n);
-    const a1 = flat(want);
-    this.turnBone(hand.bone, new THREE.Quaternion().setFromAxisAngle(F, Math.atan2(a0.clone().cross(a1).dot(F), a0.dot(a1))));
-    hand.bone.quaternion.copy(before.slerp(hand.bone.quaternion, w));
-    hand.bone.updateMatrixWorld(true);
     if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = smooth01(w * 1.5);
-    this.flask.visible = t > D.take - 0.08 && t < D.stow;
-    this.flask.position.copy(this.cPos(hand.bone, new THREE.Vector3())).addScaledVector(F, 0.085).addScaledVector(a1, 0.03);
-    this.flask.quaternion.setFromUnitVectors(_up, axis);
+    this.flask.visible = this.drinking >= 0 && t > D.take - 0.1 && t < D.stow;
+    this.flask.position.copy(at);
+    this.flask.quaternion.setFromUnitVectors(_up, up);
   }
 
   /** Sword in the hand when drawn, across his back when sheathed: start a draw or a sheathe when that changes. */
@@ -810,7 +829,7 @@ export class Hero {
     const atk = this.combat?.attack;
     if (atk) {
       this.sheath = null;
-      if (!atk.unarmed && !atk.dodge && !atk.flinch && !this.swordInHand) this.moveSword(true, false);
+      if (!atk.unarmed && !atk.dodge && !atk.flinch && !atk.bare && !this.swordInHand) this.moveSword(true, false);
       return;
     }
     if (!this.sheath && this.armed !== this.swordInHand) this.sheath = { draw: this.armed, u: 0 };
@@ -1046,7 +1065,7 @@ export class Hero {
     const F = this.v5.set(s.fist[0], s.fist[1], s.fist[2]);
     // Arms from a filmed swing, when the keys carry them.
     now.arm = !!s.wrist;
-    now.unarmed = !!a.unarmed;
+    now.unarmed = !!a.unarmed || (!!a.bare && !this.armed);
     if (s.wrist && s.elbow && s.lElbow) {
       now.wrist.fromArray(s.wrist);
       now.elbow.fromArray(s.elbow).normalize();
@@ -1257,8 +1276,8 @@ export class Hero {
   }
 
   /** The attack clip playing (and how far in, and how much), to blend out of when the next one chains on. */
-  private punch: { clip: Clip; t: number; w: number; serial: number } | null = null;
-  private punchFrom: { clip: Clip; t: number } | null = null;
+  private punch: { clip: Clip; t: number; w: number; serial: number; dodge: boolean } | null = null;
+  private punchFrom: { clip: Clip; t: number; dodge: boolean } | null = null;
 
   /**
    * How far forward the attack clip `name` has carried the body `t` seconds
@@ -1282,8 +1301,8 @@ export class Hero {
     const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, (cl.frames - 1) / cl.frames), P, X);
     if (!this.punch || this.punch.serial !== c.serial) {
       const last = this.punch;
-      this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t } : null;
-      this.punch = { clip, t: 0, w, serial: c.serial };
+      this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t, dodge: last.dodge } : null;
+      this.punch = { clip, t: 0, w, serial: c.serial, dodge: !!c.attack?.dodge };
     }
     // The clip's own time (some play faster than filmed).
     const ct = (c.attack?.skip ?? 0) + c.t * (c.attack?.rate ?? 1);
@@ -1300,7 +1319,7 @@ export class Hero {
       // slowly, under the roll: quickly, he would jerk back before diving.
       const dodge = !!c.attack?.dodge;
       const k = smooth01(c.t / 0.15);
-      const kx = dodge ? smooth01(c.t / 0.6) : k;
+      const kx = dodge ? smooth01(c.t / 0.6) : from.dodge ? smooth01(c.t / 0.4) : k;
       if (kx < 1) {
         const ft = from.t + (dodge ? 0 : ct - (c.attack?.skip ?? 0));
         const P2 = this.clipPose[7];
@@ -1326,7 +1345,14 @@ export class Hero {
       }
       this.model.position.y += Math.max(0, 0.13 - low) * w;
     }
-    const roll = c.attack?.flinch && !this.swordInHand ? 0 : c.attack?.wristRoll;
+    // The wrist's own turn differs from swing to swing: eased from the last one's.
+    const wants = (this.swordInHand && c.attack?.wristRoll) || 0;
+    if (c.t < 0.02 && this.wristSerial !== c.serial) {
+      this.wristSerial = c.serial;
+      this.wristFrom = this.punchFrom ? this.wristNow : wants;
+    }
+    const roll = lerp(this.wristFrom, wants, smooth01(c.t / 0.15));
+    this.wristNow = roll;
     const hand = this.joints.get('RightHand')?.bone;
     if (roll && hand) {
       // Turn the hand about the forearm (its own position is along it, in the forearm's space).
@@ -1507,11 +1533,12 @@ export class Hero {
   /** The cutting part of the blade, in world space: from near the guard to the tip. */
   bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
     const atk = this.combat?.attack;
-    if (atk?.unarmed) {
+    if (atk?.strike) {
       // A punch: the striking fist, from the wrist to just past the knuckles.
-      const side = atk.strike ?? 'Right';
-      const hand = this.joints.get(`${side}Hand`)!.bone;
-      const fore = this.joints.get(`${side}ForeArm`)!.bone;
+      // A kick: the right foot, from the heel to the toes.
+      const kick = atk.strike === 'Foot';
+      const hand = this.joints.get(kick ? 'RightFoot' : `${atk.strike}Hand`)!.bone;
+      const fore = this.joints.get(kick ? 'RightLeg' : `${atk.strike}ForeArm`)!.bone;
       hand.getWorldPosition(a);
       const d = a.clone().sub(fore.getWorldPosition(b)).normalize();
       b.copy(a).addScaledVector(d, 0.13);

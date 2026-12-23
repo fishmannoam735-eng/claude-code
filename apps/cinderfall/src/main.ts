@@ -13,6 +13,7 @@ import { Dummy, Burst, Trail, segSegDist } from './arena';
 import { Enemy, BODY_GAP } from './enemy';
 import { START } from './terrain';
 import { Sound } from './sound';
+import { ATTACKS } from './combat';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -52,8 +53,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light and heavy attack (fists with the sword sheathed), roll, drink from the flask, lock on to an enemy, draw or sheathe the sword'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack · Right click / K: heavy attack · Space: roll · E: drink from the flask · Q / middle click: lock on · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light (press again for a combo) and heavy attack (fists with the sword sheathed), roll, parry, kick, drink from the flask, lock on to an enemy, draw or sheathe the sword'
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -340,7 +341,7 @@ function startSound() {
 }
 
 /** What each thing was doing last frame, to tell when a sound is due. */
-const heard = { serial: 0, cut: 0, steps: 0, draw: true, alive: true, eSteps: 0, eCut: false, eSwings: 0, eAlive: true };
+const heard = { serial: 0, cut: false, steps: 0, draw: true, alive: true, eSteps: 0, eCut: false, eSwings: 0, eAlive: true };
 const healedEl = $('healed');
 const flaskEl = $('flask');
 const flaskCount = $('flask-count');
@@ -376,15 +377,14 @@ function soundStep(dt: number) {
   const a = c.attack;
   if (c.serial !== h.serial) {
     h.serial = c.serial;
-    h.cut = 0;
+    h.cut = false;
     if (a?.dodge) s?.roll();
   }
-  if (a && !a.dodge && !a.flinch) {
+  if (a && !a.dodge && !a.flinch && !a.parry) {
     // The rush of air leads the blow by a moment.
-    const cuts = a.hit2 ? [a.hit, a.hit2] : [a.hit];
-    if (h.cut < cuts.length && c.t >= cuts[h.cut][0] - 0.1) {
-      h.cut++;
-      s?.swing(a.heavy, a.unarmed ? 0.45 : 1);
+    if (!h.cut && c.t >= a.hit[0] - 0.1) {
+      h.cut = true;
+      s?.swing(a.heavy, a.strike ? 0.45 : 1);
     }
   }
   if (hero && hero.steps !== h.steps) {
@@ -456,8 +456,19 @@ function enemyStep(dt: number) {
         if (eHad) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(ePrev[i], eNow[i], pA, pB, hitAt));
         if (d <= r || closeIn(enemy.pos, enemy.facing, player.pos)) {
           // Mid-roll the blade passes through him; the swing is spent all the same.
-          const hurt = player.hurt(dmg, enemy.pos);
+          const turned = player.parries(enemy.pos);
+          const hurt = !turned && player.hurt(dmg, enemy.pos);
           enemy.landed(hurt);
+          if (turned) {
+            player.combat.parried();
+            enemy.parried();
+            sound?.parry();
+            hitStop = 0.16;
+            player.shake = 0.07;
+            const fwd = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
+            hitAt.copy(player.pos).addScaledVector(fwd, 0.6).y += 1.35;
+            burst.emit(hitAt, fwd.multiplyScalar(0.3), 34);
+          }
           if (hurt) {
             sound?.hurt();
             hitStop = 0.1;
@@ -492,7 +503,7 @@ function combatStep(dt: number) {
   const a = c.attack;
   // The trail shows while the cut is live (a little either side of it).
   // (Not for a punch: no blade.)
-  const live = !!a && !a.unarmed && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
+  const live = !!a && !a.strike && !a.bare && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
   trail.update(dt, live, bladeA, bladeB);
   if (c.canHit) {
     // Test the blade against each target: now, and the paths each part of
@@ -501,7 +512,7 @@ function combatStep(dt: number) {
     const targets: { axis: (a: THREE.Vector3, b: THREE.Vector3) => void; r: number; base: THREE.Vector3; hit: (dir: THREE.Vector3) => void }[] = [
       { axis: (a, b) => dummy.axis(a, b), r: dummy.radius, base: dummy.base, hit: (dir) => dummy.hit(dir, c.attack!.heavy ? 1.8 : 1) },
     ];
-    if (enemy?.alive) targets.push({ axis: (a, b) => enemy!.axis(a, b), r: enemy.radius, base: enemy.pos, hit: () => enemy!.hurt(c.attack!.damage, c.attack!.heavy) });
+    if (enemy?.alive) targets.push({ axis: (a, b) => enemy!.axis(a, b), r: enemy.radius, base: enemy.pos, hit: () => enemy!.hurt(c.attack!.damage, c.attack!.heavy, c.attack!.push, player.pos) });
     for (const tg of targets) {
       tg.axis(axA, axB);
       const r = tg.r;
@@ -519,14 +530,15 @@ function combatStep(dt: number) {
       if (d > r && !closeIn(player.pos, player.facing, tg.base)) continue;
       c.hitDone = true;
       const where = placed(tg.base);
-      if (a!.unarmed) sound?.punch(a!.heavy, 0.9, where.pan);
+      const deep = tg.base === enemy?.pos && enemy.open;
+      if (a!.strike) sound?.punch(a!.heavy, 0.9, where.pan);
       else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());
       // The burst on the target's surface, on the hero's side.
       hitAt.set(tg.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.8), tg.base.z - dir.z * r);
-      burst.emit(hitAt, dir.multiplyScalar(-0.3), a!.heavy ? 30 : 16);
-      hitStop = a!.heavy ? 0.12 : 0.07;
+      burst.emit(hitAt, dir.multiplyScalar(-0.3), deep ? 44 : a!.heavy ? 30 : 16);
+      hitStop = deep ? 0.2 : a!.heavy ? 0.12 : 0.07;
       player.shake = a!.heavy ? 0.09 : 0.04;
       break;
     }
@@ -613,8 +625,8 @@ function begin() {
   if (touch) document.body.classList.add('touch');
   markQuality();
   hintEl.textContent = touch
-    ? 'Left thumb: move · right thumb: look · Roll to dodge · Flask to heal · Lock to face an enemy · Sword to draw or sheathe'
-    : 'WASD move · Shift run · Space roll · E heal · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
+    ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Sword to draw or sheathe'
+    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · left click light · right click heavy · R draw or sheathe';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
@@ -659,6 +671,7 @@ load().catch((e) => {
     return sound;
   },
   Sound,
+  ATTACKS,
   renderer,
   begin,
 };

@@ -45,20 +45,25 @@ export interface AttackDef {
   keys: AttackKey[];
   /** The blade can hit between these times. */
   hit: [number, number];
-  /** A second cut in the same swing, if it has one (seconds): it can land only if the first missed. */
-  hit2?: [number, number];
   /** Step forward: from, to (seconds) and distance (metres). */
   lunge: [number, number, number];
   cost: number;
   damage: number;
-  /** A light swing pressed after this time chains into `next`. */
+  /** Another move pressed for can start after this time. */
   chainAt: number;
-  next: number;
+  /** The light attack that carries on from this one (by name); without it, the first again. */
+  next?: string;
   /** Second hand joins the grip. */
   twoHand: boolean;
   /** Thrown with the fists (sword on the back); `strike` is the hand that lands. */
   unarmed?: boolean;
-  strike?: 'Left' | 'Right';
+  strike?: 'Left' | 'Right' | 'Foot';
+  /** Leaves the sword wherever it is, and uses no blade (a kick, a parry). */
+  bare?: boolean;
+  /** While a blow from in front is knocked aside (seconds into it). */
+  parry?: [number, number];
+  /** Breaks through an enemy who has stopped flinching, and drives him back this far (metres). */
+  push?: number;
   /** A motion-captured clip (by name) that plays the whole attack, from its start. */
   clip?: string;
   /**
@@ -95,51 +100,62 @@ export interface AttackDef {
 // the hero forward (see Hero.attackDrift).
 const still = (t: number): AttackKey => ({ t, fist: [0, 1.2, 0.3], a: 0, yaw: 0, lean: 0 });
 
+/** What is the same for every attack played from a clip. */
+const clipped = {
+  ahead: [0, 0, 1] as [number, number, number],
+  side: [1, 0, 0] as [number, number, number],
+  edge: 1 as const,
+  lunge: [0, 0.1, 0] as [number, number, number],
+  steps: [],
+  twoHand: false,
+  drop: 0,
+};
+/** The clip takes over the body in the first moments, and lets go of it over the last. */
+const hold = (dur: number, into = 0.08, out = 0.2) => [still(into), still(dur - out)];
+
 export const ATTACKS: AttackDef[] = [
+  // The light combo: down from the right shoulder, back up from the left,
+  // then a spin into a leaping chop that lands on one knee.
   {
-    // Light: the sword is raised over the right shoulder, then cut down and
-    // across to low on the left with a step in, and brought back.
-    name: 'light',
-    heavy: false,
-    clip: 'swordLight',
-    wristRoll: 50,
-    dur: 1.45,
-    ahead: [0, 0, 1],
-    side: [1, 0, 0],
-    edge: 1,
-    keys: [still(0.08), still(1.25)],
-    hit: [0.5, 0.72],
-    lunge: [0, 0.1, 0],
-    steps: [],
-    cost: 18,
-    damage: 12,
-    chainAt: 0.9,
-    next: 0,
-    twoHand: false,
-    drop: 0,
+    ...clipped, name: 'light', heavy: false, clip: 'swordLight', wristRoll: 50,
+    dur: 1.45, keys: hold(1.45), hit: [0.5, 0.72], cost: 18, damage: 12, chainAt: 0.8, next: 'light 2',
   },
   {
-    // Heavy: a lunge two metres on with two cuts, forehand then backhand
-    // (the Paladin's own swing, at his pace).
-    name: 'heavy',
-    heavy: true,
-    clip: 'shieldHeavy',
-    wristRoll: 50,
-    dur: 1.73,
-    ahead: [0, 0, 1],
-    side: [1, 0, 0],
-    edge: 1,
-    keys: [still(0.08), still(1.6)],
-    hit: [0.7, 0.95],
-    hit2: [1.3, 1.5],
-    lunge: [0, 0.1, 0],
-    steps: [],
-    cost: 34,
-    damage: 30,
-    chainAt: 1.45,
-    next: 0,
-    twoHand: false,
-    drop: 0,
+    ...clipped, name: 'light 2', lunge: [0, 0.3, 0.2], heavy: false, clip: 'swordBack', wristRoll: 70, skip: 0.4, rate: 1.1,
+    dur: 1.1, keys: hold(1.1, 0.06), hit: [0.3, 0.52], cost: 18, damage: 14, chainAt: 0.62, next: 'light 3',
+  },
+  {
+    ...clipped, name: 'light 3', lunge: [0.1, 0.6, 0.55], heavy: true, clip: 'swordHeavy', wristRoll: 70, skip: 0.5, rate: 1.3,
+    dur: 1.45, keys: hold(1.45, 0.08, 0.22), hit: [0.6, 0.82], free: 1.25, cost: 24, damage: 26, chainAt: 1.1,
+  },
+  {
+    // Heavy: the sword drawn back, a leap, and one great chop.
+    ...clipped, name: 'heavy', lunge: [0.1, 0.55, 0.7], heavy: true, clip: 'swordChop', wristRoll: 50, rate: 1.25,
+    dur: 1.5, keys: hold(1.5, 0.08, 0.22), hit: [0.55, 0.78], free: 1.3, cost: 34, damage: 30, chainAt: 1.15,
+  },
+  {
+    // From a run: a cut across in passing, or a long leap.
+    ...clipped, name: 'run light', heavy: false, clip: 'runSlash', wristRoll: 50, rate: 1.1,
+    dur: 1.18, keys: hold(1.18, 0.06), hit: [0.36, 0.62], free: 0.95, cost: 20, damage: 18, chainAt: 0.8, next: 'light 2',
+  },
+  {
+    ...clipped, name: 'run heavy', heavy: true, clip: 'runChop', wristRoll: 50, rate: 1.3,
+    dur: 1.78, keys: hold(1.78, 0.06, 0.22), hit: [0.74, 0.98], free: 1.5, cost: 36, damage: 36, chainAt: 1.35,
+  },
+  {
+    // Coming up out of a roll: low and quick.
+    ...clipped, name: 'roll light', heavy: false, clip: 'swordLow', wristRoll: 70, skip: 0.15, rate: 1.15,
+    dur: 1.05, keys: hold(1.05, 0.1, 0.25), hit: [0.28, 0.5], free: 0.85, cost: 16, damage: 14, chainAt: 0.62, next: 'light 2',
+  },
+  {
+    // A kick: little harm, but it goes through any guard and drives him back.
+    ...clipped, name: 'kick', heavy: true, bare: true, strike: 'Foot', clip: 'kick', wristRoll: 50, rate: 1.2,
+    dur: 1.0, keys: hold(1.0), hit: [0.3, 0.52], push: 1.3, cost: 22, damage: 5, chainAt: 0.75,
+  },
+  {
+    // Parry: the armoured forearm knocks the blade aside.
+    ...clipped, name: 'parry', heavy: false, bare: true, parry: [0.06, 0.36], clip: 'parry', wristRoll: 50, rate: 1.7,
+    dur: 0.72, keys: hold(0.72, 0.04, 0.16), hit: [-1, -1], cost: 12, damage: 0, chainAt: 0.5,
   },
   {
     // Dodge roll from standing or walking: a dive forward over the shoulder
@@ -164,7 +180,7 @@ export const ATTACKS: AttackDef[] = [
     cost: 20,
     damage: 0,
     chainAt: 1.0,
-    next: 0,
+    next: 'roll light',
     twoHand: false,
     drop: 0,
   },
@@ -188,15 +204,24 @@ export const ATTACKS: AttackDef[] = [
     cost: 20,
     damage: 0,
     chainAt: 0.85,
-    next: 0,
+    next: 'roll light',
     twoHand: false,
     drop: 0,
   },
 ];
 
-// Empty-handed: Mixamo's boxing clips, the same way.
+// Empty-handed: Mixamo's boxing clips, the same way. Jab, cross, hook; and
+// the uppercut.
 
 ATTACKS.push(
+  {
+    ...clipped, name: 'jab', heavy: false, unarmed: true, strike: 'Left', clip: 'jabCross', skip: 0.08,
+    dur: 0.72, keys: hold(0.72, 0.06, 0.18), hit: [0.18, 0.34], cost: 9, damage: 6, chainAt: 0.36, next: 'cross',
+  },
+  {
+    ...clipped, name: 'cross', heavy: false, unarmed: true, strike: 'Right', clip: 'jabCross', skip: 0.42,
+    dur: 0.8, keys: hold(0.8, 0.05), hit: [0.08, 0.26], cost: 10, damage: 8, chainAt: 0.38, next: 'hook',
+  },
   {
     // Right hook: the knees dip, the hips and shoulders turn through, the
     // fist comes round at head height; the rear foot pivots.
@@ -216,7 +241,6 @@ ATTACKS.push(
     cost: 12,
     damage: 8,
     chainAt: 0.62,
-    next: 4,
     twoHand: false,
     drop: 0,
   },
@@ -239,19 +263,11 @@ ATTACKS.push(
     cost: 26,
     damage: 16,
     chainAt: 0.95,
-    next: 4,
     twoHand: false,
     drop: 0,
   },
 );
 
-const HEAVY = 1;
-/** Dodge rolls: from standing or walking, and from a run. */
-const ROLL = 2;
-const SPRINT_ROLL = 3;
-/** The empty-handed set: hook (light), uppercut (heavy). */
-const JAB = 4;
-const POWER = 5;
 const STAMINA_MAX = 100;
 /** How long a press is remembered (seconds): while an attack runs, and otherwise. */
 const BUFFER_HELD = 1.2;
@@ -260,7 +276,7 @@ const BUFFER = 0.6;
 const REGEN = 38;
 const REGEN_DELAY = 0.7;
 
-export type Press = 'light' | 'heavy' | 'roll' | null;
+export type Press = 'light' | 'heavy' | 'roll' | 'parry' | 'kick' | null;
 
 // Struck: the sword-and-shield pack's impact (the Paladin's own). He can
 // roll or strike again a little before he has quite straightened up.
@@ -282,11 +298,20 @@ ATTACKS.push({
   cost: 0,
   damage: 0,
   chainAt: 0.4,
-  next: 0,
   twoHand: false,
   drop: 0,
 });
-const FLINCH = ATTACKS.length - 1;
+
+const named = (n: string) => {
+  const i = ATTACKS.findIndex((a) => a.name === n);
+  if (i < 0) throw new Error(`no attack ${n}`);
+  return i;
+};
+const FLINCH = named('flinch');
+/** Moves each attack's `next` points to, looked up once. */
+const NEXT = ATTACKS.map((a) => (a.next ? named(a.next) : -1));
+/** For so long after a swing has ended, a light attack still carries on the combo (seconds). */
+const COMBO_KEEP = 0.35;
 
 export class Combat {
   /** Index into ATTACKS of the swing under way, or -1. */
@@ -305,6 +330,9 @@ export class Combat {
   private buffered: Press = null;
   private bufferAge = 0;
   private sinceSpend = 99;
+  /** The swing that has just ended, and how long ago, so that a press a little late still follows on. */
+  private lastSwing = -1;
+  private sinceSwing = 99;
   /** Set to the attack index when its blade first connects; one hit per swing. */
   hitDone = false;
 
@@ -316,6 +344,19 @@ export class Combat {
   get busy(): boolean {
     const a = this.attack;
     return !!a && this.t < (a.free ?? a.dur - 0.12);
+  }
+
+  /** In the moment of a parry where a blow is knocked aside. */
+  get parrying(): boolean {
+    const p = this.attack?.parry;
+    return !!p && this.t >= p[0] && this.t <= p[1];
+  }
+
+  /** A blow has been turned: he can strike at once. */
+  parried() {
+    const a = this.attack;
+    if (a) this.t = Math.max(this.t, a.chainAt);
+    this.stamina = Math.min(STAMINA_MAX, this.stamina + 12);
   }
 
   /** Mid-roll, where no blow can land. */
@@ -340,19 +381,16 @@ export class Combat {
     const a = this.attack;
     if (a) {
       this.t += dt;
-      if (this.t >= a.dur) this.current = -1;
-    }
+      if (this.t >= a.dur) {
+        this.lastSwing = this.current;
+        this.sinceSwing = 0;
+        this.current = -1;
+      }
+    } else this.sinceSwing += dt;
 
     // Start the next swing if one is wanted and allowed now.
     if (this.buffered) {
-      const cur = this.attack;
-      const heavy = this.buffered === 'heavy';
-      let next = -1;
-      const [first, big] = this.unarmed ? [JAB, POWER] : [0, HEAVY];
-      if (this.buffered === 'roll') {
-        if (!cur || this.t >= cur.chainAt) next = this.running ? SPRINT_ROLL : ROLL;
-      } else if (!cur) next = heavy ? big : first;
-      else if (this.t >= cur.chainAt) next = heavy ? big : cur.heavy || cur.dodge || cur.flinch ? first : cur.next;
+      const next = this.pick(this.buffered);
       if (next >= 0 && this.stamina > 0) {
         this.start(next);
         this.buffered = null;
@@ -361,6 +399,21 @@ export class Combat {
 
     this.sinceSpend += dt;
     if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + REGEN * dt);
+  }
+
+  /** The attack this press starts now, or -1 if it must wait. */
+  private pick(press: Press): number {
+    const cur = this.attack;
+    if (cur && this.t < cur.chainAt) return -1;
+    const fast = this.running && !cur;
+    if (press === 'roll') return named(this.running ? 'sprint roll' : 'roll');
+    if (press === 'parry' || press === 'kick') return named(press);
+    if (press === 'heavy') return named(this.unarmed ? 'uppercut' : fast ? 'run heavy' : 'heavy');
+    // Light: on along the combo, from the swing under way or one just over.
+    const from = cur ? this.current : this.sinceSwing < COMBO_KEEP ? this.lastSwing : -1;
+    const on = from >= 0 ? NEXT[from] : -1;
+    if (on >= 0 && !!ATTACKS[on].unarmed === this.unarmed) return on;
+    return named(this.unarmed ? 'jab' : fast ? 'run light' : 'light');
   }
 
   /** Struck: he reels, whatever he was about is lost, and so is any press he had waiting. */
@@ -405,7 +458,7 @@ export class Combat {
   get canHit(): boolean {
     const a = this.attack;
     if (!a || this.hitDone) return false;
-    const [h0, h1] = a.hit2 && this.t >= a.hit2[0] ? a.hit2 : a.hit;
+    const [h0, h1] = a.hit;
     return this.t >= h0 && this.t <= h1;
   }
 }

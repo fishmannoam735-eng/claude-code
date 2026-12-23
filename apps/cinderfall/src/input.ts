@@ -1,4 +1,5 @@
 import { isTouchDevice } from './quality';
+import type { Press } from './combat';
 
 // Keyboard and mouse on a computer; on a phone, a joystick under the left
 // thumb and drag-to-look on the right half of the screen.
@@ -11,7 +12,7 @@ export class Input {
   look = { x: 0, y: 0 };
   readonly touch = isTouchDevice();
   /** An attack button pressed since the last frame. */
-  private press: 'light' | 'heavy' | 'roll' | null = null;
+  private press: Press = null;
   /** Draw/sheathe pressed since the last frame. */
   private toggle = false;
   /** Lock-on pressed since the last frame. */
@@ -37,6 +38,8 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
+      if (!e.repeat && e.code === 'KeyF') this.press = 'parry';
+      if (!e.repeat && e.code === 'KeyC') this.press = 'kick';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
       if (!e.repeat && e.code === 'KeyE') this.drink = true;
       if (!e.repeat && e.code === 'Space') this.press = 'roll';
@@ -100,6 +103,8 @@ export class Input {
       ['atk-light', 'light'],
       ['atk-heavy', 'heavy'],
       ['atk-roll', 'roll'],
+      ['atk-parry', 'parry'],
+      ['atk-kick', 'kick'],
     ] as const) {
       const el = document.getElementById(id);
       el?.addEventListener('pointerdown', (e) => {

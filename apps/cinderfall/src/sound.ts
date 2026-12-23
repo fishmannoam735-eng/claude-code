@@ -153,6 +153,14 @@ export class Sound {
     } else this.hiss(c, 'bandpass', [700, 300], 2, 0.8, 0.002, 0.1);
   }
 
+  /** A blade knocked aside: steel scraping off plate. */
+  parry() {
+    const c = this.chan(2, 0);
+    this.thud(c, 0.5, 0.1);
+    this.clank(c, 620, 0.5, 0.22);
+    this.hiss(c, 'bandpass', [5200, 2400], 2.5, 0.6, 0.002, 0.3);
+  }
+
   /** A fist landing. */
   punch(heavy: boolean, gain = 1, pan = 0) {
     const c = this.chan(gain * 1.5, pan);
