@@ -456,8 +456,9 @@ function enemyStep(dt: number) {
         if (eHad) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(ePrev[i], eNow[i], pA, pB, hitAt));
         if (d <= r || closeIn(enemy.pos, enemy.facing, player.pos)) {
           // Mid-roll the blade passes through him; the swing is spent all the same.
-          enemy.landed();
-          if (player.hurt(dmg, enemy.pos)) {
+          const hurt = player.hurt(dmg, enemy.pos);
+          enemy.landed(hurt);
+          if (hurt) {
             sound?.hurt();
             hitStop = 0.1;
             burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);

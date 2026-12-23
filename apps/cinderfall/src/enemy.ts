@@ -159,10 +159,11 @@ export class Enemy {
     return SWINGS[this.swing].hits.findIndex(([a, b], i) => !this.swingHit[i] && this.t >= a && this.t <= b);
   }
 
-  /** The cut connected: each cut hits once. */
-  landed() {
+  /** The cut met the hero. If it hurt him the whole swing is spent; if he rolled through it, a second cut can still land. */
+  landed(hurt: boolean) {
     const i = this.liveCut();
-    if (i >= 0) this.swingHit[i] = true;
+    if (hurt) this.swingHit.fill(true, 0, SWINGS[this.swing].hits.length);
+    else if (i >= 0) this.swingHit[i] = true;
   }
 
   /**
@@ -322,7 +323,7 @@ export class Enemy {
   private startSwing(s: Swing) {
     this.state = 'swing';
     this.swing = s;
-    this.swingHit = [];
+    this.swingHit = SWINGS[this.swing].hits.map(() => false);
     this.t = 0;
     this.swings++;
     this.play(s, 0.12);

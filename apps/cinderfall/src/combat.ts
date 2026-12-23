@@ -45,7 +45,7 @@ export interface AttackDef {
   keys: AttackKey[];
   /** The blade can hit between these times. */
   hit: [number, number];
-  /** A second cut in the same swing, if it has one (seconds). */
+  /** A second cut in the same swing, if it has one (seconds): it can land only if the first missed. */
   hit2?: [number, number];
   /** Step forward: from, to (seconds) and distance (metres). */
   lunge: [number, number, number];
@@ -135,7 +135,7 @@ export const ATTACKS: AttackDef[] = [
     lunge: [0, 0.1, 0],
     steps: [],
     cost: 34,
-    damage: 18,
+    damage: 30,
     chainAt: 1.45,
     next: 0,
     twoHand: false,
@@ -339,10 +339,7 @@ export class Combat {
 
     const a = this.attack;
     if (a) {
-      const was = this.t;
       this.t += dt;
-      // The second cut can land too.
-      if (a.hit2 && was < a.hit2[0] && this.t >= a.hit2[0]) this.hitDone = false;
       if (this.t >= a.dur) this.current = -1;
     }
 
