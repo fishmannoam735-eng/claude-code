@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Noise2D, mulberry32, smoothstep } from './noise';
 import { heightAt, ravineZ, ashiness, WALK_LIMIT, normalAt } from './terrain';
-import { barkMaps, makeMaterial, rustMaps, stoneMaps } from './textures';
+import { photoMaterial } from './photos';
 import type { QualitySettings } from './quality';
 import { colliders } from './collision';
 import { roadAt } from './route';
@@ -18,6 +18,10 @@ const pick = <T>(arr: T[]) => arr[Math.floor(rnd() * arr.length)];
 export interface Mats {
   stone: THREE.MeshStandardMaterial;
   stoneDark: THREE.MeshStandardMaterial;
+  /** Rubble walls. */
+  wall: THREE.MeshStandardMaterial;
+  /** Living rock: boulders, paving, spikes. */
+  rock: THREE.MeshStandardMaterial;
   bark: THREE.MeshStandardMaterial;
   rust: THREE.MeshStandardMaterial;
   iron: THREE.MeshStandardMaterial;
@@ -155,7 +159,7 @@ function cathedral(m: Mats): THREE.Group {
       [1, -1],
       [-1, -1],
     ]) {
-      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.5, 4), m.stoneDark);
+      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.5, 4), m.rock);
       pin.position.set((dx * s) / 2, 9 + i * 9 + 1.6, (dz * s) / 2);
       tower.add(pin);
     }
@@ -293,7 +297,7 @@ function ruinedWall(m: Mats): THREE.Group {
   const segs = Math.floor(R(3, 7));
   for (let i = 0; i < segs; i++) {
     const h = R(0.8, 4.5);
-    const b = new THREE.Mesh(stoneBox(2.2, h, 0.9), rnd() < 0.5 ? m.stone : m.stoneDark);
+    const b = new THREE.Mesh(stoneBox(2.2, h, 0.9), rnd() < 0.7 ? m.wall : m.stoneDark);
     b.position.set(i * 2.2, h / 2, R(-0.1, 0.1));
     g.add(b);
   }
@@ -333,8 +337,8 @@ function startLedge(m: Mats, root: THREE.Group, q: QualitySettings) {
       paving.push(dummy.matrix.clone());
     }
   }
-  const slab = boxUV(new THREE.BoxGeometry(1.1, 0.16, 0.88), 0.35);
-  const pave = new THREE.InstancedMesh(slab, m.stone, paving.length);
+  const slab = boxUV(new THREE.BoxGeometry(1.1, 0.16, 0.88), 0.9);
+  const pave = new THREE.InstancedMesh(slab, m.rock, paving.length);
   const tint = new THREE.Color();
   paving.forEach((mat, i) => {
     pave.setMatrixAt(i, mat);
@@ -479,18 +483,28 @@ export function rockGeometry(seed: number): THREE.BufferGeometry {
 }
 
 function grassBlades(): THREE.BufferGeometry {
-  // One tuft: several thin bent blades.
+  // One tuft of dry grass: thin blades that taper to a point and lean out.
   const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) {
-    const blade = new THREE.PlaneGeometry(0.05, 0.5, 1, 3);
-    const p = blade.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < p.count; k++) {
-      const y = p.getY(k) + 0.25;
-      p.setY(k, y);
-      p.setZ(k, y * y * 0.5);
-    }
-    blade.rotateY((i / 6) * Math.PI * 2 + i);
-    blade.translate(Math.cos(i * 2.1) * 0.06, 0, Math.sin(i * 2.1) * 0.06);
+  const g = mulberry32(77);
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4;
+    const tall = 0.22 + g() * 0.42;
+    const lean = tall * (0.25 + g() * 0.7);
+    const wide = 0.006 + g() * 0.006;
+    const at = Math.sqrt(i / 11) * 0.13;
+    const pos: number[] = [];
+    // Two steps up the blade, then the tip.
+    const row = (k: number) => [lean * k * k, tall * k] as const;
+    const [o1, y1] = row(0.55);
+    const [o2, y2] = row(1);
+    const pt = (out: number, y: number, side: number) => pos.push(Math.cos(a) * (at + out) - Math.sin(a) * side, y, Math.sin(a) * (at + out) + Math.cos(a) * side);
+    pt(0, 0, -wide), pt(0, 0, wide), pt(o1, y1, wide * 0.8);
+    pt(0, 0, -wide), pt(o1, y1, wide * 0.8), pt(o1, y1, -wide * 0.8);
+    pt(o1, y1, -wide * 0.8), pt(o1, y1, wide * 0.8), pt(o2, y2, 0);
+    const blade = new THREE.BufferGeometry();
+    blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    // Lit like the ground it grows from.
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, n) => (n % 3 === 1 ? 1 : 0)), 3));
     parts.push(blade);
   }
   return mergeGeometries(parts)!;
@@ -520,14 +534,14 @@ export interface Props {
 }
 
 export function buildProps(q: QualitySettings): Props {
-  const ts = q.textureSize;
-  const stoneM = stoneMaps(ts);
   const mats: Mats = {
-    stone: makeMaterial(stoneM, { color: 0xb9b2a8 }),
-    stoneDark: makeMaterial(stoneM, { color: 0x7d7670 }),
-    bark: makeMaterial(barkMaps(Math.min(ts, 512))),
-    rust: makeMaterial(rustMaps(Math.min(ts, 512)), { metalness: 0.6 }),
-    iron: makeMaterial(rustMaps(Math.min(ts, 512)), { metalness: 0.8, color: 0x8a8580 }),
+    stone: photoMaterial('block'),
+    stoneDark: photoMaterial('block', { color: 0xa39c96 }),
+    wall: photoMaterial('wall', { roughness: 1.7 }),
+    rock: photoMaterial('rock', { roughness: 1.3 }),
+    bark: photoMaterial('bark'),
+    rust: photoMaterial('rust'),
+    iron: photoMaterial('rust', { color: 0x77706a }),
   };
   const root = new THREE.Group();
 
@@ -627,7 +641,7 @@ export function buildProps(q: QualitySettings): Props {
   const perRock = Math.ceil(q.rockCount / rockVariants.length);
   const nrm = new THREE.Vector3();
   for (const geo of rockVariants) {
-    const inst = new THREE.InstancedMesh(geo, mats.stoneDark, perRock);
+    const inst = new THREE.InstancedMesh(geo, mats.rock, perRock);
     for (let i = 0; i < perRock; i++) {
       const p = scatterPoint(8) ?? { x: 0, z: -200 };
       const big = rnd() < 0.12;
@@ -651,7 +665,7 @@ export function buildProps(q: QualitySettings): Props {
   let grassMaterial: THREE.MeshStandardMaterial | null = null;
   if (q.grassCount > 0) {
     grassMaterial = new THREE.MeshStandardMaterial({
-      color: 0x6b5d45,
+      color: 0xb39c72,
       roughness: 1,
       side: THREE.DoubleSide,
     });

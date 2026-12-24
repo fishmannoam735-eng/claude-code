@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Noise2D, clamp, smoothstep, lerp } from './noise';
-import { groundMaps } from './textures';
+import { photos } from './photos';
 import type { QualitySettings } from './quality';
 import { roadAt } from './route';
 
@@ -94,6 +94,8 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
+  /** How much of the road's crushed stone lies here, and how much bare rock. */
+  const layers = new Float32Array(pos.count * 2);
   const n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const x = spread(pos.getX(i) / WORLD_SIZE + 0.5, FINE.x);
@@ -112,6 +114,9 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
     r = lerp(r, 0.62, cliff);
     g = lerp(g, 0.6, cliff);
     b = lerp(b, 0.6, cliff);
+    const road = roadAt(x, z).d;
+    layers[i * 2] = (1 - smoothstep(1.2, 4.2, road + mid.noise(x * 0.35, z * 0.35) * 1.3)) * 0.95;
+    layers[i * 2 + 1] = smoothstep(0.1, 0.34, slope + fine.noise(x * 0.4, z * 0.4) * 0.05);
     const low = smoothstep(-2, -14, y);
     r = lerp(r, 0.55, low);
     g = lerp(g, 0.5, low);
@@ -125,35 +130,73 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
     colors[i * 3 + 2] = b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('layers', new THREE.BufferAttribute(layers, 2));
   geo.computeVertexNormals();
 
-  const maps = groundMaps(q.textureSize);
-  const tile = 9; // metres per texture repeat
-  for (const t of [maps.map, maps.normalMap, maps.roughnessMap]) t.repeat.set(WORLD_SIZE / tile, WORLD_SIZE / tile);
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: maps.map,
-    normalMap: maps.normalMap,
-    roughnessMap: maps.roughnessMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
-    vertexColors: true,
-    roughness: 1,
-    metalness: 0,
-  });
-  // Break up visible tiling: blend the texture with itself at a second scale.
+  // Three scanned surfaces, mixed by their heights so that stones stand out
+  // of the ash: ash everywhere, crushed stone on the road, and rock, laid on
+  // from the sides, wherever it is steep.
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const { ash, path, rock } = photos;
+  const maps = { ashC: ash.c, ashN: ash.n, ashO: ash.o, pathC: path.c, pathN: path.n, pathO: path.o, rockC: rock.c, rockN: rock.n };
   mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      /* glsl */ `
-      #ifdef USE_MAP
-        vec4 tA = texture2D(map, vMapUv);
-        vec4 tB = texture2D(map, vMapUv * 0.27 + vec2(0.37, 0.11));
-        float k = clamp(dot(tB.rgb, vec3(0.333)) * 1.8 - 0.25, 0.0, 1.0);
-        vec4 sampledDiffuseColor = mix(tA, tB, 0.45 * k);
-        diffuseColor *= sampledDiffuseColor;
-      #endif
-      `,
-    );
+    for (const [name, t] of Object.entries(maps)) shader.uniforms[name] = { value: t };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 layers;\nvarying vec2 vLayers;\nvarying vec3 vAt;\nvarying vec3 vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayers = layers; vAt = position; vUp = normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        ${Object.keys(maps).map((n) => `uniform sampler2D ${n};`).join('\n')}
+        varying vec2 vLayers;
+        varying vec3 vAt;
+        varying vec3 vUp;
+        `,
+      )
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec3 gUp = normalize(vUp);
+        vec2 gFlat = vec2(vAt.x, -vAt.z);
+        vec2 uvA = gFlat / 3.4;
+        vec2 uvP = gFlat / 2.6;
+        vec3 oA = texture2D(ashO, uvA).rgb;
+        vec3 oP = texture2D(pathO, uvP).rgb;
+        // A second, larger laying of the ash breaks up its repeat, more so far off.
+        float gFar = smoothstep(6.0, 60.0, length(vViewPosition));
+        vec3 cA = mix(texture2D(ashC, uvA).rgb, texture2D(ashC, uvA * 0.23 + 0.37).rgb, 0.3 + 0.45 * gFar);
+        vec3 cP = texture2D(pathC, uvP).rgb;
+        float wP = smoothstep(0.35, 0.65, vLayers.x + (oP.b - oA.b) * 0.45);
+        vec3 gC = mix(cA, cP, wP);
+        vec3 gO = mix(oA, oP, wP);
+        vec3 nT = mix(texture2D(ashN, uvA).xyz, texture2D(pathN, uvP).xyz, wP) * 2.0 - 1.0;
+        nT.xy *= 1.5;
+        vec3 gN = vec3(gUp.x + nT.x, gUp.y, gUp.z - nT.y);
+        // Rock, from the side it faces.
+        float wR = smoothstep(0.3, 0.7, vLayers.y + (0.5 - gO.b) * 0.5);
+        if (wR > 0.0) {
+          vec2 side = pow(abs(gUp.xz), vec2(3.0));
+          float sx = side.x / max(side.x + side.y, 1e-5);
+          vec2 uvX = vAt.zy / 4.0;
+          vec2 uvZ = vAt.xy / 4.0;
+          vec3 nX = texture2D(rockN, uvX).xyz * 2.0 - 1.0;
+          vec3 nZ = texture2D(rockN, uvZ).xyz * 2.0 - 1.0;
+          vec3 cR = mix(texture2D(rockC, uvZ).rgb, texture2D(rockC, uvX).rgb, sx);
+          vec3 nR = gUp + mix(vec3(nZ.x, nZ.y, 0.0), vec3(0.0, nX.y, nX.x), sx) * 1.6;
+          gC = mix(gC, cR, wR);
+          gN = mix(gN, nR, wR);
+          gO.rg = mix(gO.rg, vec2(1.0, 0.85), wR);
+        }
+        diffuseColor.rgb *= gC;
+        `,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gO.g, 0.35, 1.0);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
+      .replace(
+        '#include <aomap_fragment>',
+        'reflectedLight.indirectDiffuse *= gO.r;\nreflectedLight.indirectSpecular *= gO.r * gO.r;\nreflectedLight.directDiffuse *= mix(0.7, 1.0, gO.r);',
+      );
   };
 
   const mesh = new THREE.Mesh(geo, mat);

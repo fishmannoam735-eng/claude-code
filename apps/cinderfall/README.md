@@ -28,5 +28,6 @@ triangles.
 | Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
 | Title art | `src/assets/title.jpg`, made in Gemini. |
-| World | Everything else (terrain, sky, ruins, trees, chains, textures) is generated in code from fixed seeds: no downloads. |
+| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, castle_wall_slates, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |
+| World | The shapes of everything else (terrain, ruins, trees, chains) are generated in code from fixed seeds. |
 | Font | Cinzel (SIL Open Font License), `src/assets/cinzel-latin.woff2`. |

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
+import { loadPhotos } from './photos';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain } from './terrain';
 import { buildProps, GRASS_RANGE } from './props';
@@ -38,7 +39,7 @@ let pixelRatio = Math.min(devicePixelRatio, q.pixelRatio);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.2;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = q.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -95,11 +96,12 @@ const trail = new Trail();
 
 async function load() {
   // Each step yields so the progress bar can paint.
-  sky = makeSky(true);
+  await loadPhotos(tier === 'low', Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), (f) => setProgress(f * 0.3));
+  sky = makeSky();
   scene.add(sky.mesh);
   scene.environment = makeEnvironment(renderer);
   scene.environmentIntensity = 0.9;
-  setProgress(0.08);
+  setProgress(0.32);
   await nextFrame();
 
   // Light: a low warm sun behind the haze, and a cold fill from the clouds.
@@ -118,7 +120,7 @@ async function load() {
   scene.add(fill, fill.target);
 
   scene.add(buildTerrain(q));
-  setProgress(0.3);
+  setProgress(0.42);
   await nextFrame();
 
   const props = buildProps(q);

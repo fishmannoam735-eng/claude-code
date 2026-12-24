@@ -1,10 +1,35 @@
 import * as THREE from 'three';
+import { skyPhoto } from './photos';
 
-// A heavy overcast sky with a low sun breaking through, as in the title art.
-// Drawn by one shader on a dome; the same dome lights the world through an
-// environment map, so the colours of sky and ground agree.
+// A photographed sky (photos.ts) with a low sun breaking through ash, as in the
+// title art, on a dome. The same dome lights the world through an environment
+// map, so the colours of sky and ground agree.
 
 export const SUN_DIR = new THREE.Vector3(0.12, 0.075, -1).normalize();
+
+/** The fog matches the sky at the horizon. */
+export const FOG_COLOR = new THREE.Color(0.125, 0.114, 0.105);
+
+/** Haze is amber towards the sun, and dim and cold away from it. */
+const HAZE = /* glsl */ `
+  vec3 hazeColour(vec3 c, float toSun) {
+    float s = max(toSun, 0.0);
+    return c * mix(vec3(0.5, 0.55, 0.66), vec3(1.0), smoothstep(-0.6, 0.7, toSun)) * mix(vec3(1.0), vec3(3.0, 1.75, 0.95), s * s * s * 0.75);
+  }
+`;
+
+// Everything's fog takes its colour from that too.
+{
+  const c = THREE.ShaderChunk as Record<string, string>;
+  const { x, y, z } = SUN_DIR;
+  c.fog_pars_vertex = c.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\nvarying float vFogSun;');
+  c.fog_vertex = c.fog_vertex.replace(
+    'vFogDepth = - mvPosition.z;',
+    `vFogDepth = length(mvPosition.xyz);\nvFogSun = dot(normalize(mvPosition.xyz), (viewMatrix * vec4(${x.toFixed(5)}, ${y.toFixed(5)}, ${z.toFixed(5)}, 0.0)).xyz);`,
+  );
+  c.fog_pars_fragment = c.fog_pars_fragment.replace('varying float vFogDepth;', `varying float vFogDepth;\nvarying float vFogSun;\n${HAZE}`);
+  c.fog_fragment = c.fog_fragment.replace('gl_FragColor.rgb, fogColor, fogFactor', 'gl_FragColor.rgb, hazeColour(fogColor, vFogSun), fogFactor');
+}
 
 const vert = /* glsl */ `
   varying vec3 vDir;
@@ -17,80 +42,59 @@ const vert = /* glsl */ `
 `;
 
 const frag = /* glsl */ `
+  uniform sampler2D uPhoto;
   uniform vec3 uSun;
+  uniform vec3 uHaze;
   uniform float uTime;
-  uniform float uClouds;
+  uniform float uDisc;
   varying vec3 vDir;
-
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
-               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-  }
-  #define OCTAVES 5
-  float fbm(vec2 p) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < OCTAVES; i++) { s += vnoise(p) * a; p = p * 2.03 + 1.7; a *= 0.5; }
-    return s;
+  ${HAZE}
+  // The photograph covers the sky from straight up to a little below the
+  // horizon, with its sun in the middle; brightness is stored as a root.
+  vec3 photo(vec3 d, float turn) {
+    float u = atan(d.x * -uSun.z + d.z * uSun.x, d.x * uSun.x + d.z * uSun.z) / 6.2831853 + 0.5 + turn;
+    float v = 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.14159265 / 0.53;
+    // (No mipmaps, so the join of u from 1 to 0 does not show.)
+    vec3 c = texture2D(uPhoto, vec2(u, clamp(v, 0.001, 0.999))).rgb;
+    return c * c * 6.0;
   }
 
   void main() {
     vec3 d = normalize(vDir);
-    float sunDot = max(dot(d, uSun), 0.0);
-    float h = d.y;
-
-    // Base gradient: bruised blue-grey above, smoky amber at the horizon near the sun.
-    vec3 zenith = vec3(0.018, 0.02, 0.024);
-    vec3 horizon = vec3(0.11, 0.1, 0.097);
-    vec3 col = mix(horizon, zenith, smoothstep(-0.02, 0.35, h));
-    vec3 warm = vec3(1.0, 0.52, 0.26);
-    // A band of amber haze along the horizon towards the sun.
-    float band = exp(-max(h, 0.0) * 14.0);
-    col += warm * pow(sunDot, 3.0) * band * 0.9;
-    col += warm * pow(sunDot, 40.0) * 1.2;
-
-    // Clouds on a plane above the world: heavy, dark, lit at the edges near the sun.
-    if (uClouds > 0.5 && h > -0.05) {
-      vec2 uv = d.xz / (h + 0.1) * 0.7;
-      uv += vec2(uTime * 0.006, uTime * 0.002);
-      float c = fbm(uv * 1.1);
-      float c2 = fbm(uv * 2.7 + 4.0); // detail layer
-      float shape = c * 0.85 + c2 * 0.3;
-      float dens = smoothstep(0.4, 0.62, shape);
-      float thick = smoothstep(0.5, 0.8, shape);
-      vec3 cloudDark = vec3(0.022, 0.022, 0.025);
-      vec3 cloudMid = vec3(0.075, 0.07, 0.07);
-      vec3 cloud = mix(cloudMid, cloudDark, thick);
-      // Silver-amber rims where thin cloud faces the sun.
-      float rim = (1.0 - thick) * dens;
-      cloud += mix(vec3(0.12, 0.11, 0.1), warm * 0.8, pow(sunDot, 5.0)) * rim * (0.35 + pow(sunDot, 2.0));
-      float fade = smoothstep(-0.03, 0.1, h);
-      col = mix(col, cloud, dens * fade);
-      // Light breaking through the gaps near the sun.
-      col += warm * pow(sunDot, 10.0) * (1.0 - dens) * band * 0.6;
-    }
-
-    // Sun disc, dimmed by haze.
-    col += vec3(1.0, 0.8, 0.58) * smoothstep(0.9990, 0.9996, sunDot) * 3.0;
-
-    // Below the horizon: fog colour, so distant ground melts into the sky.
-    col = mix(col, horizon * 0.9, smoothstep(0.0, -0.08, h));
+    float sunDot = max(dot(d, normalize(uSun)), 0.0);
+    // The clouds creep, the light behind them stays.
+    vec3 col = photo(d, sin(uTime * 0.004) * 0.012);
+    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    // The glare held back, so that the clouds in it still show.
+    col /= 1.0 + l * 1.1;
+    l /= 1.0 + l * 1.1;
+    // Ash in the air: less colour, darker overhead, amber towards the sun.
+    col = mix(vec3(l), col, 0.45) * vec3(1.03, 1.0, 0.95);
+    col *= mix(1.5, 0.75, smoothstep(0.1, 0.9, d.y));
+    vec3 warm = vec3(1.0, 0.5, 0.2);
+    float band = exp(-max(d.y, 0.0) * 9.0);
+    col *= mix(vec3(1.0), warm * 1.5, pow(sunDot, 3.0) * band * 0.75);
+    col += warm * (pow(sunDot, 6.0) * band * 0.08 + pow(sunDot, 80.0) * 0.35);
+    col += vec3(1.0, 0.76, 0.5) * smoothstep(0.9990, 0.9996, sunDot) * 2.5 * uDisc;
+    // Haze at the horizon, so distant ground melts into the sky.
+    vec3 haze = hazeColour(uHaze, dot(d, normalize(uSun)));
+    col = mix(col, haze, 1.0 - smoothstep(-0.015, 0.11, d.y));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
-export function makeSky(clouds: boolean) {
+export function makeSky(disc = true) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: vert,
     fragmentShader: frag,
     uniforms: {
+      uPhoto: { value: skyPhoto },
       uSun: { value: SUN_DIR.clone() },
+      uHaze: { value: FOG_COLOR },
       uTime: { value: 0 },
-      uClouds: { value: clouds ? 1 : 0 },
+      uDisc: { value: disc ? 1 : 0 },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -98,8 +102,7 @@ export function makeSky(clouds: boolean) {
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), mat);
   mesh.frustumCulled = false;
-  // Drawn after the ground and buildings, so the depth test throws away every
-  // pixel they cover before the (costly) cloud shader runs there.
+  // Drawn after the ground and buildings, so nothing is spent on what they hide.
   mesh.renderOrder = 1000;
   return { mesh, material: mat };
 }
@@ -115,6 +118,3 @@ export function makeEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   pmrem.dispose();
   return rt.texture;
 }
-
-/** The fog matches the sky at the horizon. */
-export const FOG_COLOR = new THREE.Color(0.1, 0.094, 0.09);

@@ -109,7 +109,7 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
     }
   }
   shapes.forEach((g, i) => {
-    const inst = new THREE.InstancedMesh(g, m.stoneDark, rocks[i].length);
+    const inst = new THREE.InstancedMesh(g, m.rock, rocks[i].length);
     rocks[i].forEach((mat, k) => inst.setMatrixAt(k, mat));
     inst.castShadow = q.tier !== 'low';
     inst.receiveShadow = true;
@@ -120,7 +120,7 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
     const g = new THREE.Group();
     for (let i = 0; i < n; i++) {
       const h = R(r, 0.9, 3.6);
-      const b = new THREE.Mesh(stoneBox(2.2, h, 0.9), r() < 0.5 ? m.stone : m.stoneDark);
+      const b = new THREE.Mesh(stoneBox(2.2, h, 0.9), r() < 0.7 ? m.wall : m.stoneDark);
       b.position.set((i - (n - 1) / 2) * 2.2, h / 2, R(r, -0.1, 0.1));
       g.add(b);
     }
@@ -183,7 +183,7 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
       d.updateMatrix();
       pave.push(d.matrix.clone());
     }
-  const floor = new THREE.InstancedMesh(slab, m.stone, pave.length);
+  const floor = new THREE.InstancedMesh(slab, m.rock, pave.length);
   const tint = new THREE.Color();
   pave.forEach((mat, i) => {
     floor.setMatrixAt(i, mat);
@@ -201,9 +201,9 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
     pier.position.set(s * (half + 0.55), 3.2, 0);
     const foot = new THREE.Mesh(stoneBox(2.1, 1, 2.3), m.stoneDark);
     foot.position.set(s * (half + 0.55), 0.3, 0);
-    const wall = new THREE.Mesh(stoneBox(5, 5.6, 1.2), m.stoneDark);
+    const wall = new THREE.Mesh(stoneBox(5, 5.6, 1.2), m.wall);
     wall.position.set(s * (half + 3.8), 2.6, 0);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.6, 4), m.stoneDark);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.6, 4), m.rock);
     spike.position.set(s * (half + 0.55), 8.1, 0);
     spike.rotation.y = Math.PI / 4;
     g.add(pier, foot, wall, spike);
@@ -251,12 +251,12 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
 
 function heap(m: Mats, r: () => number) {
   const g = new THREE.Group();
-  const ash = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), m.stoneDark);
+  const ash = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), m.rock);
   ash.scale.y = 0.3;
   g.add(ash);
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + r();
-    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, R(r, 0.35, 0.7), 5), m.stone);
+    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, R(r, 0.35, 0.7), 5), m.rock);
     bone.position.set(Math.cos(a) * R(r, 0.3, 0.75), R(r, 0.12, 0.25), Math.sin(a) * R(r, 0.3, 0.75));
     bone.rotation.set(R(r, 1, 2), a, R(r, -0.6, 0.6));
     g.add(bone);
