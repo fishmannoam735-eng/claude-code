@@ -213,6 +213,7 @@ async function load() {
       for (const e of level.enemies) {
         scene.add(e.root);
         edges(e.root, 1.15);
+        if (e.cape) scene.add(e.cape.mesh);
       }
       renderer.compile(scene, camera);
     } catch (e) {

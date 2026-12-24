@@ -26,6 +26,7 @@ triangles.
 |---|---|
 | Hero | `public/models/hero.gltf.json`: made on Higgsfield (Meshy 7, image to 3D, rigged) from `art-source/hero-a-pose.jpg`. Textures shrunk from 2048 PNG to 1024 WebP (13.6 MB → 2.2 MB, `art-source/hero.glb`), then written as one JSON glTF so the artifact host can serve it. The original is `art-source/hero-original.glb`. |
 | Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
+| Enemies' arms | Built in code (`src/arms.ts`): the soldiers' chipped sword, the guards' mace and tall shield, the boss's greatsword, crown and cape. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
 | Title art | `src/assets/title.jpg`, made in Gemini. |
 | Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |

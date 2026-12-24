@@ -4,6 +4,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { fetchAsGlb } from './hero';
 import { heightAt } from './terrain';
 import { colliders } from './collision';
+import { armsMats, Cape, crown, REACH, tallShield, weapon, type Weapon } from './arms';
 
 // The enemies: one Mixamo knight with sword and shield, played straight from
 // his own clips (his own rig, so nothing to retarget), dressed and driven in
@@ -74,6 +75,9 @@ export interface Kind {
   tint: number;
   helmet: boolean;
   shield: boolean;
+  /** What he carries, if not the model's own sword and shield. */
+  weapon?: Weapon;
+  tall?: boolean;
   /** How much harm, near together, it takes to make him flinch (0: any). */
   poise: number;
   /** Bearing: `burn` lights the cracks in his armour, and he rises again harder at half his health. */
@@ -85,13 +89,13 @@ export const KINDS = {
     name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
     strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
     rest: [1.5, 1.4],
-    see: 9, leash: 22, scale: 0.97, tint: 0xc9b69c, helmet: false, shield: false, poise: 0,
+    see: 9, leash: 22, scale: 0.97, tint: 0xc9b69c, helmet: false, shield: false, weapon: 'sword', poise: 0,
   },
   guard: {
     name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
     strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
     rest: [1.3, 1.2],
-    see: 9, leash: 24, scale: 1, tint: 0xb9c0cc, helmet: true, shield: true, poise: 0,
+    see: 9, leash: 24, scale: 1, tint: 0xb9c0cc, helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
   },
   paladin: {
     name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
@@ -103,8 +107,8 @@ export const KINDS = {
     name: 'Garrod, the Cinder Knight', hp: 380, embers: 1500, might: 0.85, wary: 0,
     strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
     roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
-    rest: [1.3, 1.1],
-    see: 0, leash: 999, scale: 1.42, tint: 0x6b6460, helmet: true, shield: true, poise: 62, boss: true,
+    rest: [1.5, 1.2],
+    see: 0, leash: 999, scale: 1.42, tint: 0x6b6460, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
 
@@ -139,6 +143,8 @@ export interface Target {
 export class EnemyModel {
   travel: Record<string, { fps: number; xz: number[] }> = {};
   blade = { base: new THREE.Vector3(), tip: new THREE.Vector3(), bone: '' };
+  /** Where things sit: a weapon in his fist, a shield on his arm, a crown on his head (each in that bone's space, for things in metres). */
+  sits: Record<'grip' | 'shield' | 'crown', { bone: string; at: THREE.Matrix4; size: THREE.Vector3 } | null> = { grip: null, shield: null, crown: null };
 
   private constructor(
     readonly scene: THREE.Object3D,
@@ -152,7 +158,9 @@ export class EnemyModel {
     gltf.scene.traverse((o) => {
       if (o.userData?.travel) m.travel = o.userData.travel;
     });
+    m.findParts();
     m.findBlade();
+    m.findSits();
     return m;
   }
 
@@ -197,10 +205,88 @@ export class EnemyModel {
     if (!hand) return;
     const scale = (hand as THREE.Object3D).getWorldScale(new THREE.Vector3()).x;
     this.blade.base.copy(this.blade.tip).setLength(0.15 / scale);
-  }}
+  }
+
+  /** Tell helmet, shield, sword and body apart by the bone that moves them (their names are mixed up in the file). */
+  private findParts() {
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      const seen = new Set<string>();
+      for (let i = 0; i < skinIndex.count; i++)
+        for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > 0.5) seen.add(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name.replace(/_\d+$/, ''));
+      const only = (re: RegExp) => seen.size > 0 && [...seen].every((n) => re.test(n));
+      mesh.userData.part = only(/Shield_joint/) ? 'shield' : only(/Sword_joint/) ? 'sword' : only(/Head$/) ? 'helmet' : 'body';
+    });
+  }
+
+  /** The points of a part as they stand in a bone's space. */
+  private points(part: string, boneName: string) {
+    const out: THREE.Vector3[] = [];
+    const bone = this.scene.getObjectByName(boneName);
+    if (!bone) return { out, bone };
+    const inv = bone.matrixWorld.clone().invert();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || mesh.userData.part !== part) return;
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i);
+        out.push(mesh.applyBoneTransform(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv));
+      }
+    });
+    return { out, bone };
+  }
+
+  /** Read off the model's own sword, shield and helmet where another would go. */
+  private findSits() {
+    const frame = (bone: THREE.Object3D, x: THREE.Vector3, y: THREE.Vector3, at: THREE.Vector3) => {
+      const k = 1 / bone.getWorldScale(new THREE.Vector3()).x;
+      return new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)).scale(new THREE.Vector3(k, k, k)).setPosition(at);
+    };
+    const sword = this.points('sword', this.blade.bone);
+    if (sword.bone && sword.out.length) {
+      const y = this.blade.tip.clone().normalize();
+      // The crossguard: the point furthest out from the blade's own line.
+      let wide = 0;
+      let guard = 0;
+      let low = 0;
+      const x = new THREE.Vector3(1, 0, 0);
+      const off = new THREE.Vector3();
+      for (const p of sword.out) {
+        const h = p.dot(y);
+        off.copy(p).addScaledVector(y, -h);
+        low = Math.min(low, h);
+        if (off.length() > wide) {
+          wide = off.length();
+          guard = h;
+          x.copy(off);
+        }
+      }
+      const k = sword.bone.getWorldScale(new THREE.Vector3()).x;
+      this.sits.grip = { bone: this.blade.bone, at: frame(sword.bone, x.normalize(), y, y.clone().multiplyScalar(guard - 0.1 / k)), size: new THREE.Vector3(wide, this.blade.tip.length() - low, 0).multiplyScalar(k) };
+    }
+    const box = (l: THREE.Vector3[]) => new THREE.Box3().setFromPoints(l);
+    const shield = this.points('shield', 'mixamorigShield_joint');
+    if (shield.bone && shield.out.length) {
+      const b = box(shield.out);
+      const s = b.getSize(new THREE.Vector3());
+      const k = shield.bone.getWorldScale(new THREE.Vector3()).x;
+      this.sits.shield = { bone: 'mixamorigShield_joint', at: frame(shield.bone, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), b.getCenter(new THREE.Vector3())), size: s.multiplyScalar(k) };
+    }
+    const helmet = this.points('helmet', 'mixamorigHead');
+    if (helmet.bone && helmet.out.length) {
+      const b = box(helmet.out);
+      const s = b.getSize(new THREE.Vector3());
+      const k = helmet.bone.getWorldScale(new THREE.Vector3()).x;
+      const c = b.getCenter(new THREE.Vector3());
+      this.sits.crown = { bone: 'mixamorigHead', at: frame(helmet.bone, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), c), size: s.multiplyScalar(k) };
+    }
+  }
+}
 
 /** Cracks of fire in the boss's armour, by how much he burns. */
-function cinder(m: THREE.MeshStandardMaterial, burn: { value: number }, time: { value: number }) {
+function cinder(m: THREE.MeshStandardMaterial, burn: { value: number }, time: { value: number }, unit = 1) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uBurn = burn;
     sh.uniforms.uBurnT = time;
@@ -220,17 +306,18 @@ function cinder(m: THREE.MeshStandardMaterial, burn: { value: number }, time: { 
         }`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         {
-          vec3 bp = vBind * 0.17;
+          vec3 vb = vBind * float(${unit});
+          vec3 bp = vb * 0.17;
           float n = bn(bp) * 0.65 + bn(bp * 2.3) * 0.35;
           float off = abs(n - 0.5);
           float crack = 1.0 - smoothstep(0.0, 0.02 + 0.014 * uBurn, off);
           crack = crack * 0.8 + 0.13 * uBurn * (1.0 - smoothstep(0.0, 0.13, off));
-          float where = smoothstep(0.62 - 0.5 * uBurn, 0.8 - 0.3 * uBurn, bn(vBind * 0.035 + 7.0));
-          float beat = 0.75 + 0.25 * sin(uBurnT * 2.6 + vBind.y * 0.03);
+          float where = smoothstep(0.62 - 0.5 * uBurn, 0.8 - 0.3 * uBurn, bn(vb * 0.035 + 7.0));
+          float beat = 0.75 + 0.25 * sin(uBurnT * 2.6 + vb.y * 0.03);
           totalEmissiveRadiance += vec3(1.0, 0.24, 0.04) * crack * where * beat * (0.5 + 1.6 * uBurn);
         }`);
   };
-  m.customProgramCacheKey = () => 'cinder';
+  m.customProgramCacheKey = () => 'cinder' + unit;
 }
 
 export class Enemy {
@@ -307,6 +394,10 @@ export class Enemy {
   blocked = false;
   private travelAt = new THREE.Vector2();
   private hand: THREE.Bone | null = null;
+  /** The part of his weapon that cuts, in his hand's space. */
+  private edge: { base: THREE.Vector3; tip: THREE.Vector3 };
+  /** Hangs in the world, not on him: whoever puts him in the scene adds this too. */
+  cape: Cape | null = null;
   private mats: THREE.MeshStandardMaterial[] = [];
   /** Feet put down so far, and swings and falls begun (for the sounds). */
   steps = 0;
@@ -322,6 +413,7 @@ export class Enemy {
     readonly type: keyof typeof KINDS,
   ) {
     const k: Kind = (this.kind = KINDS[type]);
+    this.edge = { base: src.blade.base.clone(), tip: src.blade.tip.clone() };
     this.name = k.name;
     this.hp = this.maxHp = k.hp;
     this.poiseLeft = k.poise;
@@ -336,8 +428,10 @@ export class Enemy {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
-        if (/Shield/.test(mesh.name)) mesh.visible = k.shield;
-        if (/Helmet/.test(mesh.name)) mesh.visible = k.helmet;
+        const part = mesh.userData.part;
+        if (part === 'shield') mesh.visible = k.shield && !k.tall;
+        if (part === 'helmet') mesh.visible = k.helmet;
+        if (part === 'sword') mesh.visible = !k.weapon;
         const was = mesh.material as THREE.MeshStandardMaterial;
         let m = mats.get(was);
         if (!m) {
@@ -357,6 +451,7 @@ export class Enemy {
     });
     this.root.scale.setScalar(k.scale);
     this.root.add(model);
+    this.dress(model);
     this.mixer = new THREE.AnimationMixer(model);
     const add = (name: string, a: THREE.AnimationAction, share = 0) => {
       this.actions.set(name, a);
@@ -387,6 +482,31 @@ export class Enemy {
     this.actions.get('idle')!.time = Math.random() * 7;
   }
 
+  /** Put in his hands, and on him, what the model itself does not have. */
+  private dress(model: THREE.Object3D) {
+    const k: Kind = this.kind;
+    const { grip, shield, crown: brow } = this.src.sits;
+    const mats = armsMats(!!k.boss);
+    const put = (what: THREE.Object3D, where: { bone: string; at: THREE.Matrix4 }, lift = 0, out = 0) => {
+      where.at.clone().multiply(new THREE.Matrix4().makeTranslation(0, lift, out)).decompose(what.position, what.quaternion, what.scale);
+      what.traverse((o) => (o.castShadow = o.receiveShadow = true));
+      model.getObjectByName(where.bone)?.add(what);
+    };
+    if (k.weapon && grip) {
+      put(weapon(k.weapon, mats), grip);
+      const [from, to] = REACH[k.weapon];
+      this.edge.base.set(0, from, 0).applyMatrix4(grip.at);
+      this.edge.tip.set(0, to, 0).applyMatrix4(grip.at);
+    }
+    if (k.tall && shield) put(tallShield(mats), shield, -0.08, 0.075);
+    if (k.boss) {
+      if (brow) put(crown(brow.size.x * 0.52, mats), brow, brow.size.y * 0.3);
+      cinder(mats.iron, this.burn, this.burnT, 100);
+      const spine = model.getObjectByName('mixamorigSpine2');
+      if (spine) this.cape = new Cape(spine, (u) => new THREE.Vector3(u * 23, 15 - Math.abs(u) * 3, -15 + Math.abs(u) * 5), 1.2, 0.54);
+    }
+  }
+
   /** Stand guard at (x, z), looking along `facing`. */
   place(x: number, z: number, facing: number) {
     this.home.set(x, heightAt(x, z), z);
@@ -412,6 +532,7 @@ export class Enemy {
     this.broken = false;
     this.shove.set(0, 0);
     this.root.visible = true;
+    this.cape?.reset();
     this.current = null;
     this.queue.length = 0;
     this.plan = null;
@@ -454,8 +575,8 @@ export class Enemy {
   bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
     if (!this.hand) return false;
     this.hand.updateWorldMatrix(true, false);
-    a.copy(this.src.blade.base).applyMatrix4(this.hand.matrixWorld);
-    b.copy(this.src.blade.tip).applyMatrix4(this.hand.matrixWorld);
+    a.copy(this.edge.base).applyMatrix4(this.hand.matrixWorld);
+    b.copy(this.edge.tip).applyMatrix4(this.hand.matrixWorld);
     return true;
   }
 
@@ -617,6 +738,7 @@ export class Enemy {
     // Far off and at his post: nothing to do (nor to draw, through the haze).
     const far = Math.hypot(hero.pos.x - this.pos.x, hero.pos.z - this.pos.z);
     this.root.visible = far < SHOW && this.deadFor < 11;
+    if (this.cape) this.cape.mesh.visible = this.root.visible;
     if (far > SHOW && this.state === 'guard') return;
     if (this.state === 'dead' && this.deadFor > 11) return;
     // Burning, everything he does is quicker.
@@ -807,6 +929,7 @@ export class Enemy {
       this.stepAt = half;
     }
     this.sync();
+    if (this.cape?.mesh.visible) this.cape.update(dt, this.pos, _back.set(-Math.sin(this.facing), 0, -Math.cos(this.facing)), size);
   }
 
   /** Moved aside a little by one of his fellows. */
@@ -943,6 +1066,8 @@ export class Enemy {
     this.root.rotation.y = this.facing;
   }
 }
+
+const _back = new THREE.Vector3();
 
 function angleDiff(a: number, b: number) {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
