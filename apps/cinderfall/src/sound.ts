@@ -206,6 +206,15 @@ export class Sound {
     this.tone(this.chan(1.6, 0), 'triangle', 170, 120, 0.3, 0.005, 0.12);
   }
 
+  /** Out of breath: two hard breaths. */
+  winded() {
+    const c = this.chan(1.3, 0);
+    for (const at of [0, 0.62]) {
+      this.hiss(c, 'bandpass', [900, 1500], 1.4, 0.3, 0.12, 0.14, at);
+      this.hiss(c, 'bandpass', [800, 420], 1.2, 0.36, 0.06, 0.26, at + 0.3);
+    }
+  }
+
   lock(on: boolean) {
     const c = this.chan(1.6, 0);
     this.tone(c, 'sine', on ? 900 : 700, on ? 1150 : 520, 0.25, 0.004, 0.09);

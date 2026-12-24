@@ -275,6 +275,15 @@ const BUFFER = 0.6;
 /** Stamina comes back this fast (per second), after a short pause. */
 const REGEN = 38;
 const REGEN_DELAY = 0.7;
+/**
+ * Out of breath: once his stamina is spent he can only walk. No attack, no
+ * parry, no roll and no running until this much of it is back.
+ */
+const BREATH = 40;
+/** It comes back slower then. */
+const REGEN_WINDED = 20;
+/** Running costs this much a second while someone is fighting him. */
+const RUN_COST = 11;
 
 export type Press = 'light' | 'heavy' | 'roll' | 'parry' | 'kick' | null;
 
@@ -326,6 +335,12 @@ export class Combat {
   /** Running (set each frame): a roll then is the sprinting one. */
   running = false;
   readonly staminaMax = STAMINA_MAX;
+  /** Out of breath (see BREATH). */
+  winded = false;
+  /** A press refused for want of breath, since the game last looked. */
+  refused = false;
+  /** Someone is fighting him: running tires him. */
+  hunted = false;
   /** A press that came a little early, kept for the moment it can be used. */
   private buffered: Press = null;
   private bufferAge = 0;
@@ -357,6 +372,8 @@ export class Combat {
     const a = this.attack;
     if (a) this.t = Math.max(this.t, a.chainAt);
     this.stamina = Math.min(STAMINA_MAX, this.stamina + 12);
+    // It lifts him: he can always answer it.
+    this.winded = false;
   }
 
   /** Mid-roll, where no blow can land. */
@@ -366,6 +383,11 @@ export class Combat {
   }
 
   update(dt: number, press: Press) {
+    if (press && this.winded) {
+      this.refused = true;
+      press = null;
+    }
+    if (this.winded) this.buffered = null;
     if (press) {
       this.buffered = press;
       this.bufferAge = 0;
@@ -398,7 +420,17 @@ export class Combat {
     }
 
     this.sinceSpend += dt;
-    if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + REGEN * dt);
+    if (this.running && this.hunted && !this.attack) this.spend(RUN_COST * dt);
+    else if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + (this.winded ? REGEN_WINDED : REGEN) * dt);
+    if (this.winded && this.stamina >= BREATH) this.winded = false;
+  }
+
+  /** Use up breath; at nothing he is winded. */
+  spend(n: number) {
+    if (n <= 0) return;
+    this.stamina = Math.max(0, this.stamina - n);
+    this.sinceSpend = 0;
+    if (this.stamina <= 0) this.winded = true;
   }
 
   /** The attack this press starts now, or -1 if it must wait. */
@@ -430,9 +462,9 @@ export class Combat {
     this.serial++;
     this.hitDone = false;
     this.reach = 0;
-    // As in the genre: you can swing with a little stamina left, going below zero.
-    this.stamina = Math.max(-20, this.stamina - ATTACKS[i].cost);
+    // The last of it is enough for one more move, but that one leaves him winded.
     this.sinceSpend = 0;
+    this.spend(ATTACKS[i].cost);
   }
 
   /**

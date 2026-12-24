@@ -29,7 +29,26 @@ const SWINGS = {
   spin: { hits: [[1.2, 1.45]], damage: 34, from: 0, reach: 2.4, eager: 99 },
   // A run and a leap from well out of reach.
   leap: { hits: [[1.0, 1.25]], damage: 36, from: 3.0, reach: 4.6, eager: 2.2 },
-} satisfies Record<string, { hits: [number, number][]; damage: number; from: number; reach: number; eager: number }>;
+  // A low cut rising from the ground.
+  rise: { hits: [[0.45, 0.7]], damage: 17, from: 0, reach: 1.9, eager: 99 },
+  // A quick dash of nearly three metres into one cut across.
+  dash: { hits: [[0.42, 0.64]], damage: 20, from: 2.2, reach: 3.7, eager: 3 },
+  // Short and fast, over the shield.
+  thrust: { hits: [[0.36, 0.56]], damage: 15, from: 0, reach: 1.9, eager: 99 },
+  // The boot: little harm, but it knocks the breath out of him.
+  kick: { hits: [[0.45, 0.62]], damage: 8, from: 0, reach: 1.7, eager: 99, foot: true },
+  // Sword raised high, then driven into the ground: fire runs out all round.
+  quake: { hits: [[1.68, 1.74]], damage: 30, from: 0, reach: 4.2, eager: 99, area: true },
+} satisfies Record<string, Move>;
+interface Move {
+  hits: [number, number][];
+  damage: number;
+  from: number;
+  reach: number;
+  eager: number;
+  foot?: boolean;
+  area?: boolean;
+}
 type Swing = keyof typeof SWINGS;
 
 /** What sets one kind of enemy apart from another. */
@@ -38,8 +57,12 @@ export interface Kind {
   hp: number;
   /** Embers he leaves. */
   embers: number;
-  /** His attacks, and how often he picks each. */
-  swings: Partial<Record<Swing, number>>;
+  /** His attacks, one or several on end, and how often he picks each. */
+  strings: [Swing[], number][];
+  /** More of them once he burns. */
+  roused?: [Swing[], number][];
+  /** How readily he raises his shield between attacks (0: never). */
+  wary: number;
   /** What his blows cost against the figures above. */
   might: number;
   /** Rest between attacks, seconds: at least, and up to so much more. */
@@ -59,19 +82,28 @@ export interface Kind {
 
 export const KINDS = {
   soldier: {
-    name: 'Ashen Soldier', hp: 45, embers: 40, swings: { slash: 1, cut: 1 }, might: 0.75, rest: [1.5, 1.4],
+    name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
+    strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
+    rest: [1.5, 1.4],
     see: 9, leash: 22, scale: 0.97, tint: 0xc9b69c, helmet: false, shield: false, poise: 0,
   },
   guard: {
-    name: 'Ash Guard', hp: 70, embers: 80, swings: { slash: 2, attack: 1 }, might: 0.9, rest: [1.3, 1.2],
+    name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
+    strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
+    rest: [1.3, 1.2],
     see: 9, leash: 24, scale: 1, tint: 0xb9c0cc, helmet: true, shield: true, poise: 0,
   },
   paladin: {
-    name: 'Fallen Paladin', hp: 110, embers: 220, swings: { slash: 2, attack: 1 }, might: 1, rest: [1.1, 1.2],
+    name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
+    strings: [[['slash', 'cut'], 2], [['thrust', 'thrust', 'rise'], 2], [['kick', 'cut'], 2], [['slash', 'cut', 'spin'], 1], [['rise', 'slash'], 2], [['attack'], 2], [['dash', 'rise'], 2], [['leap'], 1]],
+    rest: [1.1, 1.2],
     see: 10, leash: 26, scale: 1.08, tint: 0xffffff, helmet: true, shield: true, poise: 0,
   },
   boss: {
-    name: 'Garrod, the Cinder Knight', hp: 380, embers: 1500, swings: { slash: 2, cut: 1, combo: 2, spin: 1.4, leap: 1 }, might: 0.95, rest: [1.1, 0.9],
+    name: 'Garrod, the Cinder Knight', hp: 380, embers: 1500, might: 0.85, wary: 0,
+    strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
+    roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
+    rest: [1.3, 1.1],
     see: 0, leash: 999, scale: 1.42, tint: 0x6b6460, helmet: true, shield: true, poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
@@ -89,6 +121,11 @@ const SHOVE_DECAY = 7;
 const BURST_AT = 1.05;
 /** Centre to centre, he and the hero never come closer: shield and shoulders do not pass into each other. */
 export const BODY_GAP = 1.0;
+
+/** The steps, and the pace each clip was made for (metres a second). */
+const LOOPS = { walk: WALK, back: 1.14, left: 1.05, right: 1.18, run: RUN };
+/** How fast one move gives way to the next: the share of the body it takes over per second. */
+const FADE = 7;
 
 type State = 'guard' | 'chase' | 'swing' | 'stagger' | 'dead' | 'return' | 'rouse';
 
@@ -243,7 +280,31 @@ export class Enemy {
   private homeFacing = 0;
   private mixer!: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();
+  /** The one move he is in the middle of (an attack, a flinch, a fall), or none: then he stands or steps. */
   private current: THREE.AnimationAction | null = null;
+  /** How much of him each move has at the moment. */
+  private share = new Map<THREE.AnimationAction, number>();
+  /** How fast he is going, in his own terms (metres a second: to his left, and forward). It eases, so his feet never change in a jump. */
+  private pace = new THREE.Vector2();
+  /** Where he is in his stride, 0..1. */
+  private stride = 0;
+  private running = false;
+  /** The side he is circling to, and for how much longer. */
+  private side = 0;
+  private sideFor = 0;
+  /** Shield up: for how much longer, and how far (0..1). */
+  private guardFor = 0;
+  private guard = 0;
+  /** The attacks still to come in this string, and the last string he used. */
+  private queue: Swing[] = [];
+  private lastString: Swing[] | null = null;
+  /** What he has made up his mind to do next, and how long he has been trying to get in range for it. */
+  private plan: Swing[] | null = null;
+  private planFor = 0;
+  /** Holding the wind-up a moment longer than he should. */
+  private held = false;
+  /** Set when a blow has met his shield (read by the game for the sound). */
+  blocked = false;
   private travelAt = new THREE.Vector2();
   private hand: THREE.Bone | null = null;
   private mats: THREE.MeshStandardMaterial[] = [];
@@ -297,15 +358,33 @@ export class Enemy {
     this.root.scale.setScalar(k.scale);
     this.root.add(model);
     this.mixer = new THREE.AnimationMixer(model);
+    const add = (name: string, a: THREE.AnimationAction, share = 0) => {
+      this.actions.set(name, a);
+      this.share.set(a, share);
+      a.setEffectiveWeight(share);
+    };
     for (const clip of src.animations) {
-      const a = this.mixer.clipAction(clip);
-      if (!['idle', 'walk', 'run'].includes(clip.name)) {
-        a.setLoop(THREE.LoopOnce, 1);
-        a.clampWhenFinished = true;
+      if (clip.name === 'idle' || clip.name in LOOPS) add(clip.name, this.mixer.clipAction(clip).play(), clip.name === 'idle' ? 1 : 0);
+      else if (clip.name === 'block') {
+        // Only from the waist up: the legs go on walking.
+        const up = clip.clone();
+        up.name = 'guard';
+        up.tracks = up.tracks.filter((t) => /Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name));
+        add('guard', this.mixer.clipAction(up).play());
+      } else {
+        // Twice over, so that one begun again fades in over itself.
+        for (const n of [clip.name, clip.name + '+']) {
+          const c = n === clip.name ? clip : clip.clone();
+          const a = this.mixer.clipAction(c);
+          a.setLoop(THREE.LoopOnce, 1);
+          a.clampWhenFinished = true;
+          add(n, a);
+        }
       }
-      this.actions.set(clip.name, a);
     }
-    this.play('idle', 0);
+    // Not all in step with one another.
+    this.stride = Math.random();
+    this.actions.get('idle')!.time = Math.random() * 7;
   }
 
   /** Stand guard at (x, z), looking along `facing`. */
@@ -333,7 +412,14 @@ export class Enemy {
     this.broken = false;
     this.shove.set(0, 0);
     this.root.visible = true;
-    this.play('idle', 0);
+    this.current = null;
+    this.queue.length = 0;
+    this.plan = null;
+    this.guardFor = this.guard = 0;
+    this.pace.set(0, 0);
+    this.running = false;
+    this.stuck = this.roundFor = 0;
+    this.blend(99);
     this.sync();
   }
 
@@ -375,7 +461,29 @@ export class Enemy {
 
   /** In a swing, between wind-up and follow-through, and not yet landed. */
   get swingLive(): number {
+    if ((SWINGS[this.swing] as Move).area) return 0;
     return this.liveCut() >= 0 ? Math.round(SWINGS[this.swing].damage * this.kind.might * (this.roused ? 1.15 : 1)) : 0;
+  }
+
+  /** A kick, not a cut: no blade to meet, and it takes his breath. */
+  get kicking() {
+    return this.state === 'swing' && !!(SWINGS[this.swing] as Move).foot;
+  }
+
+  /** Reaches further, straight ahead, than the blade's own path shows (metres). */
+  get stretch() {
+    return this.state !== 'swing' ? 0 : this.swing === 'kick' ? 0.3 : this.swing === 'thrust' ? 0.35 : 0;
+  }
+
+  /** How hard the fire that has just burst out of him burns, and how far. */
+  get burst() {
+    return this.state === 'swing' ? { damage: Math.round(SWINGS.quake.damage * this.kind.might), reach: SWINGS.quake.reach } : { damage: 14, reach: 4 };
+  }
+
+  /** His shield is between him and someone at `from`. */
+  private covers(from: THREE.Vector3) {
+    if (this.guard < 0.6 || this.state !== 'chase') return false;
+    return Math.abs(angleDiff(Math.atan2(from.x - this.pos.x, from.z - this.pos.z), this.facing)) < 1.1;
   }
 
   private liveCut() {
@@ -399,6 +507,32 @@ export class Enemy {
     // While the fire is coming up in him nothing touches him.
     if (!this.alive || this.state === 'rouse') return false;
     const wasOpen = this.open;
+    if (from && this.covers(from)) {
+      if (push) {
+        // Kicked: the shield is knocked wide, and he with it.
+        this.parried();
+        this.staggerFor = 1.15;
+        this.engaged = true;
+      } else {
+        this.blocked = true;
+        this.engaged = true;
+        damage *= heavy ? 0.35 : 0.1;
+        this.hp = Math.max(1, this.hp - damage);
+        // A light blow glances off; a heavy one beats the shield down.
+        this.guardFor = heavy ? 0 : Math.max(this.guardFor, 0.5);
+        if (heavy) {
+          this.state = 'stagger';
+          this.t = 0;
+          this.broken = false;
+          this.staggerFor = 0.6;
+          this.play('blocked');
+        } else {
+          this.play('blocked');
+          this.cooldown = Math.min(this.cooldown, 0.5);
+        }
+        return false;
+      }
+    }
     // Thrown open by a parry: the first blow after it goes deep.
     if (this.open) damage *= RIPOSTE;
     if (push && from) {
@@ -414,7 +548,7 @@ export class Enemy {
       this.state = 'dead';
       this.t = 0;
       this.deadFor = 0;
-      this.play('death', 0.12);
+      this.play('death');
       return true;
     }
     if (this.kind.boss) {
@@ -422,7 +556,7 @@ export class Enemy {
         this.roused = true;
         this.state = 'rouse';
         this.t = 0;
-        this.play('rouse', 0.15);
+        this.play('rouse');
         return false;
       }
       // Too big to be stopped by one blow: it takes several, near together
@@ -434,7 +568,7 @@ export class Enemy {
       this.state = 'stagger';
       this.t = 0;
       this.staggerFor = 0.95;
-      this.play('impact', 0.08, 0.7);
+      this.play('impact', 0.7);
       this.cooldown = Math.max(this.cooldown, 0.3);
       return false;
     }
@@ -455,7 +589,7 @@ export class Enemy {
       // A light blow rocks him briefly; a heavy one for the whole flinch.
       this.broken = false;
       this.staggerFor = push ? 0.85 : heavy ? 0.62 : 0.42;
-      this.play('impact', 0.08, push ? 0.8 : 1);
+      this.play('impact', push ? 0.8 : 1);
       this.cooldown = Math.max(this.cooldown, 0.6);
     }
     return false;
@@ -468,7 +602,7 @@ export class Enemy {
     this.t = 0;
     this.broken = true;
     this.staggerFor = OPEN_FOR;
-    this.play('impact', 0.06, 0.4);
+    this.play('impact', 0.4);
     this.cooldown = Math.max(this.cooldown, 0.6);
   }
 
@@ -487,6 +621,9 @@ export class Enemy {
     if (this.state === 'dead' && this.deadFor > 11) return;
     // Burning, everything he does is quicker.
     dt *= this.roused && this.state !== 'rouse' ? 1.16 : 1;
+    // Now and then he holds a wind-up a moment too long: a roll made at the
+    // first sign of it comes too soon.
+    if (this.held && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] - 0.18) dt *= 0.62;
     this.t += dt;
     this.poiseLeft = Math.min(this.kind.poise, this.poiseLeft + dt * 9);
     this.burnT.value += dt;
@@ -503,7 +640,8 @@ export class Enemy {
     const dist = Math.hypot(dx, dz);
     const toHero = Math.atan2(dx, dz);
     const fromHome = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
-    let speed = 0;
+    let ahead = 0;
+    let aside = 0;
 
     switch (this.state) {
       case 'guard':
@@ -519,7 +657,7 @@ export class Enemy {
           break;
         }
         this.turnTo(Math.atan2(this.home.x - this.pos.x, this.home.z - this.pos.z), 5, dt);
-        speed = WALK;
+        ahead = WALK;
         this.hp = Math.min(this.maxHp, this.hp + 15 * dt);
         if (fromHome < 0.4) {
           this.state = 'guard';
@@ -535,28 +673,63 @@ export class Enemy {
         const facingHim = Math.abs(angleDiff(this.facing, toHero)) < 0.5;
         if (this.cooldown <= 0 && facingHim) {
           // Fighting beside others, he lets the last one's blow go by first.
-          const s = this.turn > 0.9 ? this.choose(dist) : null;
-          if (s && Math.random() < dt * SWINGS[s].eager) this.startSwing(s);
+          // He settles on something first and then closes to where it reaches:
+          // else the longest reach would always win.
+          this.planFor += dt;
+          if (!this.plan || this.planFor > 1.6 || dist < SWINGS[this.plan[0]].from * this.kind.scale) {
+            this.plan = this.choose(dist);
+            this.planFor = 0;
+          }
+          const s = this.plan && this.turn > 0.9 && !this.current && dist < SWINGS[this.plan[0]].reach * this.kind.scale ? this.plan : null;
+          if (s && Math.random() < dt * SWINGS[s[0]].eager) {
+            this.queue = s.slice(1);
+            this.lastString = s;
+            this.plan = null;
+            this.startSwing(s[0]);
+          }
         }
         if (this.state !== 'chase') break;
-        // Closes in at a run, then circles in at a walk, keeping his
-        // distance while he waits for his next opening.
-        if (dist > 4.5) speed = RUN;
-        else if (dist > (this.cooldown > 0 ? 2.4 : 1.5) * this.kind.scale) speed = this.kind.boss && dist > 3.4 ? RUN : WALK;
+        // Comes at a run, and drops to a walk well inside that distance, so
+        // that he does not flicker between the two; then the nearer he is
+        // to where he wants to stand, the slower.
+        const size = this.kind.scale;
+        this.running = this.running ? dist > 3.6 : dist > (this.kind.boss ? 4.6 : 5.2);
+        const waiting = this.cooldown > 0;
+        const stand = (waiting ? 2.5 : 1.35) * size;
+        ahead = THREE.MathUtils.clamp((dist - stand) * 2.4, -1.0, this.running ? RUN : WALK * 1.25);
+        // Waiting for his opening he circles, shield up if he is wary.
+        this.sideFor -= dt;
+        if (this.sideFor <= 0) {
+          this.sideFor = 1.2 + Math.random() * 2;
+          this.side = Math.random() < 0.25 ? 0 : Math.random() < 0.5 ? -1 : 1;
+          if (waiting && this.kind.wary > Math.random()) this.guardFor = 1 + Math.random() * 1.4;
+        }
+        if (waiting && dist < 4.5) aside = this.side * 0.85;
         break;
       }
       case 'swing': {
         // Tracks the hero through the wind-up, then is committed.
-        const hits: [number, number][] = SWINGS[this.swing].hits;
+        const move: Move = SWINGS[this.swing];
+        const hits = move.hits;
         if (this.t < hits[0][0] - 0.2) this.turnTo(toHero, 4, dt);
         // Between the cuts of a long one he follows him a little.
         else if (hits.length > 2 && !hits.some(([a, b]) => this.t > a - 0.15 && this.t < b)) this.turnTo(toHero, 0.7, dt);
+        if (move.area && this.t >= hits[0][0] && this.t - dt < hits[0][0]) this.erupted = true;
+        // The next of the string follows on as this one's cut runs out, if
+        // there is still someone in front of him to hit.
+        const next = this.queue[0];
+        if (next && this.t > hits[hits.length - 1][1] + 0.14) {
+          this.queue.shift();
+          if (hero.alive && dist < Math.max(SWINGS[next].reach, 2.4) * this.kind.scale * 1.25 && Math.abs(angleDiff(this.facing, toHero)) < 1.5) this.startSwing(next);
+          else this.queue.length = 0;
+        }
         const a = this.current;
-        if (a && this.t >= a.getClip().duration - 0.05) this.endSwing();
+        if (a && this.t >= a.getClip().duration - 0.22) this.endSwing();
         break;
       }
       case 'stagger':
         if (this.t > this.staggerFor) {
+          this.current = null;
           this.state = 'chase';
           this.cooldown = Math.max(this.cooldown, 0.35);
         }
@@ -575,18 +748,24 @@ export class Enemy {
       }
     }
 
-    // Walk/run/idle while moving about (not in a swing, a flinch or death).
-    if (this.state === 'guard' || this.state === 'chase' || this.state === 'return') {
-      const want = speed >= RUN ? 'run' : speed > 0 ? 'walk' : 'idle';
-      if (this.current !== this.actions.get(want)) this.play(want, 0.25);
-    }
-
-    // Move: along his facing, plus whatever his clip carries him.
+    // His pace eases towards what he wants.
     const size = this.kind.scale;
+    // (In the middle of a move he goes only where that takes him.)
+    const planted = !this.current && (this.state === 'chase' || this.state === 'return' || this.state === 'guard') ? 1 : 0;
+    const ease = 1 - Math.exp(-dt * (planted ? 7 : 16));
+    this.pace.x += (aside * planted - this.pace.x) * ease;
+    this.pace.y += (ahead * planted - this.pace.y) * ease;
+    if (!ahead && !aside && this.pace.length() < 0.05) this.pace.set(0, 0);
+    this.guardFor -= dt;
+    this.guard += THREE.MathUtils.clamp((this.guardFor > 0 && this.state === 'chase' && this.kind.shield ? (this.current ? 0.62 : 1) : 0) - this.guard, -dt * 6, dt * 6);
+    this.blend(dt);
+    const speed = this.pace.length();
+
+    // Move: along his course, plus whatever his clip carries him.
     this.roundFor = Math.max(0, this.roundFor - dt);
-    const way = this.facing + (this.roundFor > 0 ? this.round : 0);
+    const way = this.facing + (speed > 1e-3 ? Math.atan2(this.pace.x, this.pace.y) : 0) + (this.roundFor > 0 ? this.round : 0);
     const step = new THREE.Vector2(Math.sin(way) * speed * size * dt, Math.cos(way) * speed * size * dt);
-    const tr = this.current ? this.src.travel[this.current.getClip().name] : undefined;
+    const tr = this.current ? this.src.travel[this.current.getClip().name.replace('+', '')] : undefined;
     if (tr && this.current) {
       const now = this.travelOf(tr, this.current.time);
       const d = now.clone().sub(this.travelAt).multiplyScalar(size);
@@ -604,11 +783,12 @@ export class Enemy {
     // Up against a wall and getting nowhere: go round it, by one side and,
     // if that does not do, by the other.
     const gone = Math.hypot(next.x - this.pos.x, next.z - this.pos.z);
-    this.stuck = speed > 0 && gone < speed * size * dt * 0.5 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    this.stuck = speed > 0.3 && gone < speed * size * dt * 0.5 ? this.stuck + dt : Math.max(0, this.stuck - dt);
     if (this.stuck > 0.25) {
       this.stuck = 0;
+      this.side = -this.side;
       this.round = this.round ? -this.round : Math.random() < 0.5 ? 1.45 : -1.45;
-      this.roundFor = 1.4;
+      this.roundFor = ahead > 0.5 ? 1.4 : 0;
     }
     // Not into the hero.
     const sx = next.x - hero.pos.x;
@@ -621,8 +801,8 @@ export class Enemy {
     this.pos.set(next.x, heightAt(next.x, next.z), next.z);
 
     this.mixer.update(dt);
-    if (this.current && speed > 0) {
-      const half = Math.floor((this.current.time / this.current.getClip().duration) * 2);
+    if (speed > 0.3 && planted) {
+      const half = Math.floor(this.stride * 2);
       if (half !== this.stepAt) this.steps++;
       this.stepAt = half;
     }
@@ -643,41 +823,105 @@ export class Enemy {
     this.swingHit = SWINGS[this.swing].hits.map(() => false);
     this.t = 0;
     this.swings++;
-    this.play(s, 0.12);
+    this.guardFor = 0;
+    this.held = Math.random() < 0.2;
+    this.play(s);
   }
 
   private endSwing() {
     this.state = 'chase';
+    this.queue.length = 0;
+    this.current = null;
+    this.sideFor = 0;
     const [least, more] = this.kind.rest;
     this.cooldown = (least + Math.random() * more) * (this.roused ? 0.45 : 1);
   }
 
-  /** An attack that suits this distance, picked by how fond of it he is. */
-  private choose(dist: number): Swing | null {
+  /** Attacks that suit this distance, picked by how fond of them he is; not the same again if he can help it. */
+  private choose(dist: number): Swing[] | null {
     const size = this.kind.scale;
     let sum = 0;
-    let pick: Swing | null = null;
-    for (const [name, w] of Object.entries(this.kind.swings) as [Swing, number][]) {
-      const s = SWINGS[name];
-      if (dist < s.from * size || dist > s.reach * size) continue;
+    let pick: Swing[] | null = null;
+    const all = this.roused && this.kind.roused ? [...this.kind.strings, ...this.kind.roused] : this.kind.strings;
+    for (const [string, fond] of all) {
+      const s = SWINGS[string[0]];
+      // (The rushing ones only from where they reach; for the rest he can step in.)
+      if (dist < s.from * size || (s.from > 0 && dist > s.reach * size)) continue;
+      const w = string === this.lastString ? fond * 0.15 : fond;
       sum += w;
-      if (Math.random() * sum < w) pick = name;
+      if (Math.random() * sum < w) pick = string;
     }
     return pick;
   }
 
-  private play(name: string, fade: number, rate = 1) {
-    const next = this.actions.get(name);
+  /** Begin a move; the ones before it fade as it comes in. */
+  private play(name: string, rate = 1) {
+    let next = this.actions.get(name);
+    // Still showing from last time: use its double.
+    if (next && this.share.get(next)! > 0.02) {
+      const other = this.actions.get(name + '+')!;
+      if (this.share.get(other)! < this.share.get(next)!) next = other;
+    }
     if (!next) return;
     next.reset();
-    next.enabled = true;
-    next.setEffectiveWeight(1);
     next.setEffectiveTimeScale(rate);
+    next.setEffectiveWeight(this.share.get(next)!);
     next.play();
-    if (this.current && this.current !== next && fade > 0) this.current.crossFadeTo(next, fade, false);
-    else if (this.current && this.current !== next) this.current.stop();
     this.current = next;
     this.travelAt.set(0, 0);
+  }
+
+  /** Share him out between standing, the steps in each direction, and the move he is in. */
+  private blend(dt: number) {
+    // A flinch or a turned blow is over when it is over, whatever he does next.
+    const c = this.current;
+    if (c && (this.state === 'chase' || this.state === 'return' || this.state === 'guard') && c.time >= c.getClip().duration - 0.2) this.current = null;
+    const v = this.pace.length();
+    const moving = this.current ? 0 : THREE.MathUtils.smoothstep(v, 0.05, 0.75);
+    const run = THREE.MathUtils.smoothstep(this.pace.y, 1.9, 3.3);
+    const f = v > 1e-3 ? this.pace.y / v : 1;
+    const l = v > 1e-3 ? this.pace.x / v : 0;
+    const want: Record<string, number> = {
+      idle: this.current ? 0 : 1 - moving,
+      run: moving * run,
+      walk: moving * (1 - run) * (f > 0 ? f * f : 0),
+      back: moving * (1 - run) * (f < 0 ? f * f : 0),
+      left: moving * (1 - run) * (l > 0 ? l * l : 0),
+      right: moving * (1 - run) * (l < 0 ? l * l : 0),
+    };
+    let sum = 0;
+    for (const [name, a] of this.actions) {
+      if (name === 'guard') continue;
+      const to = a === this.current ? 1 : (want[name] ?? 0);
+      const was = this.share.get(a)!;
+      const now = was + THREE.MathUtils.clamp(to - was, -dt * FADE, dt * FADE);
+      this.share.set(a, now);
+      sum += now;
+    }
+    // The feet keep one time between them, at the pace he is really going.
+    let turn = 0;
+    let of = 0;
+    for (const [name, pace] of Object.entries(LOOPS)) {
+      const a = this.actions.get(name)!;
+      const w = this.share.get(a)!;
+      turn += (w * Math.min(1.6, v / pace)) / a.getClip().duration;
+      of += w;
+    }
+    if (of > 1e-3) this.stride = (this.stride + (turn / of) * dt) % 1;
+    for (const [name, a] of this.actions) {
+      const w = this.share.get(a)!;
+      if (name === 'guard') {
+        // So much of the arms, whatever the rest are doing.
+        const part = Math.min(0.92, THREE.MathUtils.smoothstep(this.guard, 0, 1));
+        a.setEffectiveWeight(part / (1 - part));
+        continue;
+      }
+      a.setEffectiveWeight(w / (sum || 1));
+      if (name in LOOPS) {
+        a.setEffectiveTimeScale(0);
+        a.time = this.stride * a.getClip().duration;
+      } else if (w <= 0 && name !== 'idle' && a !== this.current) a.stop();
+    }
   }
 
   private travelOf(tr: { fps: number; xz: number[] }, time: number) {

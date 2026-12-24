@@ -245,7 +245,25 @@ body.touch #hint { bottom: auto; top: 44%; max-width: 34vw; }
   width: 100%;
   background: linear-gradient(#a9c46a, #6f8a3c);
 }
-#stamina.empty { border-color: rgba(220, 90, 70, 0.7); }
+/* Out of breath: the bar turns until he can fight again (the mark shows how much that takes). */
+#stamina::after {
+  content: '';
+  position: absolute;
+  left: 40%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.6);
+  opacity: 0;
+}
+#stamina.empty::after { opacity: 1; }
+#stamina.empty { border-color: #e0574a; }
+#stamina.empty #stamina-fill { background: linear-gradient(#b8603a, #7a3018); }
+#stamina.refused { animation: refused 0.35s; }
+@keyframes refused {
+  25% { transform: translateX(-4px); border-color: #fff; }
+  60% { transform: translateX(4px); }
+}
 
 /* Attack buttons: phones only, under the right thumb. */
 #attacks { display: none; }

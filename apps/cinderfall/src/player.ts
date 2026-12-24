@@ -223,6 +223,7 @@ export class Player {
     this.flasks = this.maxFlasks;
     this.healing = 0;
     this.combat.stamina = this.combat.staminaMax;
+    this.combat.winded = false;
   }
 
   /** Up again at the last fire, whole. */
@@ -356,8 +357,8 @@ export class Player {
     if (input.consumeToggle() && !c.attack && !sheathing && !drinking) this.armed = !this.armed;
     c.unarmed = !this.armed;
     // Eyes on the target he side-steps round it; at a run he goes where he runs.
-    const strafe = !!this.locked && this.alive && (!input.run || (input.touch && Math.hypot(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) < LOCK_STRAFE));
-    const run = input.run && !strafe && !drinking;
+    const strafe = !!this.locked && this.alive && (!input.run || c.winded || (input.touch && Math.hypot(this.locked.pos.x - this.pos.x, this.locked.pos.z - this.pos.z) < LOCK_STRAFE));
+    const run = input.run && !strafe && !drinking && !c.winded;
     c.running = run && this.speed > (GAIT.plain.walk + GAIT.sword.run) / 2;
     // The way a roll goes is settled by the press, not by when it starts: it
     // may have to wait for a swing to end, with the stick let go by then.
@@ -400,7 +401,7 @@ export class Player {
     const busy = c.busy;
     const g = this.armed ? GAIT.sword : GAIT.plain;
     const behind = strafe && amount > 0.15 && Math.cos(Math.atan2(wx, wz) - this.facing) < -0.3;
-    const target = busy ? 0 : amount * (run ? g.run : g.walk * (drinking ? 0.55 : behind ? BACK_PACE : 1));
+    const target = busy ? 0 : amount * (run ? g.run : g.walk * (drinking ? 0.55 : behind ? BACK_PACE : 1) * (c.winded ? 0.85 : 1));
     const len = Math.hypot(wx, wz) || 1;
     const tvx = (wx / len) * target;
     const tvz = (wz / len) * target;

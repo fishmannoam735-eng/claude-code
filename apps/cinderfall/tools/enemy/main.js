@@ -6,7 +6,9 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', slash: 'Slash', attack: 'Attack', impact: 'Impact', death: 'Death', cut: 'Cut', combo: 'Combo', spin: 'Spin', leap: 'Leap', rouse: 'Rouse' };
+const CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', slash: 'Slash', attack: 'Attack', impact: 'Impact', death: 'Death', cut: 'Cut', combo: 'Combo', spin: 'Spin', leap: 'Leap', rouse: 'Rouse', back: 'Back', left: 'Left', right: 'Right', block: 'Block', kick: 'Kick', rise: 'Rise', dash: 'Dash', thrust: 'Thrust', quake: 'Quake', blocked: 'Blocked' };
+/** Steps that go round and round: their travel is taken out and forgotten (the game moves him). */
+const LOOPS = ['walk', 'run', 'back', 'left', 'right'];
 const FPS = 30;
 
 const loaded = (tex) =>
@@ -58,7 +60,8 @@ window.convert = async () => {
     const v = hp.values;
     const n = v.length / 3;
     const dz = v[(n - 1) * 3 + 2] - v[2];
-    if (Math.abs(dz) > 20) {
+    const dx0 = v[(n - 1) * 3] - v[0];
+    if (Math.hypot(dx0, dz) > 20) {
       // Sampled at FPS (metres), then subtracted from the hips.
       const at = (t) => {
         const times = hp.times;
@@ -70,9 +73,11 @@ window.convert = async () => {
       const frames = Math.round(clip.duration * FPS) + 1;
       const xz = [];
       for (let f = 0; f < frames; f++) xz.push(...at(f / FPS).map((c) => Math.round(c) / 100));
-      travel[name] = { fps: FPS, xz };
+      if (!LOOPS.includes(name)) travel[name] = { fps: FPS, xz };
       for (let i = 0; i < n; i++) {
-        const [dx, dz2] = at(hp.times[i]);
+        // (A steady pace out of the loops, so the sway of the steps stays.)
+        const k = hp.times[i] / clip.duration;
+        const [dx, dz2] = LOOPS.includes(name) ? [dx0 * k, dz * k] : at(hp.times[i]);
         v[i * 3] -= dx;
         v[i * 3 + 2] -= dz2;
       }

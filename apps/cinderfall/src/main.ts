@@ -175,7 +175,7 @@ async function load() {
   scene.add(heroObj);
   // A training dummy a few steps ahead of where you start.
   dummy = new Dummy(START.x + 0.4, START.z - 3.4);
-  scene.add(dummy.group, burst.points, trail.mesh);
+  scene.add(dummy.group, burst.points, trail.mesh, ring);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
   level = new Level(player, site);
   // The enemies load in the background: the game starts without waiting.
@@ -310,6 +310,7 @@ const hitAt = new THREE.Vector3();
 let hadBlade = false;
 const staminaEl = $('stamina-fill');
 const staminaBar = $('stamina');
+let wasWinded = false;
 
 // Sound. Browsers allow it only once the player has pressed something, so it
 // starts with the game.
@@ -457,6 +458,36 @@ function banner(text: string, seconds: number) {
   bannerFor = seconds;
 }
 
+/** Fire running out over the ground. */
+const ringShape = new THREE.RingGeometry(0.45, 1, 64, 4).rotateX(-Math.PI / 2);
+{
+  // Brightest just behind its edge, fading to nothing inwards and unevenly round.
+  const at = ringShape.attributes.position;
+  const glow = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const r = Math.hypot(at.getX(i), at.getZ(i));
+    const a = Math.atan2(at.getZ(i), at.getX(i));
+    const k = (r > 0.95 ? 0 : ((r - 0.45) / 0.45) ** 2) * (0.75 + 0.25 * Math.sin(a * 9) * Math.sin(a * 5 + 1));
+    glow.set([k, k * k * 0.42, k * k * k * 0.12], i * 3);
+  }
+  ringShape.setAttribute('color', new THREE.BufferAttribute(glow, 3));
+}
+const ring = new THREE.Mesh(
+  ringShape,
+  new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+);
+ring.visible = false;
+let ringT = 9;
+let ringTo = 4;
+function ringStep(dt: number) {
+  ringT += dt;
+  const k = ringT / 0.45;
+  ring.visible = k < 1;
+  if (!ring.visible) return;
+  ring.scale.setScalar(ringTo * (1 - (1 - k) ** 2) + 0.1);
+  (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k;
+}
+
 /** The fire breaks out of the boss: it throws back anyone standing close. */
 function eruption() {
   const b = level.boss!;
@@ -467,7 +498,11 @@ function eruption() {
     burst.emit(hitAt.set(b.pos.x + Math.sin(a) * 0.5, b.pos.y + 1.3, b.pos.z + Math.cos(a) * 0.5), new THREE.Vector3(Math.sin(a) * 0.8, 0.5, Math.cos(a) * 0.8), 30);
   }
   player.shake = 0.16;
-  if (player.pos.distanceTo(b.pos) < 4 && player.hurt(14, b.pos)) sound?.hurt();
+  const { damage, reach } = b.burst;
+  ring.position.set(b.pos.x, b.pos.y + 0.25, b.pos.z);
+  ringT = 0;
+  ringTo = reach;
+  if (player.pos.distanceTo(b.pos) < reach && player.hurt(damage, b.pos)) sound?.hurt();
 }
 
 const eA = new THREE.Vector3();
@@ -494,6 +529,7 @@ const hurtEl = $('hurt');
 /** The enemies: their moves, their blades against the hero, and the bars. */
 function enemyStep(dt: number) {
   const before = level.enemies.map((e) => e.swings);
+  player.combat.hunted = false;
   for (const e of level.enemies) {
     e.update(dt, player);
     if (!e.root.visible) {
@@ -514,18 +550,20 @@ function strike(e: Enemy) {
   if (!e.bladeSegment(eA, eB)) return;
   SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
   const dmg = e.swingLive;
+  player.combat.hunted ||= e.engaged && e.alive;
   if (dmg && player.alive) {
     // The hero's body: a capsule from the knees to the head.
     pA.copy(player.pos).y += 0.4;
     pB.copy(player.pos).y += 1.65;
     const r = 0.36;
-    let d = segSegDist(eA, eB, pA, pB, hitAt);
-    if (e.sweep) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(e.sweep[i], eNow[i], pA, pB, hitAt));
-    if (d <= r || closeIn(e.pos, e.facing, player.pos, CLOSE + e.gap - 1)) {
+    let d = e.kicking ? 9 : segSegDist(eA, eB, pA, pB, hitAt);
+    if (e.sweep && !e.kicking) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(e.sweep[i], eNow[i], pA, pB, hitAt));
+    if (d <= r || closeIn(e.pos, e.facing, player.pos, CLOSE + e.gap - 1 + e.stretch)) {
       // Mid-roll the blade passes through him; the swing is spent all the same.
-      const turned = player.parries(e.pos);
+      const turned = !e.kicking && player.parries(e.pos);
       const hurt = !turned && player.hurt(dmg, e.pos);
       e.landed(hurt);
+      if (hurt && e.kicking) player.combat.spend(35);
       if (turned) {
         player.combat.parried();
         e.parried();
@@ -600,6 +638,7 @@ function combatStep(dt: number) {
   const c = player.combat;
   const hero = player.heroAnimation;
   dummy.update(dt);
+  ringStep(dt);
   burst.update(dt);
   if (!hero) return;
   hero.bladeSegment(bladeA, bladeB);
@@ -643,6 +682,11 @@ function combatStep(dt: number) {
       else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());
+      if (tg.foe?.blocked) {
+        // On the shield.
+        tg.foe.blocked = false;
+        sound?.parry();
+      }
       // The burst on the target's surface, on the hero's side.
       hitAt.set(tg.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.8), tg.base.z - dir.z * r);
       burst.emit(hitAt, dir.multiplyScalar(-0.3), deep ? 44 : a!.heavy ? 30 : 16);
@@ -658,7 +702,18 @@ function combatStep(dt: number) {
 
   const f = Math.max(0, c.stamina) / c.staminaMax;
   staminaEl.style.width = `${(f * 100).toFixed(1)}%`;
-  staminaBar.classList.toggle('empty', c.stamina <= 0);
+  staminaBar.classList.toggle('empty', c.winded);
+  if (c.refused) {
+    c.refused = false;
+    sound?.no();
+    staminaBar.classList.remove('refused');
+    void staminaBar.offsetWidth;
+    staminaBar.classList.add('refused');
+  }
+  if (c.winded !== wasWinded) {
+    wasWinded = c.winded;
+    if (c.winded) sound?.winded();
+  }
 }
 
 /** Stops the game's own clock (the automated checks drive it themselves). */
