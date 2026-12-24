@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0d0e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Cinderfall</title>
+    <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- Title screen -->
+    <section id="title">
+      <div class="title-art"></div>
+      <div class="title-shade"></div>
+      <div class="title-content">
+        <h1>Cinderfall</h1>
+        <p class="subtitle">The broken road</p>
+        <button id="start" type="button" disabled>Loading…</button>
+        <div id="progress"><div id="progress-bar"></div></div>
+        <p class="controls-hint" id="controls-hint"></p>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <div id="hud" hidden>
+      <div id="perf">
+        <span id="fps">–</span>
+        <span id="perf-detail"></span>
+      </div>
+      <div id="quality" role="group" aria-label="Quality">
+        <button data-q="auto">Auto</button>
+        <button data-q="low">Low</button>
+        <button data-q="medium">Med</button>
+        <button data-q="high">High</button>
+        <button id="mute" type="button" aria-label="Sound on or off">Sound on</button>
+      </div>
+      <p id="hint"></p>
+      <div id="stick"><div id="stick-knob"></div></div>
+      <div id="health"><div id="health-fill"></div></div>
+      <div id="stamina"><div id="stamina-fill"></div></div>
+      <div id="flask"><i></i><b id="flask-count">4</b><kbd>E</kbd></div>
+      <div id="embers"><i></i><b id="embers-count">0</b></div>
+      <div id="foes"></div>
+      <button id="use" type="button" hidden><kbd>G</kbd><span id="use-text"></span></button>
+      <div id="boss" hidden><p id="boss-name">Garrod</p><div id="boss-bar"><div id="boss-fill"></div></div></div>
+      <div id="hurt"></div>
+      <div id="healed"></div>
+      <div id="died"><p>You died</p></div>
+      <div id="banner"><p></p></div>
+      <div id="dark"></div>
+      <div id="attacks">
+        <button id="atk-heavy" type="button" aria-label="Heavy attack">Heavy</button>
+        <button id="atk-light" type="button" aria-label="Light attack">Light</button>
+        <button id="atk-roll" type="button" aria-label="Dodge roll">Roll</button>
+        <button id="atk-parry" type="button" aria-label="Parry">Parry</button>
+        <button id="atk-kick" type="button" aria-label="Kick">Kick</button>
+        <button id="atk-sheathe" type="button" aria-label="Draw or sheathe the sword">Sword</button>
+        <button id="atk-flask" type="button" aria-label="Drink from the flask">Flask</button>
+        <button id="atk-lock" type="button" aria-label="Lock on to the nearest enemy">Lock</button>
+      </div>
+    </div>
+
+    <div id="rotate">Turn your phone sideways</div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

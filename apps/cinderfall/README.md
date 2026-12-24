@@ -1,0 +1,35 @@
+# Cinderfall — world test
+
+A third-person, dark-fantasy world to walk around in, built to measure how
+well the game runs on phones and computers before deciding on levels and story.
+
+```sh
+pnpm install
+pnpm --filter @pb/cinderfall dev       # http://localhost:5173 (also on your network, for a phone)
+pnpm --filter @pb/cinderfall build     # static files in apps/cinderfall/dist
+```
+
+**Controls.** Computer: WASD to move, Shift to run, click and move the mouse
+to look. Phone: left thumb is a joystick (push to the edge to run), right
+thumb drags to look.
+
+**Quality.** Auto picks Low / Medium / High from the device and lowers the
+resolution, then bloom, then shadows while the frame rate stays under 30.
+The buttons at the top right force a level (remembered on the device);
+`?q=low|medium|high` in the URL forces one for a single visit. The panel at
+the top left shows frames per second, frame time, resolution, draw calls and
+triangles.
+
+## Where things come from
+
+| Part | Source |
+|---|---|
+| Hero | `public/models/hero.gltf.json`: made on Higgsfield (Meshy 7, image to 3D, rigged) from `art-source/hero-a-pose.jpg`. Textures shrunk from 2048 PNG to 1024 WebP (13.6 MB → 2.2 MB, `art-source/hero.glb`), then written as one JSON glTF so the artifact host can serve it. The original is `art-source/hero-original.glb`. |
+| Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
+| Enemies' arms | Built in code (`src/arms.ts`): the soldiers' chipped sword, the guards' mace and tall shield, the boss's greatsword, crown and cape. |
+| Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
+| Title art | `src/assets/title.jpg`, made in Gemini. |
+| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |
+| Rocks, dead wood, wreckage | Photo-scanned models from Poly Haven (CC0): namaqualand_cliff_01, rock_face_01, boulder_01, namaqualand_boulder_02, namaqualand_boulder_03, namaqualand_boulder_05, dead_tree_trunk_02, dry_branches_medium_01, wooden_barrels_01, gothic_statue, kite_shield, large_castle_door. Made light by `tools/bake-scans.py` (66,000 triangles down to 900 for a boulder, the detail kept in one shared picture): `public/models/scans.json`, `public/photo/scans_*.jpg`. |
+| World | The rest (terrain, ruins laid stone by stone in `src/ruins.ts`, graves, trees, chains) is generated in code from fixed seeds. |
+| Font | Cinzel (SIL Open Font License), `src/assets/cinzel-latin.woff2`. |

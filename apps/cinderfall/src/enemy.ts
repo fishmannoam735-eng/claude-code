@@ -1,0 +1,1074 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { fetchAsGlb } from './hero';
+import { heightAt } from './terrain';
+import { colliders } from './collision';
+import { armsMats, Cape, crown, REACH, tallShield, weapon, type Weapon } from './arms';
+
+// The enemies: one Mixamo knight with sword and shield, played straight from
+// his own clips (his own rig, so nothing to retarget), dressed and driven in
+// four ways. Each stands guard, comes for the hero once he sees him, swings
+// with a wind-up you can read, flinches when struck, and falls.
+
+/**
+ * Their attacks: when the blade is live (seconds into the clip), what it
+ * costs the hero, from how near to how far it is worth starting (metres),
+ * and how soon he takes the chance (per second; many: at once).
+ */
+const SWINGS = {
+  // A quick cut, close in, after half a second's wind-up.
+  slash: { hits: [[0.53, 0.8]], damage: 18, from: 0, reach: 1.9, eager: 99 },
+  // The same from the other side, slower to come.
+  cut: { hits: [[0.72, 0.95]], damage: 18, from: 0, reach: 1.9, eager: 99 },
+  // A lunge of two metres with two cuts (from 2 to 3 m out; further and the first cut falls short), forehand then backhand: the one to
+  // roll through (or back away from).
+  attack: { hits: [[0.7, 0.95], [1.3, 1.5]], damage: 24, from: 2.0, reach: 3.0, eager: 4 },
+  // Three cuts, each a step further on.
+  combo: { hits: [[0.55, 0.78], [1.1, 1.32], [2.28, 2.5]], damage: 22, from: 0, reach: 2.4, eager: 99 },
+  // A turn on his heel into a chop that brings him to one knee.
+  spin: { hits: [[1.2, 1.45]], damage: 34, from: 0, reach: 2.4, eager: 99 },
+  // A run and a leap from well out of reach.
+  leap: { hits: [[1.0, 1.25]], damage: 36, from: 3.0, reach: 4.6, eager: 2.2 },
+  // A low cut rising from the ground.
+  rise: { hits: [[0.45, 0.7]], damage: 17, from: 0, reach: 1.9, eager: 99 },
+  // A quick dash of nearly three metres into one cut across.
+  dash: { hits: [[0.42, 0.64]], damage: 20, from: 2.2, reach: 3.7, eager: 3 },
+  // Short and fast, over the shield.
+  thrust: { hits: [[0.36, 0.56]], damage: 15, from: 0, reach: 1.9, eager: 99 },
+  // The boot: little harm, but it knocks the breath out of him.
+  kick: { hits: [[0.45, 0.62]], damage: 8, from: 0, reach: 1.7, eager: 99, foot: true },
+  // Sword raised high, then driven into the ground: fire runs out all round.
+  quake: { hits: [[1.68, 1.74]], damage: 30, from: 0, reach: 4.2, eager: 99, area: true },
+} satisfies Record<string, Move>;
+interface Move {
+  hits: [number, number][];
+  damage: number;
+  from: number;
+  reach: number;
+  eager: number;
+  foot?: boolean;
+  area?: boolean;
+}
+type Swing = keyof typeof SWINGS;
+
+/** What sets one kind of enemy apart from another. */
+export interface Kind {
+  name: string;
+  hp: number;
+  /** Embers he leaves. */
+  embers: number;
+  /** His attacks, one or several on end, and how often he picks each. */
+  strings: [Swing[], number][];
+  /** More of them once he burns. */
+  roused?: [Swing[], number][];
+  /** How readily he raises his shield between attacks (0: never). */
+  wary: number;
+  /** What his blows cost against the figures above. */
+  might: number;
+  /** Rest between attacks, seconds: at least, and up to so much more. */
+  rest: [number, number];
+  /** Notices the hero this close, and gives up this far from his post (metres). */
+  see: number;
+  leash: number;
+  scale: number;
+  tint: number;
+  helmet: boolean;
+  shield: boolean;
+  /** What he carries, if not the model's own sword and shield. */
+  weapon?: Weapon;
+  tall?: boolean;
+  /** How much harm, near together, it takes to make him flinch (0: any). */
+  poise: number;
+  /** Bearing: `burn` lights the cracks in his armour, and he rises again harder at half his health. */
+  boss?: boolean;
+}
+
+export const KINDS = {
+  soldier: {
+    name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
+    strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
+    rest: [1.5, 1.4],
+    see: 9, leash: 22, scale: 0.97, tint: 0xc9b69c, helmet: false, shield: false, weapon: 'sword', poise: 0,
+  },
+  guard: {
+    name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
+    strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
+    rest: [1.3, 1.2],
+    see: 9, leash: 24, scale: 1, tint: 0xb9c0cc, helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
+  },
+  paladin: {
+    name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
+    strings: [[['slash', 'cut'], 2], [['thrust', 'thrust', 'rise'], 2], [['kick', 'cut'], 2], [['slash', 'cut', 'spin'], 1], [['rise', 'slash'], 2], [['attack'], 2], [['dash', 'rise'], 2], [['leap'], 1]],
+    rest: [1.1, 1.2],
+    see: 10, leash: 26, scale: 1.08, tint: 0xffffff, helmet: true, shield: true, poise: 0,
+  },
+  boss: {
+    name: 'Garrod, the Cinder Knight', hp: 380, embers: 1500, might: 0.85, wary: 0,
+    strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
+    roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
+    rest: [1.5, 1.2],
+    see: 0, leash: 999, scale: 1.42, tint: 0x6b6460, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
+  },
+} satisfies Record<string, Kind>;
+
+/** Drawn and moved within this of the hero (metres). */
+const SHOW = 48;
+const RADIUS = 0.4;
+const WALK = 1.41; // the clips' own ground speeds, so the feet do not slide
+const RUN = 3.86;
+/** After a parry: how long he reels (seconds), and how much harder the first blow lands. */
+const OPEN_FOR = 1.7;
+const RIPOSTE = 2.5;
+const SHOVE_DECAY = 7;
+/** When, getting up for the second half of the fight, the fire bursts out of him (seconds into the clip). */
+const BURST_AT = 1.05;
+/** Centre to centre, he and the hero never come closer: shield and shoulders do not pass into each other. */
+export const BODY_GAP = 1.0;
+
+/** The steps, and the pace each clip was made for (metres a second). */
+const LOOPS = { walk: WALK, back: 1.14, left: 1.05, right: 1.18, run: RUN };
+/** How fast one move gives way to the next: the share of the body it takes over per second. */
+const FADE = 7;
+
+type State = 'guard' | 'chase' | 'swing' | 'stagger' | 'dead' | 'return' | 'rouse';
+
+/** What he needs to know of the hero each frame. */
+export interface Target {
+  pos: THREE.Vector3;
+  alive: boolean;
+}
+
+/** The model, loaded once and copied for each enemy. */
+export class EnemyModel {
+  travel: Record<string, { fps: number; xz: number[] }> = {};
+  blade = { base: new THREE.Vector3(), tip: new THREE.Vector3(), bone: '' };
+  /** Where things sit: a weapon in his fist, a shield on his arm, a crown on his head (each in that bone's space, for things in metres). */
+  sits: Record<'grip' | 'shield' | 'crown', { bone: string; at: THREE.Matrix4; size: THREE.Vector3 } | null> = { grip: null, shield: null, crown: null };
+
+  private constructor(
+    readonly scene: THREE.Object3D,
+    readonly animations: THREE.AnimationClip[],
+  ) {}
+
+  static async load(url: string) {
+    const glb = await fetchAsGlb(url);
+    const gltf = await new GLTFLoader().parseAsync(glb, '');
+    const m = new EnemyModel(gltf.scene, gltf.animations);
+    gltf.scene.traverse((o) => {
+      if (o.userData?.travel) m.travel = o.userData.travel;
+    });
+    m.findParts();
+    m.findBlade();
+    m.findSits();
+    return m;
+  }
+
+  /**
+   * Find his sword: its own small mesh, on a bone in his right hand
+   * ("Sword_joint"). In that bone's space, the point furthest from it is the
+   * blade's tip; the blade starts a hand's width out.
+   */
+  private findBlade() {
+    const model = this.scene;
+    model.updateMatrixWorld(true);
+    let best = 0;
+    let hand: THREE.Object3D | null = null;
+    const v = new THREE.Vector3();
+    model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const j = mesh.skeleton.bones.findIndex((b) => b.name.startsWith('mixamorigSword_joint'));
+      if (j < 0) return;
+      const bone = mesh.skeleton.bones[j];
+      mesh.skeleton.update();
+      const inv = bone.matrixWorld.clone().invert();
+      const pos = mesh.geometry.attributes.position;
+      const si = mesh.geometry.attributes.skinIndex;
+      const sw = mesh.geometry.attributes.skinWeight;
+      for (let i = 0; i < pos.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === j) w += sw.getComponent(i, k);
+        if (w < 0.9) continue;
+        v.fromBufferAttribute(pos, i);
+        mesh.applyBoneTransform(i, v);
+        v.applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
+        const d = v.length();
+        if (d > best) {
+          best = d;
+          this.blade.tip.copy(v);
+          this.blade.bone = bone.name;
+          hand = bone;
+        }
+      }
+    });
+    if (!hand) return;
+    const scale = (hand as THREE.Object3D).getWorldScale(new THREE.Vector3()).x;
+    this.blade.base.copy(this.blade.tip).setLength(0.15 / scale);
+  }
+
+  /** Tell helmet, shield, sword and body apart by the bone that moves them (their names are mixed up in the file). */
+  private findParts() {
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      const seen = new Set<string>();
+      for (let i = 0; i < skinIndex.count; i++)
+        for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > 0.5) seen.add(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name.replace(/_\d+$/, ''));
+      const only = (re: RegExp) => seen.size > 0 && [...seen].every((n) => re.test(n));
+      mesh.userData.part = only(/Shield_joint/) ? 'shield' : only(/Sword_joint/) ? 'sword' : only(/Head$/) ? 'helmet' : 'body';
+    });
+  }
+
+  /** The points of a part as they stand in a bone's space. */
+  private points(part: string, boneName: string) {
+    const out: THREE.Vector3[] = [];
+    const bone = this.scene.getObjectByName(boneName);
+    if (!bone) return { out, bone };
+    const inv = bone.matrixWorld.clone().invert();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || mesh.userData.part !== part) return;
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i);
+        out.push(mesh.applyBoneTransform(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv));
+      }
+    });
+    return { out, bone };
+  }
+
+  /** Read off the model's own sword, shield and helmet where another would go. */
+  private findSits() {
+    const frame = (bone: THREE.Object3D, x: THREE.Vector3, y: THREE.Vector3, at: THREE.Vector3) => {
+      const k = 1 / bone.getWorldScale(new THREE.Vector3()).x;
+      return new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)).scale(new THREE.Vector3(k, k, k)).setPosition(at);
+    };
+    const sword = this.points('sword', this.blade.bone);
+    if (sword.bone && sword.out.length) {
+      const y = this.blade.tip.clone().normalize();
+      // The crossguard: the point furthest out from the blade's own line.
+      let wide = 0;
+      let guard = 0;
+      let low = 0;
+      const x = new THREE.Vector3(1, 0, 0);
+      const off = new THREE.Vector3();
+      for (const p of sword.out) {
+        const h = p.dot(y);
+        off.copy(p).addScaledVector(y, -h);
+        low = Math.min(low, h);
+        if (off.length() > wide) {
+          wide = off.length();
+          guard = h;
+          x.copy(off);
+        }
+      }
+      const k = sword.bone.getWorldScale(new THREE.Vector3()).x;
+      this.sits.grip = { bone: this.blade.bone, at: frame(sword.bone, x.normalize(), y, y.clone().multiplyScalar(guard - 0.1 / k)), size: new THREE.Vector3(wide, this.blade.tip.length() - low, 0).multiplyScalar(k) };
+    }
+    const box = (l: THREE.Vector3[]) => new THREE.Box3().setFromPoints(l);
+    const shield = this.points('shield', 'mixamorigShield_joint');
+    if (shield.bone && shield.out.length) {
+      const b = box(shield.out);
+      const s = b.getSize(new THREE.Vector3());
+      const k = shield.bone.getWorldScale(new THREE.Vector3()).x;
+      this.sits.shield = { bone: 'mixamorigShield_joint', at: frame(shield.bone, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), b.getCenter(new THREE.Vector3())), size: s.multiplyScalar(k) };
+    }
+    const helmet = this.points('helmet', 'mixamorigHead');
+    if (helmet.bone && helmet.out.length) {
+      const b = box(helmet.out);
+      const s = b.getSize(new THREE.Vector3());
+      const k = helmet.bone.getWorldScale(new THREE.Vector3()).x;
+      const c = b.getCenter(new THREE.Vector3());
+      this.sits.crown = { bone: 'mixamorigHead', at: frame(helmet.bone, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), c), size: s.multiplyScalar(k) };
+    }
+  }
+}
+
+/** Cracks of fire in the boss's armour, by how much he burns. */
+function cinder(m: THREE.MeshStandardMaterial, burn: { value: number }, time: { value: number }, unit = 1) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBurn = burn;
+    sh.uniforms.uBurnT = time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec3 vBind;
+        uniform float uBurn;
+        uniform float uBurnT;
+        float bh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float bn(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        {
+          vec3 vb = vBind * float(${unit});
+          vec3 bp = vb * 0.17;
+          float n = bn(bp) * 0.65 + bn(bp * 2.3) * 0.35;
+          float off = abs(n - 0.5);
+          float crack = 1.0 - smoothstep(0.0, 0.02 + 0.014 * uBurn, off);
+          crack = crack * 0.8 + 0.13 * uBurn * (1.0 - smoothstep(0.0, 0.13, off));
+          float where = smoothstep(0.62 - 0.5 * uBurn, 0.8 - 0.3 * uBurn, bn(vb * 0.035 + 7.0));
+          float beat = 0.75 + 0.25 * sin(uBurnT * 2.6 + vb.y * 0.03);
+          totalEmissiveRadiance += vec3(1.0, 0.24, 0.04) * crack * where * beat * (0.5 + 1.6 * uBurn);
+        }`);
+  };
+  m.customProgramCacheKey = () => 'cinder' + unit;
+}
+
+export class Enemy {
+  readonly root = new THREE.Group();
+  readonly name: string;
+  readonly kind: Kind;
+  readonly radius: number;
+  hp: number;
+  readonly maxHp: number;
+  /** Centre to centre, no nearer than this to the hero. */
+  readonly gap: number;
+  /** Seen the hero and fighting (for the health bar). */
+  engaged = false;
+  /** Dead for good: he is not at his post again when the others are. */
+  gone = false;
+  /** The boss's second half: faster, harder, and burning. */
+  roused = false;
+  /** Set for the one frame in which the fire bursts out of him. */
+  erupted = false;
+  private poiseLeft: number;
+  private burn = { value: 0 };
+  private burnT = { value: 0 };
+  /** Where his blade was last frame (for the hit test), if it has been anywhere. */
+  sweep: THREE.Vector3[] | null = null;
+  /** Seconds since any of his fellows began an attack (they take turns). */
+  turn = 99;
+  /** Rises when struck, for a moment (the body flashes). */
+  private flash = 0;
+  private state: State = 'guard';
+  private t = 0;
+  private swing: Swing = 'slash';
+  private staggerFor = 0.62;
+  private flinches = 0;
+  private sinceFlinch = 99;
+  private armour = 0;
+  /** Which of the swing's cuts have landed. */
+  private swingHit: boolean[] = [];
+  private cooldown = 0;
+  /** Staggered by a parry rather than a blow. */
+  private broken = false;
+  /** Being driven back (metres per second, world x/z). */
+  private shove = new THREE.Vector2();
+  private deadFor = 0;
+  facing = 0;
+  readonly pos = new THREE.Vector3();
+  private home = new THREE.Vector3();
+  private homeFacing = 0;
+  private mixer!: THREE.AnimationMixer;
+  private actions = new Map<string, THREE.AnimationAction>();
+  /** The one move he is in the middle of (an attack, a flinch, a fall), or none: then he stands or steps. */
+  private current: THREE.AnimationAction | null = null;
+  /** How much of him each move has at the moment. */
+  private share = new Map<THREE.AnimationAction, number>();
+  /** How fast he is going, in his own terms (metres a second: to his left, and forward). It eases, so his feet never change in a jump. */
+  private pace = new THREE.Vector2();
+  /** Where he is in his stride, 0..1. */
+  private stride = 0;
+  private running = false;
+  /** The side he is circling to, and for how much longer. */
+  private side = 0;
+  private sideFor = 0;
+  /** Shield up: for how much longer, and how far (0..1). */
+  private guardFor = 0;
+  private guard = 0;
+  /** The attacks still to come in this string, and the last string he used. */
+  private queue: Swing[] = [];
+  private lastString: Swing[] | null = null;
+  /** What he has made up his mind to do next, and how long he has been trying to get in range for it. */
+  private plan: Swing[] | null = null;
+  private planFor = 0;
+  /** Holding the wind-up a moment longer than he should. */
+  private held = false;
+  /** Set when a blow has met his shield (read by the game for the sound). */
+  blocked = false;
+  private travelAt = new THREE.Vector2();
+  private hand: THREE.Bone | null = null;
+  /** The part of his weapon that cuts, in his hand's space. */
+  private edge: { base: THREE.Vector3; tip: THREE.Vector3 };
+  /** Hangs in the world, not on him: whoever puts him in the scene adds this too. */
+  cape: Cape | null = null;
+  private mats: THREE.MeshStandardMaterial[] = [];
+  /** Feet put down so far, and swings and falls begun (for the sounds). */
+  steps = 0;
+  swings = 0;
+  private stepAt = 0;
+  /** Walking round something in his way: to which side (radians off his course), and for how much longer. */
+  private round = 0;
+  private roundFor = 0;
+  private stuck = 0;
+
+  constructor(
+    private src: EnemyModel,
+    readonly type: keyof typeof KINDS,
+  ) {
+    const k: Kind = (this.kind = KINDS[type]);
+    this.edge = { base: src.blade.base.clone(), tip: src.blade.tip.clone() };
+    this.name = k.name;
+    this.hp = this.maxHp = k.hp;
+    this.poiseLeft = k.poise;
+    this.gap = BODY_GAP * (k.scale > 1.2 ? k.scale : 1);
+    this.radius = 0.38 * k.scale;
+    const model = cloneRig(src.scene);
+    // One material each, so that one struck does not make them all flash.
+    const mats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        const part = mesh.userData.part;
+        if (part === 'shield') mesh.visible = k.shield && !k.tall;
+        if (part === 'helmet') mesh.visible = k.helmet;
+        if (part === 'sword') mesh.visible = !k.weapon;
+        const was = mesh.material as THREE.MeshStandardMaterial;
+        let m = mats.get(was);
+        if (!m) {
+          m = was.clone();
+          m.metalness = 0.12;
+          m.roughness = k.shield ? 0.55 : 0.75;
+          // Lifted, or against the low sun they are black cut-outs.
+          m.color = new THREE.Color(k.tint).multiplyScalar(k.boss ? 6 : 4.6);
+          m.emissive = new THREE.Color(0xff5a3a);
+          m.emissiveIntensity = 0;
+          if (k.boss) cinder(m, this.burn, this.burnT);
+          mats.set(was, m);
+          this.mats.push(m);
+        }
+        mesh.material = m;
+      } else if (o.name === src.blade.bone) this.hand = o as THREE.Bone;
+    });
+    this.root.scale.setScalar(k.scale);
+    this.root.add(model);
+    this.dress(model);
+    this.mixer = new THREE.AnimationMixer(model);
+    const add = (name: string, a: THREE.AnimationAction, share = 0) => {
+      this.actions.set(name, a);
+      this.share.set(a, share);
+      a.setEffectiveWeight(share);
+    };
+    for (const clip of src.animations) {
+      if (clip.name === 'idle' || clip.name in LOOPS) add(clip.name, this.mixer.clipAction(clip).play(), clip.name === 'idle' ? 1 : 0);
+      else if (clip.name === 'block') {
+        // Only from the waist up: the legs go on walking.
+        const up = clip.clone();
+        up.name = 'guard';
+        up.tracks = up.tracks.filter((t) => /Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name));
+        add('guard', this.mixer.clipAction(up).play());
+      } else {
+        // Twice over, so that one begun again fades in over itself.
+        for (const n of [clip.name, clip.name + '+']) {
+          const c = n === clip.name ? clip : clip.clone();
+          const a = this.mixer.clipAction(c);
+          a.setLoop(THREE.LoopOnce, 1);
+          a.clampWhenFinished = true;
+          add(n, a);
+        }
+      }
+    }
+    // Not all in step with one another.
+    this.stride = Math.random();
+    this.actions.get('idle')!.time = Math.random() * 7;
+  }
+
+  /** Put in his hands, and on him, what the model itself does not have. */
+  private dress(model: THREE.Object3D) {
+    const k: Kind = this.kind;
+    const { grip, shield, crown: brow } = this.src.sits;
+    const mats = armsMats(!!k.boss);
+    const put = (what: THREE.Object3D, where: { bone: string; at: THREE.Matrix4 }, lift = 0, out = 0) => {
+      where.at.clone().multiply(new THREE.Matrix4().makeTranslation(0, lift, out)).decompose(what.position, what.quaternion, what.scale);
+      what.traverse((o) => (o.castShadow = o.receiveShadow = true));
+      model.getObjectByName(where.bone)?.add(what);
+    };
+    if (k.weapon && grip) {
+      put(weapon(k.weapon, mats), grip);
+      const [from, to] = REACH[k.weapon];
+      this.edge.base.set(0, from, 0).applyMatrix4(grip.at);
+      this.edge.tip.set(0, to, 0).applyMatrix4(grip.at);
+    }
+    if (k.tall && shield) put(tallShield(mats), shield, -0.08, 0.075);
+    if (k.boss) {
+      if (brow) put(crown(brow.size.x * 0.52, mats), brow, brow.size.y * 0.3);
+      cinder(mats.iron, this.burn, this.burnT, 100);
+      const spine = model.getObjectByName('mixamorigSpine2');
+      if (spine) this.cape = new Cape(spine, (u) => new THREE.Vector3(u * 23, 15 - Math.abs(u) * 3, -15 + Math.abs(u) * 5), 1.2, 0.54);
+    }
+  }
+
+  /** Stand guard at (x, z), looking along `facing`. */
+  place(x: number, z: number, facing: number) {
+    this.home.set(x, heightAt(x, z), z);
+    this.homeFacing = facing;
+    this.reset();
+  }
+
+  /** Back to his post, whole (the hero has died, or rested). */
+  reset() {
+    if (this.gone) return;
+    this.pos.copy(this.home);
+    this.facing = this.homeFacing;
+    this.hp = this.maxHp;
+    this.poiseLeft = this.kind.poise;
+    this.roused = this.erupted = false;
+    this.burn.value = this.kind.boss ? 0.12 : 0;
+    this.sweep = null;
+    this.flash = 0;
+    this.state = 'guard';
+    this.deadFor = 0;
+    this.engaged = false;
+    this.cooldown = 0;
+    this.broken = false;
+    this.shove.set(0, 0);
+    this.root.visible = true;
+    this.cape?.reset();
+    this.current = null;
+    this.queue.length = 0;
+    this.plan = null;
+    this.guardFor = this.guard = 0;
+    this.pace.set(0, 0);
+    this.running = false;
+    this.stuck = this.roundFor = 0;
+    this.blend(99);
+    this.sync();
+  }
+
+  get size() {
+    return this.kind.scale;
+  }
+
+  get alive() {
+    return this.state !== 'dead';
+  }
+
+  /** The hero has come in at the gate: the boss rises to meet him. */
+  wake() {
+    if (this.state !== 'guard') return;
+    this.state = 'chase';
+    this.engaged = true;
+    this.cooldown = 0.8;
+  }
+
+  /** Lying dead long enough to be out of the way. */
+  get still() {
+    return this.state === 'dead' && this.deadFor > 9;
+  }
+
+  /** The vertical axis of his body (world), for the hero's hit tests. */
+  axis(a: THREE.Vector3, b: THREE.Vector3) {
+    a.copy(this.pos).y += 0.45;
+    b.copy(this.pos).y += 1.6 * this.kind.scale;
+  }
+
+  /** His blade (world), hilt end to tip. */
+  bladeSegment(a: THREE.Vector3, b: THREE.Vector3) {
+    if (!this.hand) return false;
+    this.hand.updateWorldMatrix(true, false);
+    a.copy(this.edge.base).applyMatrix4(this.hand.matrixWorld);
+    b.copy(this.edge.tip).applyMatrix4(this.hand.matrixWorld);
+    return true;
+  }
+
+  /** In a swing, between wind-up and follow-through, and not yet landed. */
+  get swingLive(): number {
+    if ((SWINGS[this.swing] as Move).area) return 0;
+    return this.liveCut() >= 0 ? Math.round(SWINGS[this.swing].damage * this.kind.might * (this.roused ? 1.15 : 1)) : 0;
+  }
+
+  /** A kick, not a cut: no blade to meet, and it takes his breath. */
+  get kicking() {
+    return this.state === 'swing' && !!(SWINGS[this.swing] as Move).foot;
+  }
+
+  /** Reaches further, straight ahead, than the blade's own path shows (metres). */
+  get stretch() {
+    return this.state !== 'swing' ? 0 : this.swing === 'kick' ? 0.3 : this.swing === 'thrust' ? 0.35 : 0;
+  }
+
+  /** How hard the fire that has just burst out of him burns, and how far. */
+  get burst() {
+    return this.state === 'swing' ? { damage: Math.round(SWINGS.quake.damage * this.kind.might), reach: SWINGS.quake.reach } : { damage: 14, reach: 4 };
+  }
+
+  /** His shield is between him and someone at `from`. */
+  private covers(from: THREE.Vector3) {
+    if (this.guard < 0.6 || this.state !== 'chase') return false;
+    return Math.abs(angleDiff(Math.atan2(from.x - this.pos.x, from.z - this.pos.z), this.facing)) < 1.1;
+  }
+
+  private liveCut() {
+    if (this.state !== 'swing') return -1;
+    return SWINGS[this.swing].hits.findIndex(([a, b], i) => !this.swingHit[i] && this.t >= a && this.t <= b);
+  }
+
+  /** The cut met the hero. If it hurt him the whole swing is spent; if he rolled through it, a second cut can still land. */
+  landed(hurt: boolean) {
+    const i = this.liveCut();
+    if (hurt) this.swingHit.fill(true, 0, SWINGS[this.swing].hits.length);
+    else if (i >= 0) this.swingHit[i] = true;
+  }
+
+  /**
+   * Struck by the hero. A light blow makes him flinch unless he is mid-swing
+   * (his weight is committed); a heavy one always does. Returns true if it
+   * finished him.
+   */
+  hurt(damage: number, heavy: boolean, push = 0, from?: THREE.Vector3) {
+    // While the fire is coming up in him nothing touches him.
+    if (!this.alive || this.state === 'rouse') return false;
+    const wasOpen = this.open;
+    if (from && this.covers(from)) {
+      if (push) {
+        // Kicked: the shield is knocked wide, and he with it.
+        this.parried();
+        this.staggerFor = 1.15;
+        this.engaged = true;
+      } else {
+        this.blocked = true;
+        this.engaged = true;
+        damage *= heavy ? 0.35 : 0.1;
+        this.hp = Math.max(1, this.hp - damage);
+        // A light blow glances off; a heavy one beats the shield down.
+        this.guardFor = heavy ? 0 : Math.max(this.guardFor, 0.5);
+        if (heavy) {
+          this.state = 'stagger';
+          this.t = 0;
+          this.broken = false;
+          this.staggerFor = 0.6;
+          this.play('blocked');
+        } else {
+          this.play('blocked');
+          this.cooldown = Math.min(this.cooldown, 0.5);
+        }
+        return false;
+      }
+    }
+    // Thrown open by a parry: the first blow after it goes deep.
+    if (this.open) damage *= RIPOSTE;
+    if (push && from) {
+      const dx = this.pos.x - from.x;
+      const dz = this.pos.z - from.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.shove.set(dx / d, dz / d).multiplyScalar((push * SHOVE_DECAY) / this.kind.scale ** 3);
+    }
+    this.hp = Math.max(0, this.hp - damage);
+    this.flash = 1;
+    this.engaged = true;
+    if (this.hp <= 0) {
+      this.state = 'dead';
+      this.t = 0;
+      this.deadFor = 0;
+      this.play('death');
+      return true;
+    }
+    if (this.kind.boss) {
+      if (!this.roused && this.hp <= this.maxHp / 2) {
+        this.roused = true;
+        this.state = 'rouse';
+        this.t = 0;
+        this.play('rouse');
+        return false;
+      }
+      // Too big to be stopped by one blow: it takes several, near together
+      // (or one while he is open).
+      this.poiseLeft -= damage + (push ? 12 : 0);
+      if (this.poiseLeft > 0 && !wasOpen) return false;
+      this.poiseLeft = this.kind.poise * (this.roused ? 1.3 : 1);
+      this.broken = false;
+      this.state = 'stagger';
+      this.t = 0;
+      this.staggerFor = 0.95;
+      this.play('impact', 0.7);
+      this.cooldown = Math.max(this.cooldown, 0.3);
+      return false;
+    }
+    // Every blow tells: he reels, and a swing he was in is lost. But after
+    // three flinches close together he shrugs off the next and carries on
+    // (poise), so he cannot be kept reeling for ever.
+    if (this.sinceFlinch > 2.5) this.flinches = 0;
+    if (this.flinches >= 3) {
+      // Dug in: blows do not stop him for a moment, long enough to answer.
+      this.flinches = 0;
+      this.armour = 1.2;
+    }
+    if (this.armour <= 0 || push) {
+      this.flinches++;
+      this.sinceFlinch = 0;
+      this.state = 'stagger';
+      this.t = 0;
+      // A light blow rocks him briefly; a heavy one for the whole flinch.
+      this.broken = false;
+      this.staggerFor = push ? 0.85 : heavy ? 0.62 : 0.42;
+      this.play('impact', push ? 0.8 : 1);
+      this.cooldown = Math.max(this.cooldown, 0.6);
+    }
+    return false;
+  }
+
+  /** His blade knocked aside: he reels, wide open, for as long as it takes to answer. */
+  parried() {
+    if (!this.alive) return;
+    this.state = 'stagger';
+    this.t = 0;
+    this.broken = true;
+    this.staggerFor = OPEN_FOR;
+    this.play('impact', 0.4);
+    this.cooldown = Math.max(this.cooldown, 0.6);
+  }
+
+  /** Reeling from a parry. */
+  get open() {
+    return this.state === 'stagger' && this.broken;
+  }
+
+  update(dt: number, hero: Target) {
+    this.erupted = false;
+    this.turn += dt;
+    // Far off and at his post: nothing to do (nor to draw, through the haze).
+    const far = Math.hypot(hero.pos.x - this.pos.x, hero.pos.z - this.pos.z);
+    this.root.visible = far < SHOW && this.deadFor < 11;
+    if (this.cape) this.cape.mesh.visible = this.root.visible;
+    if (far > SHOW && this.state === 'guard') return;
+    if (this.state === 'dead' && this.deadFor > 11) return;
+    // Burning, everything he does is quicker.
+    dt *= this.roused && this.state !== 'rouse' ? 1.16 : 1;
+    // Now and then he holds a wind-up a moment too long: a roll made at the
+    // first sign of it comes too soon.
+    if (this.held && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] - 0.18) dt *= 0.62;
+    this.t += dt;
+    this.poiseLeft = Math.min(this.kind.poise, this.poiseLeft + dt * 9);
+    this.burnT.value += dt;
+    const heat = !this.kind.boss ? 0 : this.state === 'dead' ? 0 : this.roused ? 1 : 0.12;
+    this.burn.value += (heat - this.burn.value) * Math.min(1, dt * 1.6);
+    this.cooldown -= dt;
+    this.sinceFlinch += dt;
+    this.armour -= dt;
+    this.flash = Math.max(0, this.flash - dt * 5);
+    for (const m of this.mats) m.emissiveIntensity = this.flash * 0.35;
+
+    const dx = hero.pos.x - this.pos.x;
+    const dz = hero.pos.z - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const toHero = Math.atan2(dx, dz);
+    const fromHome = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
+    let ahead = 0;
+    let aside = 0;
+
+    switch (this.state) {
+      case 'guard':
+        this.turnTo(this.homeFacing, 2, dt);
+        if (hero.alive && dist < this.kind.see) {
+          this.state = 'chase';
+          this.engaged = true;
+        }
+        break;
+      case 'return':
+        if (hero.alive && dist < this.kind.see * 0.75) {
+          this.state = 'chase';
+          break;
+        }
+        this.turnTo(Math.atan2(this.home.x - this.pos.x, this.home.z - this.pos.z), 5, dt);
+        ahead = WALK;
+        this.hp = Math.min(this.maxHp, this.hp + 15 * dt);
+        if (fromHome < 0.4) {
+          this.state = 'guard';
+          this.engaged = false;
+        }
+        break;
+      case 'chase': {
+        if (!hero.alive || fromHome > this.kind.leash) {
+          this.state = 'return';
+          break;
+        }
+        this.turnTo(toHero, 6, dt);
+        const facingHim = Math.abs(angleDiff(this.facing, toHero)) < 0.5;
+        if (this.cooldown <= 0 && facingHim) {
+          // Fighting beside others, he lets the last one's blow go by first.
+          // He settles on something first and then closes to where it reaches:
+          // else the longest reach would always win.
+          this.planFor += dt;
+          if (!this.plan || this.planFor > 1.6 || dist < SWINGS[this.plan[0]].from * this.kind.scale) {
+            this.plan = this.choose(dist);
+            this.planFor = 0;
+          }
+          const s = this.plan && this.turn > 0.9 && !this.current && dist < SWINGS[this.plan[0]].reach * this.kind.scale ? this.plan : null;
+          if (s && Math.random() < dt * SWINGS[s[0]].eager) {
+            this.queue = s.slice(1);
+            this.lastString = s;
+            this.plan = null;
+            this.startSwing(s[0]);
+          }
+        }
+        if (this.state !== 'chase') break;
+        // Comes at a run, and drops to a walk well inside that distance, so
+        // that he does not flicker between the two; then the nearer he is
+        // to where he wants to stand, the slower.
+        const size = this.kind.scale;
+        this.running = this.running ? dist > 3.6 : dist > (this.kind.boss ? 4.6 : 5.2);
+        const waiting = this.cooldown > 0;
+        const stand = (waiting ? 2.5 : 1.35) * size;
+        ahead = THREE.MathUtils.clamp((dist - stand) * 2.4, -1.0, this.running ? RUN : WALK * 1.25);
+        // Waiting for his opening he circles, shield up if he is wary.
+        this.sideFor -= dt;
+        if (this.sideFor <= 0) {
+          this.sideFor = 1.2 + Math.random() * 2;
+          this.side = Math.random() < 0.25 ? 0 : Math.random() < 0.5 ? -1 : 1;
+          if (waiting && this.kind.wary > Math.random()) this.guardFor = 1 + Math.random() * 1.4;
+        }
+        if (waiting && dist < 4.5) aside = this.side * 0.85;
+        break;
+      }
+      case 'swing': {
+        // Tracks the hero through the wind-up, then is committed.
+        const move: Move = SWINGS[this.swing];
+        const hits = move.hits;
+        if (this.t < hits[0][0] - 0.2) this.turnTo(toHero, 4, dt);
+        // Between the cuts of a long one he follows him a little.
+        else if (hits.length > 2 && !hits.some(([a, b]) => this.t > a - 0.15 && this.t < b)) this.turnTo(toHero, 0.7, dt);
+        if (move.area && this.t >= hits[0][0] && this.t - dt < hits[0][0]) this.erupted = true;
+        // The next of the string follows on as this one's cut runs out, if
+        // there is still someone in front of him to hit.
+        const next = this.queue[0];
+        if (next && this.t > hits[hits.length - 1][1] + 0.14) {
+          this.queue.shift();
+          if (hero.alive && dist < Math.max(SWINGS[next].reach, 2.4) * this.kind.scale * 1.25 && Math.abs(angleDiff(this.facing, toHero)) < 1.5) this.startSwing(next);
+          else this.queue.length = 0;
+        }
+        const a = this.current;
+        if (a && this.t >= a.getClip().duration - 0.22) this.endSwing();
+        break;
+      }
+      case 'stagger':
+        if (this.t > this.staggerFor) {
+          this.current = null;
+          this.state = 'chase';
+          this.cooldown = Math.max(this.cooldown, 0.35);
+        }
+        break;
+      case 'dead':
+        this.deadFor += dt;
+        break;
+      case 'rouse': {
+        if (this.t >= BURST_AT && this.t - dt < BURST_AT) this.erupted = true;
+        const a = this.current;
+        if (a && this.t >= a.getClip().duration - 0.05) {
+          this.state = 'chase';
+          this.cooldown = 0.2;
+        }
+        break;
+      }
+    }
+
+    // His pace eases towards what he wants.
+    const size = this.kind.scale;
+    // (In the middle of a move he goes only where that takes him.)
+    const planted = !this.current && (this.state === 'chase' || this.state === 'return' || this.state === 'guard') ? 1 : 0;
+    const ease = 1 - Math.exp(-dt * (planted ? 7 : 16));
+    this.pace.x += (aside * planted - this.pace.x) * ease;
+    this.pace.y += (ahead * planted - this.pace.y) * ease;
+    if (!ahead && !aside && this.pace.length() < 0.05) this.pace.set(0, 0);
+    this.guardFor -= dt;
+    this.guard += THREE.MathUtils.clamp((this.guardFor > 0 && this.state === 'chase' && this.kind.shield ? (this.current ? 0.62 : 1) : 0) - this.guard, -dt * 6, dt * 6);
+    this.blend(dt);
+    const speed = this.pace.length();
+
+    // Move: along his course, plus whatever his clip carries him.
+    this.roundFor = Math.max(0, this.roundFor - dt);
+    const way = this.facing + (speed > 1e-3 ? Math.atan2(this.pace.x, this.pace.y) : 0) + (this.roundFor > 0 ? this.round : 0);
+    const step = new THREE.Vector2(Math.sin(way) * speed * size * dt, Math.cos(way) * speed * size * dt);
+    const tr = this.current ? this.src.travel[this.current.getClip().name.replace('+', '')] : undefined;
+    if (tr && this.current) {
+      const now = this.travelOf(tr, this.current.time);
+      const d = now.clone().sub(this.travelAt).multiplyScalar(size);
+      this.travelAt.copy(now);
+      // Clip space (x left, z forward) turned to his facing.
+      const c = Math.cos(this.facing);
+      const s = Math.sin(this.facing);
+      step.x += d.x * c + d.y * s;
+      step.y += -d.x * s + d.y * c;
+    }
+    step.addScaledVector(this.shove, dt);
+    this.shove.multiplyScalar(Math.exp(-dt * SHOVE_DECAY));
+    const next = { x: this.pos.x + step.x, z: this.pos.z + step.y };
+    colliders.resolve(next, RADIUS * size);
+    // Up against a wall and getting nowhere: go round it, by one side and,
+    // if that does not do, by the other.
+    const gone = Math.hypot(next.x - this.pos.x, next.z - this.pos.z);
+    this.stuck = speed > 0.3 && gone < speed * size * dt * 0.5 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    if (this.stuck > 0.25) {
+      this.stuck = 0;
+      this.side = -this.side;
+      this.round = this.round ? -this.round : Math.random() < 0.5 ? 1.45 : -1.45;
+      this.roundFor = ahead > 0.5 ? 1.4 : 0;
+    }
+    // Not into the hero.
+    const sx = next.x - hero.pos.x;
+    const sz = next.z - hero.pos.z;
+    const sd = Math.hypot(sx, sz);
+    if (hero.alive && this.alive && sd < this.gap && sd > 1e-4) {
+      next.x = hero.pos.x + (sx / sd) * this.gap;
+      next.z = hero.pos.z + (sz / sd) * this.gap;
+    }
+    this.pos.set(next.x, heightAt(next.x, next.z), next.z);
+
+    this.mixer.update(dt);
+    if (speed > 0.3 && planted) {
+      const half = Math.floor(this.stride * 2);
+      if (half !== this.stepAt) this.steps++;
+      this.stepAt = half;
+    }
+    this.sync();
+    if (this.cape?.mesh.visible) this.cape.update(dt, this.pos, _back.set(-Math.sin(this.facing), 0, -Math.cos(this.facing)), size);
+  }
+
+  /** Moved aside a little by one of his fellows. */
+  nudge(x: number, z: number) {
+    const next = { x: this.pos.x + x, z: this.pos.z + z };
+    colliders.resolve(next, RADIUS * this.kind.scale);
+    this.pos.set(next.x, heightAt(next.x, next.z), next.z);
+    this.sync();
+  }
+
+  private startSwing(s: Swing) {
+    this.state = 'swing';
+    this.swing = s;
+    this.swingHit = SWINGS[this.swing].hits.map(() => false);
+    this.t = 0;
+    this.swings++;
+    this.guardFor = 0;
+    this.held = Math.random() < 0.2;
+    this.play(s);
+  }
+
+  private endSwing() {
+    this.state = 'chase';
+    this.queue.length = 0;
+    this.current = null;
+    this.sideFor = 0;
+    const [least, more] = this.kind.rest;
+    this.cooldown = (least + Math.random() * more) * (this.roused ? 0.45 : 1);
+  }
+
+  /** Attacks that suit this distance, picked by how fond of them he is; not the same again if he can help it. */
+  private choose(dist: number): Swing[] | null {
+    const size = this.kind.scale;
+    let sum = 0;
+    let pick: Swing[] | null = null;
+    const all = this.roused && this.kind.roused ? [...this.kind.strings, ...this.kind.roused] : this.kind.strings;
+    for (const [string, fond] of all) {
+      const s = SWINGS[string[0]];
+      // (The rushing ones only from where they reach; for the rest he can step in.)
+      if (dist < s.from * size || (s.from > 0 && dist > s.reach * size)) continue;
+      const w = string === this.lastString ? fond * 0.15 : fond;
+      sum += w;
+      if (Math.random() * sum < w) pick = string;
+    }
+    return pick;
+  }
+
+  /** Begin a move; the ones before it fade as it comes in. */
+  private play(name: string, rate = 1) {
+    let next = this.actions.get(name);
+    // Still showing from last time: use its double.
+    if (next && this.share.get(next)! > 0.02) {
+      const other = this.actions.get(name + '+')!;
+      if (this.share.get(other)! < this.share.get(next)!) next = other;
+    }
+    if (!next) return;
+    next.reset();
+    next.setEffectiveTimeScale(rate);
+    next.setEffectiveWeight(this.share.get(next)!);
+    next.play();
+    this.current = next;
+    this.travelAt.set(0, 0);
+  }
+
+  /** Share him out between standing, the steps in each direction, and the move he is in. */
+  private blend(dt: number) {
+    // A flinch or a turned blow is over when it is over, whatever he does next.
+    const c = this.current;
+    if (c && (this.state === 'chase' || this.state === 'return' || this.state === 'guard') && c.time >= c.getClip().duration - 0.2) this.current = null;
+    const v = this.pace.length();
+    const moving = this.current ? 0 : THREE.MathUtils.smoothstep(v, 0.05, 0.75);
+    const run = THREE.MathUtils.smoothstep(this.pace.y, 1.9, 3.3);
+    const f = v > 1e-3 ? this.pace.y / v : 1;
+    const l = v > 1e-3 ? this.pace.x / v : 0;
+    const want: Record<string, number> = {
+      idle: this.current ? 0 : 1 - moving,
+      run: moving * run,
+      walk: moving * (1 - run) * (f > 0 ? f * f : 0),
+      back: moving * (1 - run) * (f < 0 ? f * f : 0),
+      left: moving * (1 - run) * (l > 0 ? l * l : 0),
+      right: moving * (1 - run) * (l < 0 ? l * l : 0),
+    };
+    let sum = 0;
+    for (const [name, a] of this.actions) {
+      if (name === 'guard') continue;
+      const to = a === this.current ? 1 : (want[name] ?? 0);
+      const was = this.share.get(a)!;
+      const now = was + THREE.MathUtils.clamp(to - was, -dt * FADE, dt * FADE);
+      this.share.set(a, now);
+      sum += now;
+    }
+    // The feet keep one time between them, at the pace he is really going.
+    let turn = 0;
+    let of = 0;
+    for (const [name, pace] of Object.entries(LOOPS)) {
+      const a = this.actions.get(name)!;
+      const w = this.share.get(a)!;
+      turn += (w * Math.min(1.6, v / pace)) / a.getClip().duration;
+      of += w;
+    }
+    if (of > 1e-3) this.stride = (this.stride + (turn / of) * dt) % 1;
+    for (const [name, a] of this.actions) {
+      const w = this.share.get(a)!;
+      if (name === 'guard') {
+        // So much of the arms, whatever the rest are doing.
+        const part = Math.min(0.92, THREE.MathUtils.smoothstep(this.guard, 0, 1));
+        a.setEffectiveWeight(part / (1 - part));
+        continue;
+      }
+      a.setEffectiveWeight(w / (sum || 1));
+      if (name in LOOPS) {
+        a.setEffectiveTimeScale(0);
+        a.time = this.stride * a.getClip().duration;
+      } else if (w <= 0 && name !== 'idle' && a !== this.current) a.stop();
+    }
+  }
+
+  private travelOf(tr: { fps: number; xz: number[] }, time: number) {
+    const n = tr.xz.length / 2;
+    const f = Math.min(Math.max(time * tr.fps, 0), n - 1);
+    const i = Math.floor(f);
+    const j = Math.min(i + 1, n - 1);
+    const u = f - i;
+    return new THREE.Vector2(tr.xz[i * 2] + (tr.xz[j * 2] - tr.xz[i * 2]) * u, tr.xz[i * 2 + 1] + (tr.xz[j * 2 + 1] - tr.xz[i * 2 + 1]) * u);
+  }
+
+  private turnTo(target: number, rate: number, dt: number) {
+    const d = angleDiff(target, this.facing);
+    this.facing += THREE.MathUtils.clamp(d, -rate * dt, rate * dt);
+  }
+
+  private sync() {
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.facing;
+  }
+}
+
+const _back = new THREE.Vector3();
+
+function angleDiff(a: number, b: number) {
+  return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+}

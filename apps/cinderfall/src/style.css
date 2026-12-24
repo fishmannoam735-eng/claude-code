@@ -1,0 +1,511 @@
+@font-face {
+  font-family: 'Cinzel';
+  src: url('./assets/cinzel-latin.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0d0d0e;
+  color: #d9d2c7;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- title ---------- */
+
+#title {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  transition: opacity 1.2s ease;
+}
+#title.gone { opacity: 0; pointer-events: none; }
+
+.title-art {
+  position: absolute;
+  inset: 0;
+  background: url('./assets/title.jpg') center 40% / cover no-repeat;
+  animation: drift 40s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from { transform: scale(1.04) translateX(0); }
+  to { transform: scale(1.1) translateX(-1.5%); }
+}
+.title-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 30%, transparent 30%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 30%, transparent 60%, rgba(0, 0, 0, 0.75));
+}
+.title-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(5vh, env(safe-area-inset-top)) 1rem max(4vh, env(safe-area-inset-bottom));
+}
+h1 {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(2.4rem, 8vw, 6rem);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin: 0;
+  color: #e9e1d4;
+  text-shadow: 0 0 30px rgba(0, 0, 0, 0.9), 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.subtitle {
+  font-family: 'Cinzel', Georgia, serif;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  color: #b9ad9c;
+  margin: 0.3rem 0 0;
+}
+#start {
+  margin-top: auto;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 1.1rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #efe6d8;
+  background: rgba(10, 10, 10, 0.45);
+  border: 1px solid rgba(233, 225, 212, 0.45);
+  padding: 0.9rem 2.4rem;
+  cursor: pointer;
+  backdrop-filter: blur(3px);
+  transition: background 0.3s, border-color 0.3s;
+}
+#start:not(:disabled) { animation: pulse 2.4s ease-in-out infinite; }
+#start:hover:not(:disabled) { background: rgba(40, 30, 20, 0.6); border-color: #e2a46a; }
+#start:disabled { opacity: 0.6; cursor: default; }
+@keyframes pulse {
+  50% { box-shadow: 0 0 24px rgba(226, 164, 106, 0.35); }
+}
+#progress {
+  width: min(280px, 60vw);
+  height: 2px;
+  margin-top: 1rem;
+  background: rgba(255, 255, 255, 0.15);
+}
+#progress-bar {
+  height: 100%;
+  width: 0;
+  background: #e2a46a;
+  transition: width 0.2s;
+}
+.controls-hint {
+  font-size: 0.8rem;
+  color: #a79c8c;
+  margin: 0.8rem 0 0;
+  text-align: center;
+}
+
+/* ---------- hud ---------- */
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#perf {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  font: 600 13px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 6px 9px;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+}
+#fps { font-size: 18px; }
+#fps.good { color: #9fd18b; }
+#fps.ok { color: #e8c66a; }
+#fps.bad { color: #e8796a; }
+#perf-detail { color: #b8b0a4; font-weight: 400; font-size: 11px; white-space: pre; }
+
+#quality {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+}
+#quality button {
+  font: 600 12px/1 system-ui, sans-serif;
+  color: #d9d2c7;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+#quality button.on { background: rgba(226, 164, 106, 0.35); border-color: #e2a46a; }
+
+#hint {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 13px;
+  color: #d9d2c7;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 6px 12px;
+  border-radius: 4px;
+  transition: opacity 1s;
+  width: max-content;
+  max-width: 94vw;
+  text-align: center;
+}
+body.touch #hint { bottom: auto; top: 44%; max-width: 34vw; }
+#hint.gone { opacity: 0; }
+
+#stick {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.15);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+#stick.active { opacity: 1; }
+#stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(233, 225, 212, 0.45);
+  transform: translate(-50%, -50%);
+}
+
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  background: #0d0d0e;
+  font-family: 'Cinzel', Georgia, serif;
+  letter-spacing: 0.1em;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  body.playing #rotate { display: flex; }
+}
+
+/* Health, then stamina: thin bars under the frame-rate box. */
+#health {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(280px, 44vw);
+  height: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+#health-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#c0463a, #7c1e18);
+  transition: width 0.25s;
+}
+#stamina {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(240px, 38vw);
+  height: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+#stamina-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#a9c46a, #6f8a3c);
+}
+/* Out of breath: the bar turns until he can fight again (the mark shows how much that takes). */
+#stamina::after {
+  content: '';
+  position: absolute;
+  left: 40%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.6);
+  opacity: 0;
+}
+#stamina.empty::after { opacity: 1; }
+#stamina.empty { border-color: #e0574a; }
+#stamina.empty #stamina-fill { background: linear-gradient(#b8603a, #7a3018); }
+#stamina.refused { animation: refused 0.35s; }
+@keyframes refused {
+  25% { transform: translateX(-4px); border-color: #fff; }
+  60% { transform: translateX(4px); }
+}
+
+/* Attack buttons: phones only, under the right thumb. */
+#attacks { display: none; }
+body.touch #attacks {
+  display: block;
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 170px;
+  height: 150px;
+  pointer-events: none;
+}
+#attacks button {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(20, 16, 12, 0.45);
+  color: #e8dccb;
+  font: 600 13px/1 system-ui, sans-serif;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#attacks button.down { background: rgba(226, 164, 106, 0.45); border-color: #e2a46a; }
+#atk-light { right: 0; bottom: 0; width: 84px; height: 84px; }
+#atk-heavy { right: 92px; bottom: 76px; width: 66px; height: 66px; }
+#atk-roll { right: 98px; bottom: 0; width: 66px; height: 66px; }
+#atk-sheathe { right: 10px; bottom: 98px; width: 54px; height: 54px; font-size: 12px; }
+#atk-lock { right: 10px; bottom: 160px; width: 54px; height: 54px; font-size: 12px; }
+#atk-parry { right: 172px; bottom: 0; width: 58px; height: 58px; }
+#atk-kick { right: 168px; bottom: 66px; width: 54px; height: 54px; font-size: 12px; }
+#atk-lock.on { border-color: #e0574a; color: #ffb3a8; }
+
+/* The enemy's name and health, along the bottom, while he fights. */
+#boss {
+  position: absolute;
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(520px, 56vw);
+  pointer-events: none;
+}
+#boss[hidden] { display: none; }
+#boss p {
+  margin: 0 0 4px;
+  color: #e8dccb;
+  font: 15px/1 'Cinzel', serif;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 3px #000;
+}
+#boss-bar {
+  height: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+#boss-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#a8352c, #651510);
+  transition: width 0.2s;
+}
+
+/* A blow lands: the screen's edge flushes red. */
+#hurt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(150, 10, 5, 0.55));
+}
+
+/* Fallen. */
+#died {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s 0.6s;
+  background: linear-gradient(transparent 30%, rgba(0, 0, 0, 0.75) 45%, rgba(0, 0, 0, 0.75) 55%, transparent 70%);
+}
+#died.show { opacity: 1; }
+#died p {
+  margin: 0;
+  color: #9e1f16;
+  font: 56px/1 'Cinzel', serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* On a phone the thumbs' buttons own the bottom corners: his bar goes up top, between the boxes. */
+@media (pointer: coarse) {
+  #boss {
+    bottom: auto;
+    top: max(14px, env(safe-area-inset-top));
+    width: min(420px, 38vw);
+  }
+  #boss p { font-size: 13px; }
+}
+
+/* The ember flask: how many draughts are left, under the bars. */
+#flask {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 116px);
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e8dccb;
+  font: 600 15px/1 system-ui, sans-serif;
+  text-shadow: 0 1px 3px #000;
+}
+#flask i {
+  width: 14px;
+  height: 18px;
+  border-radius: 4px 4px 7px 7px;
+  background: linear-gradient(#ffb066, #c4561a);
+  box-shadow: 0 0 8px rgba(255, 130, 40, 0.6);
+}
+#flask.empty i { background: #3a332d; box-shadow: none; }
+#flask kbd {
+  font: 600 11px/1 system-ui, sans-serif;
+  padding: 3px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+}
+body.touch #flask kbd { display: none; }
+#healed {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 150, 60, 0.4));
+}
+#atk-flask { right: 76px; bottom: 150px; width: 54px; height: 54px; font-size: 12px; }
+/* On a phone the row would reach the enemy's health bar: sound goes underneath. */
+body.touch #mute {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  white-space: nowrap;
+}
+
+/* Embers carried, beside the flask. */
+#embers {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 117px);
+  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f0d9bd;
+  font: 600 15px/18px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+}
+#embers i {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #ff8a3c;
+  box-shadow: 0 0 8px 2px rgba(255, 110, 30, 0.7);
+}
+#embers.up b { animation: gained 0.7s; }
+@keyframes gained {
+  30% { color: #ffb066; text-shadow: 0 0 10px #ff7a2a; }
+}
+
+/* Health over the heads of those he is fighting. */
+#foes div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 5px;
+  margin: 0 0 0 -32px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+#foes i {
+  display: block;
+  height: 100%;
+  background: #a8352c;
+}
+
+/* What he can do here: a key on a computer, a button on a phone. */
+#use {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  color: #efe6d8;
+  background: rgba(10, 8, 6, 0.6);
+  border: 1px solid rgba(226, 164, 106, 0.5);
+  border-radius: 4px;
+  font: 600 14px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  touch-action: none;
+}
+#use[hidden] { display: none; }
+#use kbd {
+  font: 600 12px/1 system-ui, sans-serif;
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+body.touch #use { pointer-events: auto; padding: 14px 22px; }
+body.touch #use kbd { display: none; }
+
+/* A fire lit, a boss beaten. */
+#banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s;
+  background: linear-gradient(transparent 34%, rgba(0, 0, 0, 0.6) 46%, rgba(0, 0, 0, 0.6) 54%, transparent 66%);
+}
+#banner.show { opacity: 1; }
+#banner p {
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  color: #e8a25c;
+  font: clamp(26px, 5vw, 50px)/1.1 'Cinzel', serif;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 24px rgba(255, 120, 40, 0.45);
+}
+#dark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: #000;
+}
