@@ -18,6 +18,10 @@ export interface QualitySettings {
   smokeCount: number;
   bloom: boolean;
   grade: boolean;
+  /** Steps in the sun's rays (0: none), fires that cast light at once, and banks of mist. */
+  rays: number;
+  fireLights: number;
+  mist: number;
   fogDensity: number;
   drawDistance: number;
   antialias: boolean;
@@ -38,6 +42,9 @@ export const TIERS: Record<Tier, QualitySettings> = {
     smokeCount: 6,
     bloom: false,
     grade: true,
+    rays: 0,
+    fireLights: 1,
+    mist: 0,
     fogDensity: 0.0075,
     drawDistance: 260,
     antialias: false,
@@ -56,6 +63,9 @@ export const TIERS: Record<Tier, QualitySettings> = {
     smokeCount: 12,
     bloom: true,
     grade: true,
+    rays: 0,
+    fireLights: 2,
+    mist: 6,
     fogDensity: 0.0062,
     drawDistance: 380,
     antialias: false,
@@ -74,6 +84,9 @@ export const TIERS: Record<Tier, QualitySettings> = {
     smokeCount: 20,
     bloom: true,
     grade: true,
+    rays: 18,
+    fireLights: 3,
+    mist: 12,
     fogDensity: 0.0055,
     drawDistance: 520,
     antialias: false,

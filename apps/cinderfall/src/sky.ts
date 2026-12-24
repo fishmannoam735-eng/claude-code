@@ -22,13 +22,15 @@ const HAZE = /* glsl */ `
 {
   const c = THREE.ShaderChunk as Record<string, string>;
   const { x, y, z } = SUN_DIR;
-  c.fog_pars_vertex = c.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\nvarying float vFogSun;');
+  c.fog_pars_vertex = c.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\nvarying float vFogSun;\nvarying float vFogThick;');
   c.fog_vertex = c.fog_vertex.replace(
     'vFogDepth = - mvPosition.z;',
-    `vFogDepth = length(mvPosition.xyz);\nvFogSun = dot(normalize(mvPosition.xyz), (viewMatrix * vec4(${x.toFixed(5)}, ${y.toFixed(5)}, ${z.toFixed(5)}, 0.0)).xyz);`,
+    `vFogDepth = length(mvPosition.xyz);\nvFogSun = dot(normalize(mvPosition.xyz), (viewMatrix * vec4(${x.toFixed(5)}, ${y.toFixed(5)}, ${z.toFixed(5)}, 0.0)).xyz);
+// It lies thicker in the low ground.
+vFogThick = 1.0 + 1.3 * smoothstep(3.0, -12.0, cameraPosition.y + dot(mvPosition.xyz, viewMatrix[1].xyz));`,
   );
-  c.fog_pars_fragment = c.fog_pars_fragment.replace('varying float vFogDepth;', `varying float vFogDepth;\nvarying float vFogSun;\n${HAZE}`);
-  c.fog_fragment = c.fog_fragment.replace('gl_FragColor.rgb, fogColor, fogFactor', 'gl_FragColor.rgb, hazeColour(fogColor, vFogSun), fogFactor');
+  c.fog_pars_fragment = c.fog_pars_fragment.replace('varying float vFogDepth;', `varying float vFogDepth;\nvarying float vFogSun;\nvarying float vFogThick;\n${HAZE}`);
+  c.fog_fragment = c.fog_fragment.replaceAll('* fogDensity', '* fogDensity * vFogThick').replace('- fogDensity', '- fogDensity * vFogThick').replace('gl_FragColor.rgb, fogColor, fogFactor', 'gl_FragColor.rgb, hazeColour(fogColor, vFogSun), fogFactor');
 }
 
 const vert = /* glsl */ `

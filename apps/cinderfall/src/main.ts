@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
 import { loadPhotos } from './photos';
+import { Eye, FootShadows, groundMist, rimLight } from './light';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain } from './terrain';
 import { buildProps, GRASS_RANGE } from './props';
@@ -70,6 +71,10 @@ let grassMat: THREE.MeshStandardMaterial | null = null;
 let heroError = '';
 let dummy: Dummy;
 let site: Site;
+let mist: ReturnType<typeof groundMist>;
+let feet: FootShadows;
+const eye = new Eye();
+const sunAt = new THREE.Vector3();
 let level: Level;
 const burst = new Burst();
 
@@ -94,6 +99,20 @@ const lockMark = (() => {
 const lockBtn = document.getElementById('atk-lock');
 const trail = new Trail();
 
+/** Light on the edges of a figure's every part. */
+function edges(o: THREE.Object3D, strength: number) {
+  const done = new Set<THREE.Material>();
+  o.traverse((m) => {
+    const mat = (m as THREE.Mesh).material;
+    if (!mat) return;
+    for (const x of Array.isArray(mat) ? mat : [mat])
+      if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial && !done.has(x)) {
+        done.add(x);
+        rimLight(x, strength);
+      }
+  });
+}
+
 async function load() {
   // Each step yields so the progress bar can paint.
   await loadPhotos(tier === 'low', Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), (f) => setProgress(f * 0.3));
@@ -105,7 +124,7 @@ async function load() {
   await nextFrame();
 
   // Light: a low warm sun behind the haze, and a cold fill from the clouds.
-  sun = new THREE.DirectionalLight(0xffc49a, 2.4);
+  sun = new THREE.DirectionalLight(0xffb884, 3.0);
   sun.castShadow = q.shadows;
   sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   const sd = q.shadowDistance / 2;
@@ -113,10 +132,10 @@ async function load() {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(0x6a7280, 0x3a322a, 1.1));
+  scene.add(new THREE.HemisphereLight(0x8090a8, 0x5a5148, 1.9));
   // A soft fill from the camera's side so the hero reads against the bright
   // horizon instead of becoming a black cut-out. Casts no shadow.
-  fill = new THREE.DirectionalLight(0xaab4c4, 1.4);
+  fill = new THREE.DirectionalLight(0xb4c0d4, 1.1);
   scene.add(fill, fill.target);
 
   scene.add(buildTerrain(q));
@@ -137,6 +156,9 @@ async function load() {
   setProgress(0.55);
   await nextFrame();
 
+  mist = groundMist(q.mist);
+  feet = new FootShadows(12, q.shadows ? 0.45 : 0.72);
+  scene.add(mist.root, feet.mesh);
   effects = buildEffects(q);
   scene.add(effects.group);
   setProgress(0.62);
@@ -162,6 +184,7 @@ async function load() {
         await h.load(heroUrl, undefined, mocapUrl);
         hero = h;
         heroError = '';
+        edges(h.root, 1);
         renderer.compile(scene, camera);
         player.swapHero(h.root, h);
         hintEl.textContent = 'Knight model loaded.';
@@ -175,6 +198,7 @@ async function load() {
     setTimeout(() => retry(1), 3000);
   }
   scene.add(heroObj);
+  edges(heroObj, 1);
   // A training dummy a few steps ahead of where you start.
   dummy = new Dummy(START.x + 0.4, START.z - 3.4);
   scene.add(dummy.group, burst.points, trail.mesh, ring);
@@ -184,7 +208,10 @@ async function load() {
   const enemies = async (n: number): Promise<void> => {
     try {
       level.populate(await EnemyModel.load(new URL('models/enemy.gltf.json', location.href).href));
-      for (const e of level.enemies) scene.add(e.root);
+      for (const e of level.enemies) {
+        scene.add(e.root);
+        edges(e.root, 1.15);
+      }
       renderer.compile(scene, camera);
     } catch (e) {
       console.warn('Enemies failed to load.', e);
@@ -193,7 +220,7 @@ async function load() {
   };
   void enemies(1);
 
-  if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom);
+  if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom, q.rays);
 
   // Compile shaders now rather than on the first frames of play.
   player.update(0.016, new Input(document.createElement('canvas')));
@@ -765,6 +792,19 @@ function frame(now: number) {
   for (const g of grassPatches) {
     const c = g.boundingSphere!.center;
     g.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < GRASS_RANGE + g.boundingSphere!.radius;
+  }
+
+  // Feet on the ground.
+  feet.begin();
+  feet.add(player.pos, 0.62);
+  if (level) for (const e of level.enemies) if (e.root.visible) feet.add(e.pos, 0.66 * e.kind.scale * (e.alive ? 1 : 1.5));
+  feet.end();
+  mist.update(t, camera);
+  eye.update(realDt, camera, renderer);
+  if (post && q.rays) {
+    sunAt.copy(SUN_DIR).multiplyScalar(500).add(camera.position).project(camera);
+    const off = Math.max(Math.abs(sunAt.x), Math.abs(sunAt.y));
+    post.setSun(sunAt.x / 2 + 0.5, sunAt.y / 2 + 0.5, sunAt.z < 1 ? 1 - THREE.MathUtils.smoothstep(off, 1, 1.6) : 0);
   }
 
   renderer.info.reset();

@@ -325,9 +325,12 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
   };
   BRAZIERS.forEach(([x, z], i) => setFlame(i, x, heightAt(x, z) + 1.26, z, 0.75, 1.05));
 
-  // One light that is always at the fire nearest him: many would be too much for a phone.
-  const lamp = new THREE.PointLight(0xff8a3c, 0, 15, 1.6);
-  root.add(lamp);
+  // A few lights, always at the fires nearest him: one for each would be too much for a phone.
+  const lamps = Array.from({ length: q.fireLights }, () => {
+    const l = new THREE.PointLight(0xff9c50, 0, 17, 1.55);
+    root.add(l);
+    return { l, at: '' };
+  });
 
   // A glow at each fire, seen from far off.
   const glowMap = softDot(64);
@@ -337,9 +340,9 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
     root.add(s);
     return s;
   };
-  for (const [x, z] of BRAZIERS) glow(0xd8642a, 2.6, 0.32).position.set(x, heightAt(x, z) + 1.6, z);
+  for (const [x, z] of BRAZIERS) glow(0xe0661a, 2.8, 0.3).position.set(x, heightAt(x, z) + 1.6, z);
   const fires = BONFIRES.map((f, i) => {
-    const s = glow(0xe8702c, 4.2, 0.4);
+    const s = glow(0xea701c, 4.4, 0.38);
     s.position.copy(f.pos).y += 0.7;
     // The sword in the ashes.
     const sword = buildSword(Math.min(q.textureSize, 256));
@@ -420,16 +423,13 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
       fogMat.uniforms.uTime.value = time;
       fogMat.uniforms.uOn.value += (site.fog - fogMat.uniforms.uOn.value) * Math.min(1, dt * 1.4);
       veil.visible = fogMat.uniforms.uOn.value > 0.02;
-      let best = 26;
-      let near: { x: number; y: number; z: number; k: number } | null = null;
+      const lit: { x: number; y: number; z: number; k: number; d: number }[] = [];
       for (const [x, z] of BRAZIERS) {
         const d = Math.hypot(x - hero.x, z - hero.z);
-        if (d < best) {
-          best = d;
-          near = { x, y: heightAt(x, z) + 1.9, z, k: 9 };
-        }
+        if (d < 34) lit.push({ x, y: heightAt(x, z) + 1.9, z, k: 13, d });
       }
       let burning: (typeof fires)[number] | null = null;
+      let best = 24;
       for (const f of fires) {
         f.flare = Math.max(0, f.flare - dt * 0.8);
         f.size += ((f.f.lit ? 1 : 0) - f.size) * Math.min(1, dt * 3);
@@ -445,20 +445,27 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
         const d = Math.hypot(x - hero.x, z - hero.z) * 0.7;
         if (d < best) {
           best = d;
-          near = { x, y: y + 1.1, z, k: 15 + f.flare * 30 };
           burning = f;
         }
+        lit.push({ x, y: y + 1.1, z, k: 20 + f.flare * 30, d });
       }
-      if (near) {
-        const flick = 0.86 + 0.09 * Math.sin(time * 11) + 0.06 * Math.sin(time * 23.7);
-        const far = Math.hypot(lamp.position.x - near.x, lamp.position.z - near.z) > 0.5;
-        // Out at one fire before it comes up at the next.
-        if (far && lamp.intensity > 0.3) lamp.intensity *= Math.exp(-dt * 9);
-        else {
-          lamp.position.set(near.x, near.y, near.z);
-          lamp.intensity += (near.k * flick - lamp.intensity) * Math.min(1, dt * 7);
+      lit.sort((a, b) => a.d - b.d);
+      const wanted = lit.slice(0, lamps.length).filter((f) => f.d < 34);
+      const key = (f: { x: number; z: number }) => `${f.x},${f.z}`;
+      lamps.forEach(({ l, at }, i) => {
+        const mine = wanted.find((f) => key(f) === at);
+        if (mine) {
+          const flick = 0.86 + 0.09 * Math.sin(time * 11 + i * 2) + 0.06 * Math.sin(time * 23.7 + i);
+          l.intensity += (mine.k * flick - l.intensity) * Math.min(1, dt * 7);
+          return;
         }
-      } else lamp.intensity *= Math.exp(-dt * 4);
+        // Out at one fire before it comes up at the next.
+        l.intensity *= Math.exp(-dt * 9);
+        if (l.intensity > 0.3) return;
+        const free = wanted.find((f) => !lamps.some((o) => o.at === key(f)));
+        lamps[i].at = free ? key(free) : '';
+        if (free) l.position.set(free.x, free.y, free.z);
+      });
       sparks.visible = !!burning;
       if (burning) {
         const p = burning.f.pos;
