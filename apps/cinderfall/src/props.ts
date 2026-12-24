@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Noise2D, mulberry32, smoothstep } from './noise';
 import { heightAt, ravineZ, ashiness, WALK_LIMIT, normalAt } from './terrain';
 import { photoMaterial } from './photos';
+import { columnGeometry, flagGeometries, graveGeometry, Masonry, skyline } from './ruins';
+import { scanGeo, scanMat, scanSize, type Scan } from './scans';
 import type { QualitySettings } from './quality';
 import { colliders } from './collision';
 import { roadAt } from './route';
@@ -18,8 +20,8 @@ const pick = <T>(arr: T[]) => arr[Math.floor(rnd() * arr.length)];
 export interface Mats {
   stone: THREE.MeshStandardMaterial;
   stoneDark: THREE.MeshStandardMaterial;
-  /** Rubble walls. */
-  wall: THREE.MeshStandardMaterial;
+  /** Stones laid one by one (ruins.ts): each has its own shade. */
+  hewn: THREE.MeshStandardMaterial;
   /** Living rock: boulders, paving, spikes. */
   rock: THREE.MeshStandardMaterial;
   bark: THREE.MeshStandardMaterial;
@@ -280,39 +282,16 @@ function ironTower(m: Mats): THREE.Group {
   return shadowy(g);
 }
 
-function brokenColumn(m: Mats): THREE.Group {
-  const g = new THREE.Group();
+function brokenColumn(m: Mats, fine: boolean): THREE.Mesh {
   const h = R(2.5, 7);
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, h, 10), m.stone);
-  boxUV(col.geometry);
-  col.position.y = h / 2;
-  const base = new THREE.Mesh(stoneBox(1.6, 0.6, 1.6), m.stoneDark);
-  base.position.y = 0.3;
-  g.add(col, base);
-  return g;
+  return new THREE.Mesh(columnGeometry(rnd, h, h > 6, fine), m.hewn);
 }
 
-function ruinedWall(m: Mats): THREE.Group {
-  const g = new THREE.Group();
-  const segs = Math.floor(R(3, 7));
-  for (let i = 0; i < segs; i++) {
-    const h = R(0.8, 4.5);
-    const b = new THREE.Mesh(stoneBox(2.2, h, 0.9), rnd() < 0.7 ? m.wall : m.stoneDark);
-    b.position.set(i * 2.2, h / 2, R(-0.1, 0.1));
-    g.add(b);
-  }
-  return g;
-}
-
-export function gravestone(m: Mats): THREE.Mesh {
-  const s = new THREE.Shape();
-  s.moveTo(-0.35, 0);
-  s.lineTo(0.35, 0);
-  s.lineTo(0.35, 0.8);
-  s.absarc(0, 0.8, 0.35, 0, Math.PI, false);
-  s.closePath();
-  const geo = boxUV(new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: false }));
-  return new THREE.Mesh(geo, m.stoneDark);
+function ruinedWall(m: Mats, len: number): THREE.Mesh {
+  const w = new Masonry(rnd, false);
+  w.wall(len, 0.9, skyline(rnd, len, R(2.6, 4.8), 0.6, R(-0.9, 0.9)), [], 0.95, 0.52);
+  // From its end, not its middle.
+  return new THREE.Mesh(w.build().translate(len / 2, 0, 0), m.hewn);
 }
 
 // ---------------------------------------------------------------- the start ledge
@@ -330,39 +309,47 @@ function startLedge(m: Mats, root: THREE.Group, q: QualitySettings) {
       const pz = z + R(-0.05, 0.05);
       if (Math.hypot(px * 0.8, pz - 1) > 8 + n.noise(px * 0.3, pz * 0.3) * 3.5) continue;
       if (rnd() < 0.3) continue; // missing stones
-      dummy.position.set(px, heightAt(px, pz) - 0.07, pz);
-      dummy.rotation.set(R(-0.03, 0.03), R(-0.08, 0.08), R(-0.03, 0.03));
-      dummy.scale.set(R(0.9, 1.05), R(0.6, 1.2), R(0.85, 1));
+      dummy.position.set(px, heightAt(px, pz) - 0.03, pz);
+      dummy.rotation.set(R(-0.025, 0.025), R(0, 6.3), R(-0.025, 0.025));
+      dummy.scale.set(R(0.8, 1.22), 1, R(0.72, 1.05));
       dummy.updateMatrix();
       paving.push(dummy.matrix.clone());
     }
   }
-  const slab = boxUV(new THREE.BoxGeometry(1.1, 0.16, 0.88), 0.9);
-  const pave = new THREE.InstancedMesh(slab, m.rock, paving.length);
+  const flags = flagGeometries(rnd, q.tier !== 'low');
   const tint = new THREE.Color();
-  paving.forEach((mat, i) => {
-    pave.setMatrixAt(i, mat);
-    const v = R(0.55, 1);
-    pave.setColorAt(i, tint.setRGB(v, v * R(0.95, 1), v * R(0.9, 1)));
+  flags.forEach((g, f) => {
+    const mine = paving.filter((_, i) => i % flags.length === f);
+    const pave = new THREE.InstancedMesh(g, m.hewn, mine.length);
+    mine.forEach((mat, i) => {
+      pave.setMatrixAt(i, mat);
+      const v = R(0.36, 0.62);
+      pave.setColorAt(i, tint.setRGB(v, v * R(0.95, 1), v * R(0.9, 1)));
+    });
+    pave.receiveShadow = true;
+    root.add(pave);
   });
-  pave.receiveShadow = true;
-  root.add(pave);
 
   // Edge wall along the north rim (towards the ravine) and posts with chains.
   const posts: THREE.Vector3[] = [];
   for (let i = 0; i < 6; i++) {
     const x = -12.5 + i * 5;
     const z = -10.5 + Math.sin(i * 1.3) * 0.8;
-    const post = new THREE.Mesh(stoneBox(0.9, 2.4, 0.9), m.stoneDark);
+    const mason = new Masonry(rnd, q.tier !== 'low');
+    mason.stone(0, 0.05, 0, 1.15, 0.5, 1.15, 0.7, 0, 1.6);
+    for (let k = 0; k < 4; k++) mason.stone(R(-0.03, 0.03), 0.52 + k * 0.46, R(-0.03, 0.03), 0.86, 0.47, 0.86, R(0.65, 0.95), 0, 1.6);
+    mason.stone(0, 2.28, 0, 1.08, 0.24, 1.08, 0.9, 0, 1.6);
+    const post = new THREE.Mesh(mason.build(), m.hewn);
     place(post, x, z, 0);
-    post.position.y += 1.1;
+    post.rotation.set(R(-0.04, 0.04), R(-0.1, 0.1), R(-0.04, 0.04));
     root.add(shadowy(post));
-    posts.push(new THREE.Vector3(x, post.position.y + 0.9, z));
+    posts.push(new THREE.Vector3(x, post.position.y + 2, z));
     colliders.circle(x, z, 0.7);
     if (i < 5 && rnd() < 0.8) {
-      const wall = new THREE.Mesh(stoneBox(3.6, R(0.3, 0.8), 0.7), m.stone);
-      place(wall, x + 2.5, z + 0.2, 0);
-      wall.position.y += 0.05;
+      const low = new Masonry(rnd, q.tier !== 'low');
+      low.wall(3.8, 0.7, skyline(rnd, 3.8, R(0.5, 1), 0.25, R(-0.8, 0.8)), [], 0.9, 0.3);
+      const wall = new THREE.Mesh(low.build(), m.hewn);
+      place(wall, x + 2.5, z + 0.2, 0.1);
       root.add(shadowy(wall));
     }
   }
@@ -375,7 +362,10 @@ function startLedge(m: Mats, root: THREE.Group, q: QualitySettings) {
 
   // Steps down to the west, so the ledge is not a trap.
   for (let s = 0; s < 8; s++) {
-    const step = new THREE.Mesh(stoneBox(3, 0.35, 1.2), m.stoneDark);
+    const slab = new Masonry(rnd, q.tier !== 'low');
+    slab.stone(-0.76, 0, 0, 1.5, 0.35, 1.2, R(0.6, 0.85), 0, 1.6);
+    slab.stone(0.76, 0, 0, 1.5, 0.35, 1.2, R(0.6, 0.85), 0, 1.6);
+    const step = new THREE.Mesh(slab.build(), m.hewn);
     const x = -16 - s * 1.1;
     place(step, x, 4, 0.1);
     step.rotation.y = Math.PI / 2;
@@ -387,7 +377,7 @@ function startLedge(m: Mats, root: THREE.Group, q: QualitySettings) {
 
 let linkGeo: THREE.BufferGeometry | null = null;
 
-function chain(m: Mats, a: THREE.Vector3, b: THREE.Vector3, sag: number, q: QualitySettings) {
+export function chain(m: Mats, a: THREE.Vector3, b: THREE.Vector3, sag: number, q: QualitySettings) {
   if (!linkGeo) {
     linkGeo = new THREE.TorusGeometry(0.11, 0.032, 6, q.tier === 'low' ? 8 : 12);
     linkGeo.scale(1, 1.6, 1);
@@ -414,6 +404,7 @@ function chain(m: Mats, a: THREE.Vector3, b: THREE.Vector3, sag: number, q: Qual
     mesh.setMatrixAt(i, d.matrix);
   }
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -464,23 +455,7 @@ export function treeGeometry(seed: number): THREE.BufferGeometry {
   return merged;
 }
 
-// ---------------------------------------------------------------- rocks & grass
-
-export function rockGeometry(seed: number): THREE.BufferGeometry {
-  const n = new Noise2D(seed);
-  const g = new THREE.IcosahedronGeometry(1, 2);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const v = new THREE.Vector3().fromBufferAttribute(p, i);
-    const d = 1 + n.fbm(v.x * 1.3 + v.z, v.y * 1.3, 3) * 0.35;
-    v.multiplyScalar(d);
-    v.y *= 0.62;
-    if (v.y < -0.1) v.y *= 0.4; // flat bottom sits on the ground
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return boxUV(g, 1.6);
-}
+// ---------------------------------------------------------------- grass
 
 function grassBlades(): THREE.BufferGeometry {
   // One tuft of dry grass: thin blades that taper to a point and lean out.
@@ -537,7 +512,7 @@ export function buildProps(q: QualitySettings): Props {
   const mats: Mats = {
     stone: photoMaterial('block'),
     stoneDark: photoMaterial('block', { color: 0xa39c96 }),
-    wall: photoMaterial('wall', { roughness: 1.7 }),
+    hewn: photoMaterial('rock', { roughness: 1.35, vertexColors: true, color: new THREE.Color(1.74, 1.86, 1.86) }),
     rock: photoMaterial('rock', { roughness: 1.3 }),
     bark: photoMaterial('bark'),
     rust: photoMaterial('rust'),
@@ -579,23 +554,24 @@ export function buildProps(q: QualitySettings): Props {
     const kind = rnd();
     let obj: THREE.Object3D;
     if (kind < 0.45) {
-      obj = ruinedWall(mats);
+      const len = R(6, 14);
+      obj = ruinedWall(mats, len);
       const rot = R(0, Math.PI);
       obj.rotation.y = rot;
       colliders.segment(
         p.x,
         p.z,
-        p.x + Math.cos(rot) * (obj.children.length * 2.2),
-        p.z - Math.sin(rot) * (obj.children.length * 2.2),
+        p.x + Math.cos(rot) * len,
+        p.z - Math.sin(rot) * len,
         0.6,
       );
     } else if (kind < 0.8) {
-      obj = brokenColumn(mats);
+      obj = brokenColumn(mats, false);
       colliders.circle(p.x, p.z, 0.8);
     } else {
       obj = new THREE.Group();
       for (let k = 0; k < 6; k++) {
-        const gs = gravestone(mats);
+        const gs = new THREE.Mesh(graveGeometry(rnd, k % 4, false), mats.hewn);
         gs.position.set(R(-4, 4), 0, R(-4, 4));
         gs.rotation.set(R(-0.2, 0.2), R(-0.4, 0.4), R(-0.15, 0.15));
         obj.add(gs);
@@ -637,11 +613,13 @@ export function buildProps(q: QualitySettings): Props {
   }
 
   // Rocks.
-  const rockVariants = [3, 5, 9].map((s) => rockGeometry(s));
+  const rockVariants: Scan[] = q.tier === 'low' ? ['flat', 'block'] : ['flat', 'block', 'jagged'];
   const perRock = Math.ceil(q.rockCount / rockVariants.length);
   const nrm = new THREE.Vector3();
-  for (const geo of rockVariants) {
-    const inst = new THREE.InstancedMesh(geo, mats.rock, perRock);
+  for (const kind of rockVariants) {
+    const inst = new THREE.InstancedMesh(scanGeo(kind, true), scanMat, perRock);
+    // As wide as the numbers below say, whatever the scan's own size.
+    const unit = 2 / Math.max(...scanSize(kind));
     for (let i = 0; i < perRock; i++) {
       const p = scatterPoint(8) ?? { x: 0, z: -200 };
       const big = rnd() < 0.12;
@@ -650,7 +628,7 @@ export function buildProps(q: QualitySettings): Props {
       d.position.set(p.x, heightAt(p.x, p.z) - s * 0.15, p.z);
       d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm);
       d.rotateY(R(0, Math.PI * 2));
-      d.scale.set(s * R(0.8, 1.3), s, s * R(0.8, 1.3));
+      d.scale.set(s * R(0.8, 1.3), s, s * R(0.8, 1.3)).multiplyScalar(unit);
       d.updateMatrix();
       inst.setMatrixAt(i, d.matrix);
       if (s > 0.6) colliders.circle(p.x, p.z, s * 0.9);

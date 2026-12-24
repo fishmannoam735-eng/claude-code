@@ -28,6 +28,7 @@ triangles.
 | Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
 | Title art | `src/assets/title.jpg`, made in Gemini. |
-| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, castle_wall_slates, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |
-| World | The shapes of everything else (terrain, ruins, trees, chains) are generated in code from fixed seeds. |
+| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |
+| Rocks, dead wood, wreckage | Photo-scanned models from Poly Haven (CC0): namaqualand_cliff_01, rock_face_01, boulder_01, namaqualand_boulder_02, namaqualand_boulder_03, namaqualand_boulder_05, dead_tree_trunk_02, dry_branches_medium_01, wooden_barrels_01, gothic_statue, kite_shield, large_castle_door. Made light by `tools/bake-scans.py` (66,000 triangles down to 900 for a boulder, the detail kept in one shared picture): `public/models/scans.json`, `public/photo/scans_*.jpg`. |
+| World | The rest (terrain, ruins laid stone by stone in `src/ruins.ts`, graves, trees, chains) is generated in code from fixed seeds. |
 | Font | Cinzel (SIL Open Font License), `src/assets/cinzel-latin.woff2`. |

@@ -510,6 +510,8 @@ export class Player {
       want.lerp(pivot, 0.25);
       want.y = Math.max(want.y, g);
     }
+    // Nor behind a wall: in front of it.
+    want.lerp(pivot, 1 - Math.max(0.2, colliders.sight(pivot, want)));
     // In the boss's court with the fog shut behind him the camera stays in there too.
     if (colliders.gateShut && !this.walkTo) {
       const deep = (x: number, z: number) => (x - GATE.x) * GATE.nx + (z - GATE.z) * GATE.nz;

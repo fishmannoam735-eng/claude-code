@@ -4,20 +4,20 @@ import * as THREE from 'three';
 // ready by tools/bake-photos.py. Each surface has a colour, a normal map and
 // one packed map: occlusion, roughness, and height (or metalness for metal).
 
-export type Surface = 'ash' | 'path' | 'rock' | 'block' | 'wall' | 'bark' | 'rust';
+export type Surface = 'ash' | 'path' | 'rock' | 'block' | 'bark' | 'rust';
 export interface Photo {
   c: THREE.Texture;
   n: THREE.Texture;
   o: THREE.Texture;
 }
 
-const SURFACES: Surface[] = ['ash', 'path', 'rock', 'block', 'wall', 'bark', 'rust'];
+const SURFACES: Surface[] = ['ash', 'path', 'rock', 'block', 'bark', 'rust'];
 export const photos = {} as Record<Surface, Photo>;
 export let skyPhoto: THREE.Texture;
 
 const loader = new THREE.TextureLoader();
 /** A picture, tried a few times over; failing that a plain colour, so the game still starts. */
-async function picture(url: string, plain: [number, number, number]): Promise<THREE.Texture> {
+export async function picture(url: string, plain: [number, number, number]): Promise<THREE.Texture> {
   for (let n = 0; n < 3; n++) {
     try {
       return await loader.loadAsync(url);

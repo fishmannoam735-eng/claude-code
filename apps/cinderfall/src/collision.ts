@@ -52,6 +52,33 @@ class Colliders {
     );
   }
 
+  private walls: { x: number; z: number; hw: number; hd: number; cos: number; sin: number; top: (along: number) => number }[] = [];
+
+  /** A wall the camera must not look through; `top` is how high it stands (in the world) at a place along it. */
+  screen(x: number, z: number, hw: number, hd: number, rot: number, top: (along: number) => number) {
+    this.walls.push({ x, z, hw, hd, cos: Math.cos(rot), sin: Math.sin(rot), top });
+  }
+
+  /** How much of the way from a to b is clear of walls, 0..1. */
+  sight(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
+    let clear = 1;
+    for (const w of this.walls) {
+      if (Math.hypot(w.x - a.x, w.z - a.z) > w.hw + 12) continue;
+      for (let i = 1; i / 20 <= clear; i++) {
+        const t = i / 20;
+        const dx = a.x + (b.x - a.x) * t - w.x;
+        const dz = a.z + (b.z - a.z) * t - w.z;
+        const lx = dx * w.cos - dz * w.sin;
+        const lz = dx * w.sin + dz * w.cos;
+        if (Math.abs(lx) < w.hw + 0.2 && Math.abs(lz) < w.hd + 0.2 && a.y + (b.y - a.y) * t < w.top(lx) + 0.2) {
+          clear = (i - 1) / 20;
+          break;
+        }
+      }
+    }
+    return clear;
+  }
+
   /** Push a circle of radius r at p out of everything it overlaps, and keep it on the road. Mutates p. */
   resolve(p: { x: number; z: number }, r: number, throughGate = false) {
     this.solid(p, r);

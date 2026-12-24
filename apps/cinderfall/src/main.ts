@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
 import { loadPhotos } from './photos';
+import { loadScans } from './scans';
 import { Eye, FootShadows, groundMist, rimLight } from './light';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain } from './terrain';
@@ -115,7 +116,8 @@ function edges(o: THREE.Object3D, strength: number) {
 
 async function load() {
   // Each step yields so the progress bar can paint.
-  await loadPhotos(tier === 'low', Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), (f) => setProgress(f * 0.3));
+  const sharp = Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+  await Promise.all([loadPhotos(tier === 'low', sharp, (f) => setProgress(f * 0.3)), loadScans(tier === 'low', sharp)]);
   sky = makeSky();
   scene.add(sky.mesh);
   scene.environment = makeEnvironment(renderer);

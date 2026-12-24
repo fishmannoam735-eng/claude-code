@@ -23,7 +23,6 @@ SURFACES = {
     'path': ('rocky_trail', 0.35, 0.62, 1.1, 'disp'),
     'rock': ('rock_face_03', 0.3, 0.8, 1.35, 'disp'),
     'block': ('medieval_blocks_03', 0.6, 1.05, 1.1, 'disp'),
-    'wall': ('castle_wall_slates', 0.4, 0.85, 1.0, 'disp'),
     'bark': ('bark_willow', 0.5, 1.0, 1.1, 'disp'),
     'rust': ('rusty_metal_04', 0.75, 0.7, 1.05, 'metal'),
 }

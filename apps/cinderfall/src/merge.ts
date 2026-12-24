@@ -27,7 +27,7 @@ export function mergeStatic(root: THREE.Object3D, cell = 60) {
     for (const m of list) {
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       // Keep only what every piece has, so they can be joined.
-      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+      for (const name of Object.keys(g.attributes)) if (!(['position', 'normal', 'uv'].includes(name) || (name === 'color' && (mat as THREE.MeshStandardMaterial).vertexColors))) g.deleteAttribute(name);
       if (!g.attributes.normal) g.computeVertexNormals();
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       g.morphAttributes = {};
