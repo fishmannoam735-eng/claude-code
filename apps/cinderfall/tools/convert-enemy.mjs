@@ -4,6 +4,11 @@
 //
 //   node tools/convert-enemy.mjs <folder with the .fbx files>
 //
+// Or another Mixamo character (T-Pose, "With Skin") into a body of its own,
+// without clips: the game fits the Paladin's to it.
+//
+//   node tools/convert-enemy.mjs <character.fbx> <name>
+//
 // FBX's embedded textures need a browser to decode, so this runs the
 // conversion (tools/enemy/main.js) in headless Chromium through Playwright
 // (installed separately). Like the knight, the model is stored as glTF JSON
@@ -17,25 +22,26 @@ import { createServer } from 'vite';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = process.argv[2];
-if (!dir) throw new Error('usage: node tools/convert-enemy.mjs <fbx folder>');
-const out = path.join(here, '../public/models/enemy.gltf.json');
+const body = process.argv[3];
+if (!dir) throw new Error('usage: node tools/convert-enemy.mjs <fbx folder>, or <character.fbx> <name>');
+const out = path.join(here, `../public/models/${body ?? 'enemy'}.gltf.json`);
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const server = await createServer({ root: path.join(here, 'enemy'), server: { port: 4199 }, logLevel: 'error' });
+const server = await createServer({ root: path.join(here, 'enemy'), server: { port: 4199, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('page:', e.message));
-  await page.route('**/fbx/*', (r) =>
-{
+  await page.route('**/fbx/*', (r) => {
+    if (body) return r.fulfill({ body: fs.readFileSync(dir), contentType: 'application/octet-stream' });
     const b = fs.readFileSync(path.join(dir, decodeURIComponent(r.request().url().split('/fbx/')[1])));
     // Some files end in more padding than the loader expects (see bake-mixamo.mjs).
     return r.fulfill({ body: b.subarray(0, b.length - 32), contentType: 'application/octet-stream' });
   });
-  await page.goto('http://localhost:4199/');
+  await page.goto(server.resolvedUrls.local[0]);
   await page.waitForFunction(() => window.ready, null, { timeout: 120000 });
-  const { log, glb } = await page.evaluate(() => window.convert());
+  const { log, glb } = await page.evaluate((b) => (b ? window.convertBody(b) : window.convert()), body);
   log.forEach((l) => console.log(l));
 
   // GLB to glTF JSON with the binary chunk as a data URI.

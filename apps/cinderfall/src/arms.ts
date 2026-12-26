@@ -180,6 +180,10 @@ const ROWS = 9;
  * A torn cape: a net of points hung from his shoulders, falling and dragging
  * behind him as he moves. It lives in the world, not on his bones.
  */
+const _spine = new THREE.Vector3();
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+
 export class Cape {
   readonly mesh: THREE.Mesh;
   private at: THREE.Vector3[] = [];
@@ -240,6 +244,16 @@ export class Cape {
   update(dt: number, at: THREE.Vector3, back: THREE.Vector3, size: number) {
     this.spine.updateWorldMatrix(true, false);
     this.time += dt;
+    // Which way his back faces now, from the line of his shoulders.
+    _spine.setFromMatrixPosition(this.spine.matrixWorld);
+    const spineY = _spine.y;
+    _a.copy(this.pins[0]).applyMatrix4(this.spine.matrixWorld);
+    _b.copy(this.pins[COLS - 1]).applyMatrix4(this.spine.matrixWorld).sub(_a);
+    const wide = Math.hypot(_b.x, _b.z);
+    if (wide > 0.15) {
+      const s = (_b.z * back.x - _b.x * back.z < 0 ? -1 : 1) / wide;
+      back.set(back.x + _b.z * s * 2, 0, back.z - _b.x * s * 2).normalize();
+    }
     const lx = -back.z;
     const lz = back.x;
     const drop = (this.long * size) / (ROWS - 1);
@@ -292,12 +306,20 @@ export class Cape {
           if (r) hold(this.at[i(c, r - 1)], this.at[i(c, r)], drop, r === 1);
           if (c && r) hold(this.at[i(c - 1, r)], this.at[i(c, r)], across * (1 + r * 0.045), false);
         }
-      // Behind his back and legs, and off the ground.
+      // Behind his back (which twists and leans) and legs, and off the ground.
       for (let r = 1; r < ROWS; r++)
         for (let c = 0; c < COLS; c++) {
           const p = this.at[i(c, r)];
-          const dx = p.x - at.x;
-          const dz = p.z - at.z;
+          const up = Math.min(1, Math.max(0, (p.y - at.y) / Math.max(0.3, spineY - at.y)));
+          let dx = p.x - at.x - (_spine.x - at.x) * up;
+          let dz = p.z - at.z - (_spine.z - at.z) * up;
+          // Not off past his shoulder.
+          const side = dx * lx + dz * lz;
+          const over = side - Math.min(0.42 * size, Math.max(-0.42 * size, side));
+          p.x -= lx * over;
+          p.z -= lz * over;
+          dx -= lx * over;
+          dz -= lz * over;
           const behind = dx * back.x + dz * back.z;
           const u = (dx * lx + dz * lz) / (0.34 * size);
           const least = 0.25 * size * Math.sqrt(Math.max(0, 1 - u * u * 0.8));

@@ -209,7 +209,8 @@ async function load() {
   // The enemies load in the background: the game starts without waiting.
   const enemies = async (n: number): Promise<void> => {
     try {
-      level.populate(await EnemyModel.load(new URL('models/enemy.gltf.json', location.href).href));
+      const url = (n: string) => new URL(`models/${n}.gltf.json`, location.href).href;
+      level.populate(await EnemyModel.all(url));
       for (const e of level.enemies) {
         scene.add(e.root);
         edges(e.root, 1.15);

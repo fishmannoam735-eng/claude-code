@@ -25,6 +25,7 @@ triangles.
 | Part | Source |
 |---|---|
 | Hero | `public/models/hero.gltf.json`: made on Higgsfield (Meshy 7, image to 3D, rigged) from `art-source/hero-a-pose.jpg`. Textures shrunk from 2048 PNG to 1024 WebP (13.6 MB → 2.2 MB, `art-source/hero.glb`), then written as one JSON glTF so the artifact host can serve it. The original is `art-source/hero-original.glb`. |
+| Enemies | Four characters from [Mixamo](https://www.mixamo.com), free to use in games: Paladin J Nordstrom (with the clips they all share), Skeletonzombie, Castle Guard, Nightshade. Converted, and the last three recoloured to suit the ash, by `tools/convert-enemy.mjs`: `public/models/{enemy,soldier,guard,boss}.gltf.json`. The clips are fitted to each body as it loads (`src/enemy.ts`). |
 | Hero animation | Computed in `src/hero.ts` from the skeleton: the model's rig came with no motion. |
 | Enemies' arms | Built in code (`src/arms.ts`): the soldiers' chipped sword, the guards' mace and tall shield, the boss's greatsword, crown and cape. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |

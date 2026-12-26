@@ -6,9 +6,9 @@ import { heightAt } from './terrain';
 import { colliders } from './collision';
 import { armsMats, Cape, crown, REACH, tallShield, weapon, type Weapon } from './arms';
 
-// The enemies: one Mixamo knight with sword and shield, played straight from
-// his own clips (his own rig, so nothing to retarget), dressed and driven in
-// four ways. Each stands guard, comes for the hero once he sees him, swings
+// The enemies: four Mixamo characters. The clips are the Paladin's, played on
+// him as they are and turned to fit each of the other three as they load; all
+// are armed and driven in their own ways. Each stands guard, comes for the hero once he sees him, swings
 // with a wind-up you can read, flinches when struck, and falls.
 
 /**
@@ -72,7 +72,15 @@ export interface Kind {
   see: number;
   leash: number;
   scale: number;
+  /** The file of his body, if not the Paladin's own; and the size of his head and hands on it. */
+  body?: string;
+  head?: number;
+  hands?: number;
   tint: number;
+  /** How far his colours are lifted against the low sun. */
+  lift?: number;
+  /** How he carries himself between blows: staggering, behind his shield, or slowly. */
+  gait?: 'lurch' | 'shielded' | 'heavy';
   helmet: boolean;
   shield: boolean;
   /** What he carries, if not the model's own sword and shield. */
@@ -89,13 +97,13 @@ export const KINDS = {
     name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
     strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
     rest: [1.5, 1.4],
-    see: 9, leash: 22, scale: 0.97, tint: 0xc9b69c, helmet: false, shield: false, weapon: 'sword', poise: 0,
+    see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', poise: 0,
   },
   guard: {
     name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
     strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
     rest: [1.3, 1.2],
-    see: 9, leash: 24, scale: 1, tint: 0xb9c0cc, helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
+    see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
   },
   paladin: {
     name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
@@ -108,7 +116,7 @@ export const KINDS = {
     strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
     roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
     rest: [1.5, 1.2],
-    see: 0, leash: 999, scale: 1.42, tint: 0x6b6460, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
+    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
 
@@ -146,10 +154,23 @@ export class EnemyModel {
   /** Where things sit: a weapon in his fist, a shield on his arm, a crown on his head (each in that bone's space, for things in metres). */
   sits: Record<'grip' | 'shield' | 'crown', { bone: string; at: THREE.Matrix4; size: THREE.Vector3 } | null> = { grip: null, shield: null, crown: null };
 
+  /** From the Paladin's back (centimetres, his way round) to this body's. */
+  back = new THREE.Matrix4();
+
   private constructor(
     readonly scene: THREE.Object3D,
     readonly animations: THREE.AnimationClip[],
   ) {}
+
+  /** One for each kind; whoever's own body does not come wears the Paladin's. */
+  static async all(url: (name: string) => string) {
+    const base = await EnemyModel.load(url('enemy'));
+    const each = Object.entries(KINDS).map(async ([type, k]: [string, Kind]) => {
+      const m = k.body ? await EnemyModel.body(base, url(k.body)).catch((e) => (console.warn(`No body for the ${type}.`, e), base)) : base;
+      return [type, m] as const;
+    });
+    return Object.fromEntries(await Promise.all(each)) as Record<keyof typeof KINDS, EnemyModel>;
+  }
 
   static async load(url: string) {
     const glb = await fetchAsGlb(url);
@@ -161,6 +182,72 @@ export class EnemyModel {
     m.findParts();
     m.findBlade();
     m.findSits();
+    return m;
+  }
+
+  /**
+   * Another body, for the same clips. Every rig here has the same joints but
+   * its own proportions and its own idea of which way each joint points, so
+   * each turn is taken as the change it makes to the T-pose, and that change
+   * is made to the other body's T-pose.
+   */
+  static async body(base: EnemyModel, url: string) {
+    const gltf = await new GLTFLoader().parseAsync(await fetchAsGlb(url), '');
+    const to = gltf.scene;
+    const from = base.scene;
+    from.updateMatrixWorld(true);
+    to.updateMatrixWorld(true);
+    const bone = (o: THREE.Object3D, n: string) => o.getObjectByName(n)!;
+    const turn = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
+    // As long in the leg as the Paladin, so that his steps fit the ground.
+    const height = (o: THREE.Object3D) => bone(o, 'mixamorigHips').getWorldPosition(new THREE.Vector3()).y;
+    const fit = height(from) / height(to);
+    to.scale.multiplyScalar(fit);
+    // The joints that hold sword and shield, where this body has its palm and forearm.
+    for (const [joint, on, next] of [
+      [base.blade.bone, 'mixamorigRightHand', 'mixamorigRightHandIndex1'],
+      ['mixamorigShield_joint', 'mixamorigLeftForeArm', 'mixamorigLeftHand'],
+    ]) {
+      const j = bone(from, joint);
+      const [a, b] = [bone(from, on), bone(to, on)];
+      const spin = turn(b).invert().multiply(turn(a));
+      const n = new THREE.Bone();
+      n.name = joint;
+      n.position.copy(j.position).applyQuaternion(spin).multiplyScalar(bone(to, next).position.length() / bone(from, next).position.length());
+      n.quaternion.copy(spin).multiply(j.quaternion);
+      b.add(n);
+    }
+    to.updateMatrixWorld(true);
+    const clips = base.animations.map((c) => {
+      const clip = c.clone();
+      clip.tracks = clip.tracks.filter((t) => {
+        const [name, what] = t.name.split('.');
+        const a = from.getObjectByName(name);
+        const b = to.getObjectByName(name);
+        if (!a || !b) return false;
+        if (what === 'position') {
+          t.values = t.values.map((v) => v / fit);
+          return true;
+        }
+        const before = turn(b.parent!).invert().multiply(turn(a.parent!));
+        const after = turn(a).invert().multiply(turn(b));
+        const q = new THREE.Quaternion();
+        for (let i = 0; i < t.values.length; i += 4) q.fromArray(t.values, i).premultiply(before).multiply(after).toArray(t.values, i);
+        return true;
+      });
+      return clip;
+    });
+    const m = new EnemyModel(to, clips);
+    m.travel = base.travel;
+    const small = new THREE.Matrix4().makeScale(1 / fit, 1 / fit, 1 / fit);
+    m.blade = { bone: base.blade.bone, base: base.blade.base.clone().applyMatrix4(small), tip: base.blade.tip.clone().applyMatrix4(small) };
+    for (const k of ['grip', 'shield'] as const) {
+      const s = base.sits[k];
+      if (s) m.sits[k] = { ...s, at: small.clone().multiply(s.at) };
+    }
+    const spine = 'mixamorigSpine2';
+    m.back.makeRotationFromQuaternion(turn(bone(to, spine)).invert().multiply(turn(bone(from, spine)))).multiply(small);
+    to.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.userData.part = 'body') : 0));
     return m;
   }
 
@@ -394,6 +481,9 @@ export class Enemy {
   blocked = false;
   private travelAt = new THREE.Vector2();
   private hand: THREE.Bone | null = null;
+  /** Joints that hang loose on a dead man (spine, neck), and how the clips left them. */
+  private loose: { bone: THREE.Object3D; was: THREE.Quaternion }[] = [];
+  private slack = 0;
   /** The part of his weapon that cuts, in his hand's space. */
   private edge: { base: THREE.Vector3; tip: THREE.Vector3 };
   /** Hangs in the world, not on him: whoever puts him in the scene adds this too. */
@@ -439,7 +529,7 @@ export class Enemy {
           m.metalness = 0.12;
           m.roughness = k.shield ? 0.55 : 0.75;
           // Lifted, or against the low sun they are black cut-outs.
-          m.color = new THREE.Color(k.tint).multiplyScalar(k.boss ? 6 : 4.6);
+          m.color = new THREE.Color(k.tint).multiplyScalar(k.lift ?? 4.6);
           m.emissive = new THREE.Color(0xff5a3a);
           m.emissiveIntensity = 0;
           if (k.boss) cinder(m, this.burn, this.burnT);
@@ -451,7 +541,19 @@ export class Enemy {
     });
     this.root.scale.setScalar(k.scale);
     this.root.add(model);
+    if (k.head) model.getObjectByName('mixamorigHead')?.scale.setScalar(k.head);
+    if (k.hands)
+      for (const n of ['mixamorigLeftHand', 'mixamorigRightHand']) {
+        model.getObjectByName(n)?.scale.setScalar(k.hands);
+        // (What the fist holds keeps its size.)
+        model.getObjectByName(n)?.getObjectByName(src.blade.bone)?.scale.setScalar(1 / k.hands);
+      }
     this.dress(model);
+    if (k.gait === 'lurch')
+      for (const n of ['mixamorigSpine', 'mixamorigNeck']) {
+        const bone = model.getObjectByName(n)!;
+        this.loose.push({ bone, was: bone.quaternion.clone() });
+      }
     this.mixer = new THREE.AnimationMixer(model);
     const add = (name: string, a: THREE.AnimationAction, share = 0) => {
       this.actions.set(name, a);
@@ -498,12 +600,12 @@ export class Enemy {
       this.edge.base.set(0, from, 0).applyMatrix4(grip.at);
       this.edge.tip.set(0, to, 0).applyMatrix4(grip.at);
     }
-    if (k.tall && shield) put(tallShield(mats), shield, -0.08, 0.075);
+    if (k.tall && shield) put(tallShield(mats), shield, -0.08, k.body ? 0.13 : 0.075);
     if (k.boss) {
       if (brow) put(crown(brow.size.x * 0.52, mats), brow, brow.size.y * 0.3);
       cinder(mats.iron, this.burn, this.burnT, 100);
       const spine = model.getObjectByName('mixamorigSpine2');
-      if (spine) this.cape = new Cape(spine, (u) => new THREE.Vector3(u * 23, 15 - Math.abs(u) * 3, -15 + Math.abs(u) * 5), 1.2, 0.54);
+      if (spine) this.cape = new Cape(spine, (u) => new THREE.Vector3(u * 23, 15 - Math.abs(u) * 3, (k.body ? -10 : -15) + Math.abs(u) * 5).applyMatrix4(this.src.back), 1.2, 0.54);
     }
   }
 
@@ -876,10 +978,10 @@ export class Enemy {
     const planted = !this.current && (this.state === 'chase' || this.state === 'return' || this.state === 'guard') ? 1 : 0;
     const ease = 1 - Math.exp(-dt * (planted ? 7 : 16));
     this.pace.x += (aside * planted - this.pace.x) * ease;
-    this.pace.y += (ahead * planted - this.pace.y) * ease;
+    this.pace.y += (ahead * planted * (this.kind.gait === 'heavy' ? 0.88 : 1) - this.pace.y) * ease;
     if (!ahead && !aside && this.pace.length() < 0.05) this.pace.set(0, 0);
     this.guardFor -= dt;
-    this.guard += THREE.MathUtils.clamp((this.guardFor > 0 && this.state === 'chase' && this.kind.shield ? (this.current ? 0.62 : 1) : 0) - this.guard, -dt * 6, dt * 6);
+    this.guard += THREE.MathUtils.clamp((this.guardFor > 0 && this.state === 'chase' && this.kind.shield ? (this.current ? 0.62 : 1) : this.kind.gait === 'shielded' && this.state === 'chase' && !this.current ? 0.5 : 0) - this.guard, -dt * 6, dt * 6);
     this.blend(dt);
     const speed = this.pace.length();
 
@@ -922,7 +1024,9 @@ export class Enemy {
     }
     this.pos.set(next.x, heightAt(next.x, next.z), next.z);
 
+    for (const b of this.loose) b.bone.quaternion.copy(b.was);
     this.mixer.update(dt);
+    this.lurch(dt, planted);
     if (speed > 0.3 && planted) {
       const half = Math.floor(this.stride * 2);
       if (half !== this.stepAt) this.steps++;
@@ -930,6 +1034,19 @@ export class Enemy {
     }
     this.sync();
     if (this.cape?.mesh.visible) this.cape.update(dt, this.pos, _back.set(-Math.sin(this.facing), 0, -Math.cos(this.facing)), size);
+  }
+
+  /** A dead man's walk: bent forward, rolling over each step, his head hanging to one side. */
+  private lurch(dt: number, planted: number) {
+    if (!this.loose.length) return;
+    this.slack += ((planted && this.alive ? 1 : 0) - this.slack) * (1 - Math.exp(-dt * 6));
+    for (const b of this.loose) b.was.copy(b.bone.quaternion);
+    if (this.slack < 0.01) return;
+    const go = Math.min(1, this.pace.length() / 1.2);
+    const roll = Math.sin(this.stride * Math.PI * 2);
+    const [spine, neck] = this.loose;
+    spine.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set((0.13 + 0.05 * go * Math.abs(roll)) * this.slack, 0, 0.15 * go * roll * this.slack)));
+    neck.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set(0.06 * this.slack, 0, (0.28 - 0.12 * go * roll) * this.slack)));
   }
 
   /** Moved aside a little by one of his fellows. */
@@ -1068,6 +1185,8 @@ export class Enemy {
 }
 
 const _back = new THREE.Vector3();
+const _turn = new THREE.Quaternion();
+const _bend = new THREE.Euler();
 
 function angleDiff(a: number, b: number) {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));

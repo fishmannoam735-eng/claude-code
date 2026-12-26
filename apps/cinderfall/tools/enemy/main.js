@@ -20,6 +20,83 @@ const loaded = (tex) =>
     poll();
   });
 
+const b64 = (glb) => {
+  const bytes = new Uint8Array(glb);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+/** Their colours, brought into this world: `keep` of the colour, `tint` over it all. */
+const GRADES = {
+  soldier: { keep: 0.24, tint: [1, 0.93, 0.8] },
+  // (His bare hands become gloves.)
+  guard: { keep: 0.45, tint: [1, 0.95, 0.88], skin: [0.34, 0.25, 0.18] },
+  boss: { keep: 0.5, tint: [1, 0.86, 0.76] },
+};
+
+const graded = (tex, g) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(tex.image, 0, 0, 1024, 1024);
+  const px = ctx.getImageData(0, 0, 1024, 1024);
+  const d = px.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, gr, b] = [d[i], d[i + 1], d[i + 2]];
+    const l = r * 0.3 + gr * 0.59 + b * 0.11;
+    const flesh = g.skin ? Math.min(1, Math.max(0, (r - b - 45) / 30)) * Math.min(1, Math.max(0, (r - 130) / 40)) : 0;
+    [r, gr, b].forEach((v, k) => {
+      const t = (l + (v - l) * g.keep) * g.tint[k];
+      d[i + k] = flesh ? t + (l * g.skin[k] - t) * flesh : t;
+    });
+  }
+  ctx.putImageData(px, 0, 0);
+  const out = tex.clone();
+  out.image = c;
+  return out;
+};
+
+/** A body with no clips of its own (the game fits the Paladin's to it). */
+window.convertBody = async (name) => {
+  const log = [];
+  const model = await new FBXLoader().loadAsync('/fbx/body.fbx');
+  model.animations = [];
+  const meshes = [];
+  model.traverse((o) => o.isSkinnedMesh && meshes.push(o));
+  for (const o of meshes) {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) for (const k of ['map', 'normalMap']) await loaded(m[k]);
+    const plain = mats.map((m) => {
+      const n = new THREE.MeshStandardMaterial({ name: m.name, map: m.map && GRADES[name] ? graded(m.map, GRADES[name]) : m.map, normalMap: m.normalMap });
+      if (n.map) n.map.userData.mimeType = 'image/jpeg';
+      if (n.normalMap) n.normalMap.userData.mimeType = 'image/jpeg';
+      return n;
+    });
+    let g = o.geometry;
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'skinIndex', 'skinWeight'].includes(a)) g.deleteAttribute(a);
+    // One run of triangles for each material, however many the file has.
+    const runs = mats.map(() => []);
+    const count = g.attributes.position.count;
+    for (const r of g.groups.length ? g.groups : [{ start: 0, count, materialIndex: 0 }]) for (let i = r.start; i < Math.min(count, r.start + r.count); i++) runs[r.materialIndex].push(i);
+    g.clearGroups();
+    g.setIndex(runs.flat());
+    g = g.toNonIndexed();
+    g = mergeVertices(g, 1e-3);
+    let at = 0;
+    runs.forEach((r, i) => {
+      if (r.length) g.addGroup(at, r.length, i);
+      at += r.length;
+    });
+    o.geometry = g;
+    o.material = plain.length > 1 ? plain : plain[0];
+    log.push(`mesh ${o.name}: ${g.index.count / 3} triangles, ${g.attributes.position.count} vertices, ${o.skeleton.bones.length} bones, ${plain.length} materials`);
+  }
+  model.scale.setScalar(0.01);
+  const glb = await new GLTFExporter().parseAsync(model, { binary: true, maxTextureSize: 1024, onlyVisible: false });
+  return { log, glb: b64(glb) };
+};
+
 window.convert = async () => {
   const log = [];
   const L = new FBXLoader();
@@ -91,9 +168,6 @@ window.convert = async () => {
   model.scale.setScalar(0.01); // centimetres to metres
   model.userData.travel = travel;
   const glb = await new GLTFExporter().parseAsync(model, { binary: true, animations, maxTextureSize: 1024, onlyVisible: false });
-  const bytes = new Uint8Array(glb);
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { log, glb: btoa(s) };
+  return { log, glb: b64(glb) };
 };
 window.ready = true;

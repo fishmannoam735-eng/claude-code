@@ -57,13 +57,14 @@ export class Level {
     private site: Site,
   ) {}
 
-  populate(model: EnemyModel) {
+  /** `models`: one for each kind. */
+  populate(models: Record<keyof typeof KINDS, EnemyModel>) {
     for (const [type, x, z, f] of POSTS) {
-      const e = new Enemy(model, type);
+      const e = new Enemy(models[type], type);
       e.place(x, z, f);
       this.enemies.push(e);
     }
-    this.boss = new Enemy(model, 'boss');
+    this.boss = new Enemy(models.boss, 'boss');
     this.boss.place(BOSS.x, BOSS.z, Math.atan2(GATE.x - BOSS.x, GATE.z - BOSS.z));
     this.enemies.push(this.boss);
   }
