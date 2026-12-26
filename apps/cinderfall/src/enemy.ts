@@ -112,7 +112,7 @@ export const KINDS = {
     see: 10, leash: 26, scale: 1.08, tint: 0xffffff, helmet: true, shield: true, poise: 0,
   },
   boss: {
-    name: 'Garrod, the Cinder Knight', hp: 380, embers: 1500, might: 0.85, wary: 0,
+    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.85, wary: 0,
     strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
     roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
     rest: [1.5, 1.2],
