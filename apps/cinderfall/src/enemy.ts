@@ -710,6 +710,11 @@ export class Enemy {
     return this.liveCut() >= 0 ? Math.round(SWINGS[this.swing].damage * this.kind.might * (this.roused ? 1.15 : 1)) : 0;
   }
 
+  /** How many cuts of this swing have begun (or are a moment away): the air is heard just before the blow. */
+  get cuts(): number {
+    return this.state === 'swing' ? SWINGS[this.swing].hits.filter(([a]) => this.t > a - 0.08).length : 0;
+  }
+
   /** A kick, not a cut: no blade to meet, and it takes his breath. */
   get kicking() {
     return this.state === 'swing' && !!(SWINGS[this.swing] as Move).foot;

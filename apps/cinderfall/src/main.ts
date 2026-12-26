@@ -18,7 +18,7 @@ import { EnemyModel, type Enemy } from './enemy';
 import { Level } from './level';
 import { buildSite, type Site } from './site';
 import { START } from './terrain';
-import { Sound } from './sound';
+import { fetchSounds, Sound, type Struck, type Voice } from './sound';
 import { ATTACKS } from './combat';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -118,6 +118,7 @@ function edges(o: THREE.Object3D, strength: number) {
 async function load() {
   // Each step yields so the progress bar can paint.
   const sharp = Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+  void fetchSounds(new URL('.', location.href).href).catch(() => {});
   await Promise.all([loadPhotos(tier === 'low', sharp, (f) => setProgress(f * 0.3)), loadScans(tier === 'low', sharp)]);
   sky = makeSky();
   scene.add(sky.mesh);
@@ -370,9 +371,8 @@ showMute();
 function startSound() {
   try {
     const ctx = new AudioContext();
-    sound = new Sound(ctx);
+    sound = new Sound(ctx, new URL('.', location.href).href);
     sound.setMuted(muted);
-    sound.wind();
     // A phone stops the sound when the game goes to the background (or a
     // call comes in): silent while away, back on return or the next touch.
     document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()));
@@ -384,7 +384,10 @@ function startSound() {
 
 /** What each thing was doing last frame, to tell when a sound is due. */
 const heard = { serial: 0, cut: false, steps: 0, draw: true, alive: true };
-const heardOf = new Map<Enemy, { steps: number; cut: boolean; swings: number; alive: boolean }>();
+const heardOf = new Map<Enemy, { steps: number; cuts: number; swings: number; alive: boolean; engaged: boolean; idle: number }>();
+const voiceOf = (e: Enemy): Voice => (e.kind.boss ? 'queen' : e.type === 'soldier' ? 'dead' : 'man');
+/** What a blade finds in him. */
+const struckOf = (e?: Enemy): Struck => (!e ? 'wood' : e.kind.boss ? 'cinder' : e.type === 'soldier' ? 'bone' : e.type === 'guard' ? 'flesh' : 'armour');
 const healedEl = $('healed');
 const flaskEl = $('flask');
 const flaskCount = $('flask-count');
@@ -440,30 +443,40 @@ function soundStep(dt: number) {
   }
   if (player.alive !== h.alive) {
     h.alive = player.alive;
-    if (!player.alive) s?.fall(true);
+    if (!player.alive) s?.toll();
   }
   // The enemies', from where each one is.
   for (const e of level.enemies) {
     let m = heardOf.get(e);
-    if (!m) heardOf.set(e, (m = { steps: 0, cut: false, swings: 0, alive: true }));
+    if (!m) heardOf.set(e, (m = { steps: 0, cuts: 0, swings: 0, alive: true, engaged: false, idle: 3 + Math.random() * 9 }));
     const at = placed(e.pos);
     const big = e.kind.boss ? 1.6 : 1;
     if (e.steps !== m.steps) {
       m.steps = e.steps;
-      if (at.gain > 0.05) s?.step(at.gain * 0.6 * big, at.pan, true);
+      if (at.gain > 0.05) s?.step(at.gain * 0.6 * big, at.pan, true, e.kind.scale);
     }
     // Plates shifting as he winds up: something to hear before the blow.
     if (e.swings !== m.swings) {
       m.swings = e.swings;
-      s?.swing(true, at.gain * 0.3, at.pan);
+      s?.shift(at.gain, at.pan);
+      if (Math.random() < (e.kind.boss ? 0.5 : 0.7)) s?.say(e, voiceOf(e), 'strike', at.gain, at.pan);
     }
-    const live = e.swingLive > 0;
-    if (live && !m.cut) s?.swing(true, at.gain, at.pan);
-    m.cut = live;
+    const cuts = e.cuts;
+    if (cuts > m.cuts) s?.swing(true, at.gain * big * (e.kicking ? 0.45 : 1), at.pan);
+    m.cuts = cuts;
+    // He has seen the hero; or he stands there moaning.
+    if (e.engaged !== m.engaged) {
+      m.engaged = e.engaged;
+      if (e.engaged && e.alive) s?.say(e, voiceOf(e), 'notice', Math.max(at.gain, 0.35) * big, at.pan);
+    }
+    if (e.type === 'soldier' && e.alive && !e.engaged && (m.idle -= dt) < 0) {
+      m.idle = 6 + Math.random() * 12;
+      s?.say(e, 'dead', 'idle', at.gain, at.pan);
+    }
     if (e.alive !== m.alive) {
       m.alive = e.alive;
       if (!e.alive) {
-        s?.fall(false, at.gain * big, at.pan);
+        s?.say(e, voiceOf(e), 'die', at.gain * big, at.pan);
         level.slain(e);
       }
     }
@@ -483,6 +496,9 @@ function soundStep(dt: number) {
     } else if (e === 'burst') eruption();
   }
   level.events.length = 0;
+  const f = site.nearFire;
+  const fireAt = f.d < 20 ? placed(f.p) : { gain: 0, pan: 0 };
+  s?.ambience(dt, { gain: Math.min(1, 3.2 / Math.max(f.d, 1)) ** 1.5 * (f.d < 20 ? 1 : 0), pan: fireAt.pan }, level.inside);
 }
 
 const bannerEl = $('banner');
@@ -540,7 +556,7 @@ function eruption() {
   ring.position.set(b.pos.x, b.pos.y + 0.25, b.pos.z);
   ringT = 0;
   ringTo = reach;
-  if (player.pos.distanceTo(b.pos) < reach && player.hurt(damage, b.pos)) sound?.hurt();
+  if (player.pos.distanceTo(b.pos) < reach && player.hurt(damage, b.pos)) sound?.hurt('fire');
 }
 
 const eA = new THREE.Vector3();
@@ -572,7 +588,7 @@ let heroSerial = -1;
 let heroRolled = 0;
 let heroDown = false;
 let scraped = 0;
-const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean }>();
+const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean; scrape: number }>();
 function dustStep(dt: number) {
   const c = player.combat;
   const hero = player.heroAnimation!;
@@ -594,13 +610,14 @@ function dustStep(dt: number) {
   if (player.alive) heroDown = false;
   else if (!heroDown && hero.fallen > 1.4) {
     heroDown = true;
+    sound?.fall();
     fx.dust(groundAt.copy(player.pos), 8, 0.9, 1.4);
     fx.stain(player.pos.x, player.pos.z, 0.8, [0.46, 0.17, 0.14]);
   }
   scraped = Math.max(0, scraped - dt);
   for (const e of level.enemies) {
     let m = down.get(e);
-    if (!m) down.set(e, (m = { steps: e.steps, fell: false, gone: false }));
+    if (!m) down.set(e, (m = { steps: e.steps, fell: false, gone: false, scrape: -1 }));
     if (!e.root.visible) continue;
     const size = e.kind.scale;
     if (e.steps !== m.steps) {
@@ -610,6 +627,8 @@ function dustStep(dt: number) {
     if (e.alive) m.fell = m.gone = false;
     else if (!m.fell && e.middle < 0.42 * size) {
       m.fell = true;
+      const at = placed(e.pos);
+      sound?.fall(at.gain, at.pan, size);
       fx.dust(groundAt.copy(e.pos), 9, 0.9 * size, 1.5, e.kind.flesh === 'ash' ? [0.4, 0.29, 0.2] : undefined);
       if (e.kind.flesh === 'cinder') fx.embers(groundAt.setY(e.pos.y + 0.5), new THREE.Vector3(0, 0.6, 0), 90, 1.6, 3.5);
       if (e.kind.flesh === 'blood') fx.stain(e.pos.x, e.pos.z, 0.8, [0.46, 0.17, 0.14]);
@@ -627,6 +646,12 @@ function dustStep(dt: number) {
       scraped = 0.09;
       groundAt.set(eB.x, heightAt(eB.x, eB.z) + 0.04, eB.z);
       fx.dust(groundAt, 3, 0.5 * size, 1);
+      if (e.swings !== m.scrape) {
+        // (Heard once a swing.)
+        m.scrape = e.swings;
+        const at = placed(groundAt);
+        sound?.ground(at.gain * size * 0.8, at.pan);
+      }
       fx.sparks(groundAt, new THREE.Vector3(0, 0.5, 0), 7, 0.7);
     }
   }
@@ -684,7 +709,7 @@ function strike(e: Enemy) {
         fx.flash(hitAt, 0.9, 0.8);
       }
       if (hurt) {
-        sound?.hurt();
+        sound?.hurt(e.kicking ? 'foot' : 'blade');
         hitStop = 0.1;
         const way = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z).normalize();
         hitAt.copy(player.pos).addScaledVector(way, -0.25).y += 1.2;
@@ -795,16 +820,16 @@ function combatStep(dt: number) {
       c.hitDone = true;
       const where = placed(tg.base);
       const deep = !!tg.foe?.open;
-      if (a!.strike) sound?.punch(a!.heavy, 0.9, where.pan);
-      else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());
       const blocked = !!tg.foe?.blocked;
       if (blocked) {
         // On the shield.
         tg.foe!.blocked = false;
-        sound?.parry();
-      }
+        sound?.shield(!!tg.foe!.kind.tall, a!.heavy, 0.95, where.pan);
+      } else if (a!.strike) sound?.punch(a!.heavy, 0.95, where.pan);
+      else sound?.hit(struckOf(tg.foe), a!.heavy || deep, 0.95, where.pan);
+      if (tg.foe?.alive) sound?.say(tg.foe, voiceOf(tg.foe), 'hurt', blocked ? 0.4 : 0.9, where.pan);
       // The burst on the target's surface, on the hero's side.
       // (Where the blade met him, if it did; it shows past the hero's shoulder.)
       const side = new THREE.Vector3(hitAt.x - tg.base.x, 0, hitAt.z - tg.base.z).addScaledVector(dir, -0.12);

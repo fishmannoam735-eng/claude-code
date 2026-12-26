@@ -136,6 +136,8 @@ export interface Site {
   drop(at: THREE.Vector3 | null): void;
   /** A burst of flame at a bonfire just lit. */
   flare(b: Bonfire): void;
+  /** The nearest thing burning: how far (metres), and where. */
+  nearFire: { d: number; p: THREE.Vector3 };
 }
 
 const R = (r: () => number, a: number, b: number) => a + (b - a) * r();
@@ -597,6 +599,7 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
   const site: Site = {
     root,
     fog: 1,
+    nearFire: { d: 99, p: new THREE.Vector3() },
     drop(at) {
       lost.visible = wisp.visible = !!at;
       if (at) {
@@ -640,6 +643,9 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
         lit.push({ x, y: y + 1.1, z, k: 20 + f.flare * 30, d });
       }
       lit.sort((a, b) => a.d - b.d);
+      const near = lit[0];
+      site.nearFire.d = near ? Math.hypot(near.x - hero.x, near.z - hero.z) : 99;
+      if (near) site.nearFire.p.set(near.x, near.y, near.z);
       const wanted = lit.slice(0, lamps.length).filter((f) => f.d < 34);
       const key = (f: { x: number; z: number }) => `${f.x},${f.z}`;
       lamps.forEach(({ l, at }, i) => {
