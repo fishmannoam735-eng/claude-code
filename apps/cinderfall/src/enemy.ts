@@ -4,6 +4,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { fetchAsGlb } from './hero';
 import { heightAt } from './terrain';
 import { colliders } from './collision';
+import { STREAKS, type Flesh, type Streak } from './fx';
 import { armsMats, Cape, crown, REACH, tallShield, weapon, type Weapon } from './arms';
 
 // The enemies: four Mixamo characters. The clips are the Paladin's, played on
@@ -77,6 +78,9 @@ export interface Kind {
   head?: number;
   hands?: number;
   tint: number;
+  /** What comes out of him when he is cut, and the streak his weapon leaves. */
+  flesh: Flesh;
+  streak: Streak;
   /** How far his colours are lifted against the low sun. */
   lift?: number;
   /** How he carries himself between blows: staggering, behind his shield, or slowly. */
@@ -97,26 +101,26 @@ export const KINDS = {
     name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
     strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
     rest: [1.5, 1.4],
-    see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', poise: 0,
+    see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, flesh: 'ash', streak: STREAKS.sword, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', poise: 0,
   },
   guard: {
     name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
     strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
     rest: [1.3, 1.2],
-    see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
+    see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, flesh: 'blood', streak: STREAKS.mace, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
   },
   paladin: {
     name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
     strings: [[['slash', 'cut'], 2], [['thrust', 'thrust', 'rise'], 2], [['kick', 'cut'], 2], [['slash', 'cut', 'spin'], 1], [['rise', 'slash'], 2], [['attack'], 2], [['dash', 'rise'], 2], [['leap'], 1]],
     rest: [1.1, 1.2],
-    see: 10, leash: 26, scale: 1.08, tint: 0xffffff, helmet: true, shield: true, poise: 0,
+    see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, poise: 0,
   },
   boss: {
     name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.85, wary: 0,
     strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
     roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
     rest: [1.5, 1.2],
-    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
+    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
 
@@ -448,6 +452,7 @@ export class Enemy {
   /** Being driven back (metres per second, world x/z). */
   private shove = new THREE.Vector2();
   private deadFor = 0;
+  private hips: THREE.Object3D | null = null;
   facing = 0;
   readonly pos = new THREE.Vector3();
   private home = new THREE.Vector3();
@@ -662,6 +667,23 @@ export class Enemy {
     this.cooldown = 0.8;
   }
 
+  /** How far off the ground his middle is, while he falls (metres). */
+  get middle() {
+    this.hips ??= this.root.getObjectByName('mixamorigHips') ?? this.root;
+    return this.hips.getWorldPosition(_back).y - this.pos.y;
+  }
+
+  /** Cutting now, or as good as: the blade leaves its streak. */
+  get cutting() {
+    if (this.state !== 'swing' || this.kicking) return false;
+    return SWINGS[this.swing].hits.some(([a, b]) => this.t > a - 0.06 && this.t < b + 0.04);
+  }
+
+  /** Lying dead, and about to be gone. */
+  get going() {
+    return this.state === 'dead' && this.deadFor > 10.2;
+  }
+
   /** Lying dead long enough to be out of the way. */
   get still() {
     return this.state === 'dead' && this.deadFor > 9;
@@ -857,7 +879,7 @@ export class Enemy {
     this.sinceFlinch += dt;
     this.armour -= dt;
     this.flash = Math.max(0, this.flash - dt * 5);
-    for (const m of this.mats) m.emissiveIntensity = this.flash * 0.35;
+    for (const m of this.mats) m.emissiveIntensity = this.flash * 0.035;
 
     const dx = hero.pos.x - this.pos.x;
     const dz = hero.pos.z - this.pos.z;

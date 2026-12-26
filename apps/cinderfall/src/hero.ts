@@ -1375,6 +1375,11 @@ export class Hero {
     if (this.model) this.model.position.lerp(X, w);
   }
 
+  /** Seconds since he was struck down. */
+  get fallen() {
+    return this.dying;
+  }
+
   /** Whether a fall clip loaded (else the player tips him over by hand). */
   get canDie() {
     return !!this.mocap?.clips.get('death');

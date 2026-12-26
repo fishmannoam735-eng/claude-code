@@ -4,7 +4,7 @@ import { loadPhotos } from './photos';
 import { loadScans } from './scans';
 import { Eye, FootShadows, groundMist, rimLight } from './light';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
-import { buildTerrain } from './terrain';
+import { buildTerrain, heightAt } from './terrain';
 import { buildProps, GRASS_RANGE } from './props';
 import { mergeStatic, chunkInstances } from './merge';
 import { buildEffects } from './effects';
@@ -12,7 +12,8 @@ import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
 import { Player } from './player';
 import { buildPost, type Post } from './post';
-import { Dummy, Burst, Trail, segSegDist } from './arena';
+import { Dummy, segSegDist } from './arena';
+import { Fx, Streaks, STREAKS } from './fx';
 import { EnemyModel, type Enemy } from './enemy';
 import { Level } from './level';
 import { buildSite, type Site } from './site';
@@ -77,7 +78,7 @@ let feet: FootShadows;
 const eye = new Eye();
 const sunAt = new THREE.Vector3();
 let level: Level;
-const burst = new Burst();
+let fx: Fx;
 
 /** Lock-on marker: a small glowing ring on the target's chest, drawn over everything. */
 const lockMark = (() => {
@@ -98,7 +99,7 @@ const lockMark = (() => {
   return s;
 })();
 const lockBtn = document.getElementById('atk-lock');
-const trail = new Trail();
+const streaks = new Streaks();
 
 /** Light on the edges of a figure's every part. */
 function edges(o: THREE.Object3D, strength: number) {
@@ -203,7 +204,8 @@ async function load() {
   edges(heroObj, 1);
   // A training dummy a few steps ahead of where you start.
   dummy = new Dummy(START.x + 0.4, START.z - 3.4);
-  scene.add(dummy.group, burst.points, trail.mesh, ring);
+  fx = new Fx(q.tier === 'low' ? 0.5 : q.tier === 'medium' ? 0.8 : 1);
+  scene.add(dummy.group, fx.group, streaks.mesh, ring);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
   level = new Level(player, site);
   // The enemies load in the background: the game starts without waiting.
@@ -528,8 +530,11 @@ function eruption() {
   sound?.eruption(at.gain, at.pan);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    burst.emit(hitAt.set(b.pos.x + Math.sin(a) * 0.5, b.pos.y + 1.3, b.pos.z + Math.cos(a) * 0.5), new THREE.Vector3(Math.sin(a) * 0.8, 0.5, Math.cos(a) * 0.8), 30);
+    fx.embers(hitAt.set(b.pos.x + Math.sin(a) * 0.5, b.pos.y + 1.1, b.pos.z + Math.cos(a) * 0.5), new THREE.Vector3(Math.sin(a) * 2.2, 0.8, Math.cos(a) * 2.2), 34, 1.6, 2.2);
+    fx.sparks(hitAt, new THREE.Vector3(Math.sin(a), 0.4, Math.cos(a)), 14, 1.1);
   }
+  fx.flash(hitAt.set(b.pos.x, b.pos.y + 1.2, b.pos.z), 5, 0.7);
+  fx.dust(hitAt.set(b.pos.x, b.pos.y, b.pos.z), 14, 1.5, 7);
   player.shake = 0.16;
   const { damage, reach } = b.burst;
   ring.position.set(b.pos.x, b.pos.y + 0.25, b.pos.z);
@@ -558,6 +563,74 @@ let shownEmbers = 0;
 const onScreen = new THREE.Vector3();
 const diedEl = $('died');
 const hurtEl = $('hurt');
+
+// ---- what feet, bodies and heavy weapons do to the ground
+
+const groundAt = new THREE.Vector3();
+let heroSteps = 0;
+let heroSerial = -1;
+let heroRolled = 0;
+let heroDown = false;
+let scraped = 0;
+const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean }>();
+function dustStep(dt: number) {
+  const c = player.combat;
+  const hero = player.heroAnimation!;
+  const moving = player.speed > 3;
+  if (hero.steps !== heroSteps) {
+    heroSteps = hero.steps;
+    if (moving && !c.attack) fx.dust(groundAt.copy(player.pos), 1, 0.34, 0.25);
+  }
+  if (c.serial !== heroSerial) {
+    heroSerial = c.serial;
+    heroRolled = c.attack?.dodge ? 1 : 0;
+    if (heroRolled) fx.dust(groundAt.copy(player.pos), 4, 0.55, 1);
+  }
+  // Coming down on his shoulder, half way through the roll.
+  if (heroRolled === 1 && c.attack?.dodge && c.t > 0.38) {
+    heroRolled = 2;
+    fx.dust(groundAt.copy(player.pos), 6, 0.7, 1.1);
+  }
+  if (player.alive) heroDown = false;
+  else if (!heroDown && hero.fallen > 1.4) {
+    heroDown = true;
+    fx.dust(groundAt.copy(player.pos), 8, 0.9, 1.4);
+    fx.stain(player.pos.x, player.pos.z, 0.8, [0.46, 0.17, 0.14]);
+  }
+  scraped = Math.max(0, scraped - dt);
+  for (const e of level.enemies) {
+    let m = down.get(e);
+    if (!m) down.set(e, (m = { steps: e.steps, fell: false, gone: false }));
+    if (!e.root.visible) continue;
+    const size = e.kind.scale;
+    if (e.steps !== m.steps) {
+      m.steps = e.steps;
+      if (e.kind.boss || e.kind.tall) fx.dust(groundAt.copy(e.pos), 1, 0.4 * size, 0.3);
+    }
+    if (e.alive) m.fell = m.gone = false;
+    else if (!m.fell && e.middle < 0.42 * size) {
+      m.fell = true;
+      fx.dust(groundAt.copy(e.pos), 9, 0.9 * size, 1.5, e.kind.flesh === 'ash' ? [0.4, 0.29, 0.2] : undefined);
+      if (e.kind.flesh === 'cinder') fx.embers(groundAt.setY(e.pos.y + 0.5), new THREE.Vector3(0, 0.6, 0), 90, 1.6, 3.5);
+      if (e.kind.flesh === 'blood') fx.stain(e.pos.x, e.pos.z, 0.8, [0.46, 0.17, 0.14]);
+    } else if (m.fell && !m.gone && e.going) {
+      // He goes to ash before he is taken away.
+      m.gone = true;
+      for (let i = -1; i < 2; i++) fx.dust(groundAt.set(e.pos.x + i * 0.5, e.pos.y + 0.1, e.pos.z - i * 0.2), 5, 1.1 * size, 0.5, [0.4, 0.29, 0.2], 0.4);
+      fx.embers(groundAt.copy(e.pos).setY(e.pos.y + 0.3), new THREE.Vector3(0, 0.4, 0), 16, 1, 2.5);
+    }
+    if (!e.cutting || !e.bladeSegment(eA, eB)) continue;
+    streaks.add(e, e.kind.streak, eA, eB);
+    if (e.kind.boss) fx.embers(pB.lerpVectors(eA, eB, 0.3 + Math.random() * 0.7), new THREE.Vector3(), 1.5, 0.5, 1);
+    // A blade that meets the ground throws it up.
+    if (!scraped && eB.y < heightAt(eB.x, eB.z) + 0.1) {
+      scraped = 0.09;
+      groundAt.set(eB.x, heightAt(eB.x, eB.z) + 0.04, eB.z);
+      fx.dust(groundAt, 3, 0.5 * size, 1);
+      fx.sparks(groundAt, new THREE.Vector3(0, 0.5, 0), 7, 0.7);
+    }
+  }
+}
 
 /** The enemies: their moves, their blades against the hero, and the bars. */
 function enemyStep(dt: number) {
@@ -604,13 +677,23 @@ function strike(e: Enemy) {
         hitStop = 0.16;
         player.shake = 0.07;
         const fwd = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
-        hitAt.copy(player.pos).addScaledVector(fwd, 0.6).y += 1.35;
-        burst.emit(hitAt, fwd.multiplyScalar(0.3), 34);
+        // Half way up his own blade, turned to meet the other.
+        player.heroAnimation!.bladeSegment(bladeA, bladeB);
+        hitAt.lerpVectors(bladeA, bladeB, 0.5).addScaledVector(fwd, 0.06);
+        fx.sparks(hitAt, fwd.multiplyScalar(0.25), 46, 1.1);
+        fx.flash(hitAt, 0.9, 0.8);
       }
       if (hurt) {
         sound?.hurt();
         hitStop = 0.1;
-        burst.emit(hitAt.copy(player.pos).setY(player.pos.y + 1.2), new THREE.Vector3(0, 0.4, 0), 14);
+        const way = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z).normalize();
+        hitAt.copy(player.pos).addScaledVector(way, -0.25).y += 1.2;
+        if (e.kicking) fx.dust(hitAt, 3, 0.4, 0.8);
+        else {
+          if (e.sweep) way.multiplyScalar(0.5).add(pB.copy(eB).sub(e.sweep[SWEEP_K.length - 1]).setY(0).normalize().multiplyScalar(0.7));
+          fx.wound('blood', hitAt, way, 0.9);
+          fx.sparks(hitAt, way, 8, 0.6);
+        }
       }
     }
   }
@@ -672,7 +755,8 @@ function combatStep(dt: number) {
   const hero = player.heroAnimation;
   dummy.update(dt);
   ringStep(dt);
-  burst.update(dt);
+  fx.update(dt);
+  streaks.age(dt);
   if (!hero) return;
   hero.bladeSegment(bladeA, bladeB);
   SWEEP_K.forEach((k, i) => sweepNow[i].lerpVectors(bladeA, bladeB, k));
@@ -680,7 +764,7 @@ function combatStep(dt: number) {
   // The trail shows while the cut is live (a little either side of it).
   // (Not for a punch: no blade.)
   const live = !!a && !a.strike && !a.bare && c.t >= a.hit[0] - 0.04 && c.t <= a.hit[1] + 0.03;
-  trail.update(dt, live, bladeA, bladeB);
+  if (live) streaks.add(player, STREAKS.hero, bladeA, bladeB);
   if (c.canHit) {
     // Test the blade against each target: now, and the paths each part of
     // it (hilt to tip) swept since the last frame, so a fast cut cannot pass
@@ -715,14 +799,39 @@ function combatStep(dt: number) {
       else sound?.hit(tg.base === dummy.base ? 'wood' : 'metal', a!.heavy, 0.9, where.pan);
       const dir = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
       tg.hit(dir.clone());
-      if (tg.foe?.blocked) {
+      const blocked = !!tg.foe?.blocked;
+      if (blocked) {
         // On the shield.
-        tg.foe.blocked = false;
+        tg.foe!.blocked = false;
         sound?.parry();
       }
       // The burst on the target's surface, on the hero's side.
-      hitAt.set(tg.base.x - dir.x * r, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.8), tg.base.z - dir.z * r);
-      burst.emit(hitAt, dir.multiplyScalar(-0.3), deep ? 44 : a!.heavy ? 30 : 16);
+      // (Where the blade met him, if it did; it shows past the hero's shoulder.)
+      const side = new THREE.Vector3(hitAt.x - tg.base.x, 0, hitAt.z - tg.base.z).addScaledVector(dir, -0.12);
+      if (side.lengthSq() > 1 || side.lengthSq() < 1e-4) side.copy(dir).negate();
+      side.setLength(r * 0.8);
+      hitAt.set(tg.base.x + side.x, THREE.MathUtils.clamp(hitAt.y, tg.base.y + 0.8, tg.base.y + 1.4 * (tg.foe?.kind.scale ?? 1.2)), tg.base.z + side.z);
+      const hard = deep ? 1.6 : a!.heavy ? 1 : 0.6;
+      if (blocked) {
+        hitAt.addScaledVector(dir, -0.3);
+        const back = dir.clone().multiplyScalar(-0.5);
+        fx.sparks(hitAt, back, 26 * hard, 0.9);
+        fx.flash(hitAt, 0.8, 0.7);
+        if (tg.foe!.kind.tall) fx.splinters(hitAt, back, 12 * hard);
+      } else if (a!.strike || a!.bare) {
+        // A fist or a boot: only what it knocks off him.
+        fx.dust(hitAt, 3, 0.35, 0.7, undefined, 0.15);
+        if (tg.foe?.kind.flesh === 'cinder') fx.embers(hitAt, dir, 8);
+      } else {
+        // It flies the way the blade was going.
+        const cut = sweepNow[SWEEP_K.length - 1].clone().sub(sweepPrev[SWEEP_K.length - 1]);
+        if (cut.lengthSq() < 1e-6) cut.copy(dir);
+        cut.normalize().multiplyScalar(0.75).addScaledVector(dir, 0.4);
+        cut.y *= 0.5;
+        fx.wound(tg.foe?.kind.flesh ?? 'wood', hitAt, cut, hard);
+        // Iron under the blade.
+        if (tg.foe?.kind.shield) fx.sparks(hitAt, cut.multiplyScalar(0.6), 8 * hard, 0.6);
+      }
       hitStop = Math.max(hitStop, deep ? 0.2 : a!.heavy ? 0.12 : 0.07);
       player.shake = a!.heavy ? 0.09 : 0.04;
     }
@@ -731,6 +840,8 @@ function combatStep(dt: number) {
   hadBlade = true;
 
   enemyStep(dt);
+  dustStep(dt);
+  streaks.draw();
   soundStep(dt);
 
   const f = Math.max(0, c.stamina) / c.staminaMax;
