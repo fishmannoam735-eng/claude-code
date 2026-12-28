@@ -721,7 +721,7 @@ function strike(e: Enemy) {
       const turned = !e.kicking && player.parries(e.pos);
       const hurt = !turned && player.hurt(dmg, e.pos);
       e.landed(hurt);
-      if (hurt && e.kicking) player.combat.spend(35);
+      if (hurt && e.kicking) player.combat.spend(24);
       if (turned) {
         player.combat.parried();
         e.parried();

@@ -245,18 +245,7 @@ body.touch #hint { bottom: auto; top: 44%; max-width: 34vw; }
   width: 100%;
   background: linear-gradient(#a9c46a, #6f8a3c);
 }
-/* Out of breath: the bar turns until he can fight again (the mark shows how much that takes). */
-#stamina::after {
-  content: '';
-  position: absolute;
-  left: 40%;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.6);
-  opacity: 0;
-}
-#stamina.empty::after { opacity: 1; }
+/* Out of breath: the bar turns until it begins to fill again. */
 #stamina.empty { border-color: #e0574a; }
 #stamina.empty #stamina-fill { background: linear-gradient(#b8603a, #7a3018); }
 #stamina.refused { animation: refused 0.35s; }

@@ -269,21 +269,23 @@ ATTACKS.push(
 );
 
 const STAMINA_MAX = 100;
+/** The share of a move's cost he really pays. */
+const EFFORT = 0.68;
 /** How long a press is remembered (seconds): while an attack runs, and otherwise. */
 const BUFFER_HELD = 1.2;
 const BUFFER = 0.6;
 /** Stamina comes back this fast (per second), after a short pause. */
 const REGEN = 38;
-const REGEN_DELAY = 0.7;
+const REGEN_DELAY = 0.6;
 /**
  * Out of breath: once his stamina is spent he can only walk. No attack, no
- * parry, no roll and no running until this much of it is back.
+ * parry, no roll and no running for a moment after that last move; as soon as
+ * it begins to come back he can do anything again. A press this long before
+ * that moment (seconds) is kept for it.
  */
-const BREATH = 40;
-/** It comes back slower then. */
-const REGEN_WINDED = 20;
+const EAGER = 0.3;
 /** Running costs this much a second while someone is fighting him. */
-const RUN_COST = 11;
+const RUN_COST = 7;
 
 export type Press = 'light' | 'heavy' | 'roll' | 'parry' | 'kick' | null;
 
@@ -383,11 +385,10 @@ export class Combat {
   }
 
   update(dt: number, press: Press) {
-    if (press && this.winded) {
+    if (press && this.winded && (this.busy || this.sinceSpend < REGEN_DELAY - EAGER)) {
       this.refused = true;
       press = null;
     }
-    if (this.winded) this.buffered = null;
     if (press) {
       this.buffered = press;
       this.bufferAge = 0;
@@ -413,16 +414,17 @@ export class Combat {
     // Start the next swing if one is wanted and allowed now.
     if (this.buffered) {
       const next = this.pick(this.buffered);
-      if (next >= 0 && this.stamina > 0) {
+      if (next >= 0 && this.stamina > 0 && !this.winded) {
         this.start(next);
         this.buffered = null;
       }
     }
 
-    this.sinceSpend += dt;
+    // (Spent, he must first finish what he is doing.)
+    if (!this.winded || !this.busy) this.sinceSpend += dt;
     if (this.running && this.hunted && !this.attack) this.spend(RUN_COST * dt);
-    else if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + (this.winded ? REGEN_WINDED : REGEN) * dt);
-    if (this.winded && this.stamina >= BREATH) this.winded = false;
+    else if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + REGEN * dt);
+    if (this.stamina > 0) this.winded = false;
   }
 
   /** Use up breath; at nothing he is winded. */
@@ -430,7 +432,10 @@ export class Combat {
     if (n <= 0) return;
     this.stamina = Math.max(0, this.stamina - n);
     this.sinceSpend = 0;
-    if (this.stamina <= 0) this.winded = true;
+    if (this.stamina <= 0) {
+      this.winded = true;
+      this.buffered = null;
+    }
   }
 
   /** The attack this press starts now, or -1 if it must wait. */
@@ -464,7 +469,7 @@ export class Combat {
     this.reach = 0;
     // The last of it is enough for one more move, but that one leaves him winded.
     this.sinceSpend = 0;
-    this.spend(ATTACKS[i].cost);
+    this.spend(ATTACKS[i].cost * EFFORT);
   }
 
   /**
