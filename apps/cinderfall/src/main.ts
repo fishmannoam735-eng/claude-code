@@ -588,7 +588,7 @@ let heroSerial = -1;
 let heroRolled = 0;
 let heroDown = false;
 let scraped = 0;
-const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean; scrape: number }>();
+const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean; scrape: number; slid: number; up: boolean }>();
 function dustStep(dt: number) {
   const c = player.combat;
   const hero = player.heroAnimation!;
@@ -617,12 +617,39 @@ function dustStep(dt: number) {
   scraped = Math.max(0, scraped - dt);
   for (const e of level.enemies) {
     let m = down.get(e);
-    if (!m) down.set(e, (m = { steps: e.steps, fell: false, gone: false, scrape: -1 }));
+    if (!m) down.set(e, (m = { steps: e.steps, fell: false, gone: false, scrape: -1, slid: -1, up: false }));
     if (!e.root.visible) continue;
     const size = e.kind.scale;
     if (e.steps !== m.steps) {
       m.steps = e.steps;
       if (e.kind.boss || e.kind.tall) fx.dust(groundAt.copy(e.pos), 1, 0.4 * size, 0.3);
+    }
+    if (e.gliding > 5.5 && !e.airborne) {
+      // Sliding: the ground is torn up behind her, and burns.
+      const back = new THREE.Vector3(-Math.sin(e.facing), 0, -Math.cos(e.facing));
+      groundAt.copy(e.pos).addScaledVector(back, 0.3).y += 0.05;
+      fx.dust(groundAt, 1.2, 0.55, 0.7);
+      fx.embers(groundAt, back.clone().setY(0.35), 3, 0.7, 0.9);
+      fx.sparks(groundAt, back.setY(0.3), 1.5, 0.6);
+      if (m.slid !== e.swings) {
+        m.slid = e.swings;
+        const at = placed(e.pos);
+        sound?.ground(at.gain, at.pan);
+      }
+    }
+    // Off the ground, and down again.
+    const up = e.airborne;
+    if (up !== m.up) {
+      m.up = up;
+      if (e.alive) {
+        fx.dust(groundAt.copy(e.pos), up ? 6 : 12, (up ? 0.6 : 0.85) * size, up ? 1 : 1.8);
+        if (!up) {
+          fx.embers(groundAt.setY(e.pos.y + 0.1), new THREE.Vector3(0, 0.5, 0), 26, 1.6, 1.2);
+          const at = placed(e.pos);
+          sound?.ground(at.gain * size, at.pan);
+          player.shake = Math.max(player.shake, 0.06 * at.gain);
+        }
+      }
     }
     if (e.alive) m.fell = m.gone = false;
     else if (!m.fell && e.middle < 0.42 * size) {

@@ -53,6 +53,33 @@ interface Move {
 }
 type Swing = keyof typeof SWINGS;
 
+/**
+ * How the boss carries herself to the hero in a wind-up: from when to when in
+ * the clip, once for each cut, and how fast at most (metres a second). In the
+ * leap that is while she is in the air, in `dash` and `attack` a long slide,
+ * blade trailing; for the rest a stride or two. She makes for where he will
+ * be, and is committed a moment before the blow: walking or running does not
+ * take him out of it, a roll at the right time does.
+ */
+const GLIDES: Partial<Record<Swing, [number, number, number][]>> = {
+  slash: [[0.12, 0.57, 7]],
+  cut: [[0.25, 0.77, 7]],
+  rise: [[0.1, 0.53, 7]],
+  spin: [[0.55, 1.33, 6.5]],
+  kick: [[0.08, 0.47, 7]],
+  // (Not for the second: whoever rolls through the first is out of its way.)
+  combo: [[0.12, 0.63, 7], [1.7, 2.33, 7]],
+  dash: [[0.08, 0.53, 11]],
+  attack: [[0.2, 0.74, 11], [1.0, 1.34, 7]],
+  leap: [[0.42, 1.14, 10]],
+};
+/** The ones for closing a long way: these she draws out rather than fall short. */
+const FAR = new Set<Swing>(['dash', 'attack', 'leap']);
+/** From where her blade meets him, centre to centre. */
+const STRIKE = 1.68;
+/** She stops following him this long before the blow (seconds). */
+const COMMIT = 0.12;
+
 /** What sets one kind of enemy apart from another. */
 export interface Kind {
   name: string;
@@ -63,6 +90,8 @@ export interface Kind {
   strings: [Swing[], number][];
   /** More of them once he burns. */
   roused?: [Swing[], number][];
+  /** Instead of strings: single moves, how fond of each, and from how near to how far (metres). Three or four on end, whatever the distance calls for, then a rest. */
+  moves?: { s: Swing; fond: number; near: number; far: number; roused?: boolean }[];
   /** How readily he raises his shield between attacks (0: never). */
   wary: number;
   /** What his blows cost against the figures above. */
@@ -116,10 +145,15 @@ export const KINDS = {
     see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, poise: 0,
   },
   boss: {
-    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.85, wary: 0,
-    strings: [[['slash', 'cut'], 2], [['cut'], 1], [['rise', 'spin'], 1.2], [['combo'], 1.6], [['spin'], 1.2], [['kick', 'slash'], 1], [['leap'], 1], [['dash', 'rise'], 1.2]],
-    roused: [[['quake'], 2], [['slash', 'cut', 'quake'], 1.4], [['dash', 'cut', 'spin'], 1.4], [['leap', 'quake'], 1]],
-    rest: [1.5, 1.2],
+    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.72, wary: 0,
+    strings: [],
+    moves: [
+      { s: 'slash', fond: 2, near: 0, far: 4.2 }, { s: 'cut', fond: 2, near: 0, far: 4.6 }, { s: 'rise', fond: 1.6, near: 0, far: 4.2 },
+      { s: 'spin', fond: 1.2, near: 0, far: 5 }, { s: 'kick', fond: 0.8, near: 0, far: 3.4 }, { s: 'combo', fond: 1, near: 0, far: 3.8 },
+      { s: 'dash', fond: 2, near: 3, far: 8 }, { s: 'attack', fond: 2.4, near: 3.8, far: 11 }, { s: 'leap', fond: 2.4, near: 4.5, far: 13 },
+      { s: 'quake', fond: 2.2, near: 0, far: 3, roused: true },
+    ],
+    rest: [2.6, 1.0],
     see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
@@ -148,6 +182,8 @@ type State = 'guard' | 'chase' | 'swing' | 'stagger' | 'dead' | 'return' | 'rous
 /** What he needs to know of the hero each frame. */
 export interface Target {
   pos: THREE.Vector3;
+  /** How he is walking or running (x, z; metres a second). */
+  vel?: THREE.Vector2;
   alive: boolean;
 }
 
@@ -554,7 +590,7 @@ export class Enemy {
         model.getObjectByName(n)?.getObjectByName(src.blade.bone)?.scale.setScalar(1 / k.hands);
       }
     this.dress(model);
-    if (k.gait === 'lurch')
+    if (k.gait === 'lurch' || k.moves)
       for (const n of ['mixamorigSpine', 'mixamorigNeck']) {
         const bone = model.getObjectByName(n)!;
         this.loose.push({ bone, was: bone.quaternion.clone() });
@@ -647,6 +683,8 @@ export class Enemy {
     this.pace.set(0, 0);
     this.running = false;
     this.stuck = this.roundFor = 0;
+    this.left = this.hop = this.gliding = 0;
+    this.weary = false;
     this.blend(99);
     this.sync();
   }
@@ -718,6 +756,90 @@ export class Enemy {
   /** A kick, not a cut: no blade to meet, and it takes his breath. */
   get kicking() {
     return this.state === 'swing' && !!(SWINGS[this.swing] as Move).foot;
+  }
+
+  /** How many moves are left before she rests, and whether she is resting. */
+  private left = 0;
+  private weary = false;
+  /** Carrying herself to him: how fast (metres a second), towards where, and how much higher than the clip a long leap goes. */
+  gliding = 0;
+  private glide = new THREE.Vector2();
+  private aimAt = new THREE.Vector2();
+  private hop = 0;
+  private hopTop = 0;
+
+  /** In the leap, and in it off the ground. */
+  private get leaping() {
+    return this.state === 'swing' && this.swing === 'leap';
+  }
+  get airborne() {
+    return this.leaping && this.t > 0.5 && this.t < 1.2;
+  }
+
+  /** Sets her course for the cut to come. Returns the pace her clip should go at: slower, if there is far to go. */
+  private steer(hero: Target, quick: number, dt: number) {
+    this.gliding = 0;
+    this.glide.set(0, 0);
+    this.hop = 0;
+    if (!this.kind.moves || this.state !== 'swing' || !this.current) return 1;
+    const g = GLIDES[this.swing]?.find(([a, b]) => this.t >= a && this.t < b);
+    if (!g) return 1;
+    const [from, to, fastest] = g;
+    const time = to - this.t;
+    const far = FAR.has(this.swing) && from < 0.9;
+    if (time > COMMIT || !this.aimAt.lengthSq()) {
+      const ahead = (time + 0.05) / quick;
+      const x = hero.pos.x + (hero.vel?.x ?? 0) * ahead;
+      const z = hero.pos.z + (hero.vel?.y ?? 0) * ahead;
+      const dx = x - this.pos.x;
+      const dz = z - this.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.aimAt.set(x - (dx / d) * STRIKE, z - (dz / d) * STRIKE);
+      if (d > 0.5) this.turnTo(Math.atan2(dx, dz), 8, dt);
+    }
+    // What the clip itself will do of that way.
+    const own = new THREE.Vector2();
+    const tr = this.src.travel[this.swing];
+    if (tr) {
+      const d = this.travelOf(tr, to).clone().sub(this.travelAt).multiplyScalar(this.kind.scale);
+      const c = Math.cos(this.facing);
+      const s = Math.sin(this.facing);
+      own.set(d.x * c + d.y * s, -d.x * s + d.y * c);
+    }
+    const v = this.glide.set(this.aimAt.x - this.pos.x, this.aimAt.y - this.pos.z).sub(own);
+    // (Nearer than she needs to be, she does not slip back.)
+    if (!tr && v.x * Math.sin(this.facing) + v.y * Math.cos(this.facing) < 0) v.set(0, 0);
+    if (this.leaping) {
+      if (!this.hopTop) this.hopTop = THREE.MathUtils.clamp(v.length() * 0.16, 0.01, 0.95);
+      this.hop = this.hopTop * Math.sin((Math.PI * (this.t - from)) / (to - from));
+    }
+    v.divideScalar(Math.max(time, 0.02));
+    const pace = far ? THREE.MathUtils.clamp(fastest / (v.length() || 1), 0.5, 1) : 1;
+    v.clampLength(0, fastest / pace);
+    this.gliding = v.length() * pace * quick;
+    return pace;
+  }
+
+  /** The next move, for how far off he is; not the same again if there is another. */
+  private pickMove(dist: number): Swing | null {
+    let sum = 0;
+    let pick: Swing | null = null;
+    for (const m of this.kind.moves!) {
+      if (dist < m.near || dist > m.far || (m.roused && !this.roused)) continue;
+      const w = m.s === this.swing ? m.fond * 0.08 : m.fond;
+      sum += w;
+      if (Math.random() * sum < w) pick = m.s;
+    }
+    return pick;
+  }
+
+  /** On with the next of three or four. */
+  private go(s: Swing) {
+    if (this.left <= 0) this.left = 3 + (Math.random() < 0.5 ? 1 : 0);
+    // (The long one of three cuts counts for two.)
+    this.left = Math.max(0, this.left - (s === 'combo' ? 2 : 1));
+    this.weary = false;
+    this.startSwing(s);
   }
 
   /** Reaches further, straight ahead, than the blade's own path shows (metres). */
@@ -805,6 +927,8 @@ export class Enemy {
       if (!this.roused && this.hp <= this.maxHp / 2) {
         this.roused = true;
         this.state = 'rouse';
+        this.left = 0;
+        this.weary = false;
         this.t = 0;
         this.play('rouse');
         return false;
@@ -818,6 +942,7 @@ export class Enemy {
       this.state = 'stagger';
       this.t = 0;
       this.staggerFor = 0.95;
+      this.left = 0;
       this.play('impact', 0.7);
       this.cooldown = Math.max(this.cooldown, 0.3);
       return false;
@@ -852,6 +977,7 @@ export class Enemy {
     this.t = 0;
     this.broken = true;
     this.staggerFor = OPEN_FOR;
+    this.left = 0;
     this.play('impact', 0.4);
     this.cooldown = Math.max(this.cooldown, 0.6);
   }
@@ -871,10 +997,12 @@ export class Enemy {
     if (far > SHOW && this.state === 'guard') return;
     if (this.state === 'dead' && this.deadFor > 11) return;
     // Burning, everything he does is quicker.
-    dt *= this.roused && this.state !== 'rouse' ? 1.16 : 1;
+    const quick = this.roused && this.state !== 'rouse' ? 1.16 : 1;
+    dt *= quick;
     // Now and then he holds a wind-up a moment too long: a roll made at the
     // first sign of it comes too soon.
     if (this.held && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] - 0.18) dt *= 0.62;
+    dt *= this.steer(hero, quick, dt);
     this.t += dt;
     this.poiseLeft = Math.min(this.kind.poise, this.poiseLeft + dt * 9);
     this.burnT.value += dt;
@@ -920,6 +1048,20 @@ export class Enemy {
           this.state = 'return';
           break;
         }
+        if (this.kind.moves) {
+          if (this.cooldown <= 0) this.weary = false;
+          this.turnTo(toHero, this.weary ? 1.6 : 6, dt);
+          const s = this.cooldown <= 0 && Math.abs(angleDiff(this.facing, toHero)) < 0.9 ? this.pickMove(dist) : null;
+          if (s) {
+            this.go(s);
+            break;
+          }
+          // Spent, she stands and gets her breath back; else she comes on, at a run if he is far.
+          this.running = !this.weary && (this.running ? dist > 3.6 : dist > 4.6);
+          const near = 1.7 * this.kind.scale;
+          ahead = this.weary ? (this.cooldown < 0.7 ? THREE.MathUtils.clamp((dist - near) * 2, 0, WALK) : 0) : THREE.MathUtils.clamp((dist - near) * 2.4, -1, this.running ? RUN : WALK * 1.25);
+          break;
+        }
         this.turnTo(toHero, 6, dt);
         const facingHim = Math.abs(angleDiff(this.facing, toHero)) < 0.5;
         if (this.cooldown <= 0 && facingHim) {
@@ -962,7 +1104,18 @@ export class Enemy {
         // Tracks the hero through the wind-up, then is committed.
         const move: Move = SWINGS[this.swing];
         const hits = move.hits;
-        if (this.t < hits[0][0] - 0.2) this.turnTo(toHero, 4, dt);
+        const over = this.t > hits[hits.length - 1][1] + (this.swing === 'leap' ? 0.4 : 0.14);
+        if (this.kind.moves && over && this.left > 0 && hero.alive) {
+          // Straight on into whatever the distance calls for now.
+          const s = this.pickMove(dist);
+          if (s) {
+            this.go(s);
+            break;
+          }
+        }
+        if (this.kind.moves && this.gliding) {
+          // (Steered already.)
+        } else if (this.t < hits[0][0] - 0.2) this.turnTo(toHero, 4, dt);
         // Between the cuts of a long one he follows him a little.
         else if (hits.length > 2 && !hits.some(([a, b]) => this.t > a - 0.15 && this.t < b)) this.turnTo(toHero, 0.7, dt);
         if (move.area && this.t >= hits[0][0] && this.t - dt < hits[0][0]) this.erupted = true;
@@ -1027,6 +1180,7 @@ export class Enemy {
       step.x += d.x * c + d.y * s;
       step.y += -d.x * s + d.y * c;
     }
+    step.addScaledVector(this.glide, dt);
     step.addScaledVector(this.shove, dt);
     this.shove.multiplyScalar(Math.exp(-dt * SHOVE_DECAY));
     const next = { x: this.pos.x + step.x, z: this.pos.z + step.y };
@@ -1066,12 +1220,20 @@ export class Enemy {
   /** A dead man's walk: bent forward, rolling over each step, his head hanging to one side. */
   private lurch(dt: number, planted: number) {
     if (!this.loose.length) return;
-    this.slack += ((planted && this.alive ? 1 : 0) - this.slack) * (1 - Math.exp(-dt * 6));
+    const spent = !!this.kind.moves;
+    this.slack += ((planted && this.alive && (!spent || this.weary) ? 1 : 0) - this.slack) * (1 - Math.exp(-dt * (spent ? 3.5 : 6)));
     for (const b of this.loose) b.was.copy(b.bone.quaternion);
     if (this.slack < 0.01) return;
     const go = Math.min(1, this.pace.length() / 1.2);
     const roll = Math.sin(this.stride * Math.PI * 2);
     const [spine, neck] = this.loose;
+    if (spent) {
+      // Bowed over, breathing hard.
+      const breath = Math.sin(this.burnT.value * 4.6);
+      spine.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set((0.3 + 0.06 * breath) * this.slack, 0, 0)));
+      neck.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set((0.22 - 0.05 * breath) * this.slack, 0, 0)));
+      return;
+    }
     spine.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set((0.13 + 0.05 * go * Math.abs(roll)) * this.slack, 0, 0.15 * go * roll * this.slack)));
     neck.bone.quaternion.premultiply(_turn.setFromEuler(_bend.set(0.06 * this.slack, 0, (0.28 - 0.12 * go * roll) * this.slack)));
   }
@@ -1089,6 +1251,8 @@ export class Enemy {
     this.swing = s;
     this.swingHit = SWINGS[this.swing].hits.map(() => false);
     this.t = 0;
+    this.aimAt.set(0, 0);
+    this.hopTop = 0;
     this.swings++;
     this.guardFor = 0;
     this.held = Math.random() < 0.2;
@@ -1100,8 +1264,14 @@ export class Enemy {
     this.queue.length = 0;
     this.current = null;
     this.sideFor = 0;
+    if (this.kind.moves && this.left > 0) {
+      // (Not done with him: he is only out of reach.)
+      this.cooldown = 0;
+      return;
+    }
+    this.weary = !!this.kind.moves;
     const [least, more] = this.kind.rest;
-    this.cooldown = (least + Math.random() * more) * (this.roused ? 0.45 : 1);
+    this.cooldown = (least + Math.random() * more) * (!this.roused ? 1 : this.kind.moves ? 0.8 : 0.45);
   }
 
   /** Attacks that suit this distance, picked by how fond of them he is; not the same again if he can help it. */
@@ -1206,7 +1376,7 @@ export class Enemy {
   }
 
   private sync() {
-    this.root.position.copy(this.pos);
+    this.root.position.copy(this.pos).y += this.hop;
     this.root.rotation.y = this.facing;
   }
 }
