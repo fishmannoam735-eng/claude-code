@@ -67,10 +67,8 @@ const GLIDES: Partial<Record<Swing, [number, number, number][]>> = {
   rise: [[0.1, 0.53, 7]],
   spin: [[0.55, 1.33, 6.5]],
   kick: [[0.08, 0.47, 7]],
-  // (Not for the second: whoever rolls through the first is out of its way.)
-  combo: [[0.12, 0.63, 7], [1.7, 2.33, 7]],
   dash: [[0.08, 0.53, 11]],
-  attack: [[0.2, 0.74, 11], [1.0, 1.34, 7]],
+  attack: [[0.2, 0.74, 11]],
   leap: [[0.42, 1.14, 10]],
 };
 /** The ones for closing a long way: these she draws out rather than fall short. */
@@ -78,7 +76,13 @@ const FAR = new Set<Swing>(['dash', 'attack', 'leap']);
 /** From where her blade meets him, centre to centre. */
 const STRIKE = 1.68;
 /** She stops following him this long before the blow (seconds). */
-const COMMIT = 0.12;
+const COMMIT = 0.16;
+/** Her wind-ups are drawn out by this much, to be seen coming. */
+const WIND_UP = 0.85;
+/** Between one slash and the next, on her feet and watching him: at least this long, and up to so much more (seconds). */
+const PAUSE = [0.5, 0.4];
+/** Stopped in the middle of it by a blow or a parry, she needs this long before she begins again. */
+const REGAIN = 1.8;
 
 /** What sets one kind of enemy apart from another. */
 export interface Kind {
@@ -90,7 +94,7 @@ export interface Kind {
   strings: [Swing[], number][];
   /** More of them once he burns. */
   roused?: [Swing[], number][];
-  /** Instead of strings: single moves, how fond of each, and from how near to how far (metres). Three or four on end, whatever the distance calls for, then a rest. */
+  /** Instead of strings: single moves, how fond of each, and from how near to how far (metres). Two or three, one slash each, a pause after every one, then a rest. */
   moves?: { s: Swing; fond: number; near: number; far: number; roused?: boolean }[];
   /** How readily he raises his shield between attacks (0: never). */
   wary: number;
@@ -145,15 +149,15 @@ export const KINDS = {
     see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, poise: 0,
   },
   boss: {
-    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.72, wary: 0,
+    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.6, wary: 0,
     strings: [],
     moves: [
       { s: 'slash', fond: 2, near: 0, far: 4.2 }, { s: 'cut', fond: 2, near: 0, far: 4.6 }, { s: 'rise', fond: 1.6, near: 0, far: 4.2 },
-      { s: 'spin', fond: 1.2, near: 0, far: 5 }, { s: 'kick', fond: 0.8, near: 0, far: 3.4 }, { s: 'combo', fond: 1, near: 0, far: 3.8 },
+      { s: 'spin', fond: 1.2, near: 0, far: 5 }, { s: 'kick', fond: 0.8, near: 0, far: 3.4 },
       { s: 'dash', fond: 2, near: 3, far: 8 }, { s: 'attack', fond: 2.4, near: 3.8, far: 11 }, { s: 'leap', fond: 2.4, near: 4.5, far: 13 },
       { s: 'quake', fond: 2.2, near: 0, far: 3, roused: true },
     ],
-    rest: [2.6, 1.0],
+    rest: [3.4, 1.0],
     see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
@@ -833,11 +837,10 @@ export class Enemy {
     return pick;
   }
 
-  /** On with the next of three or four. */
+  /** On with the next of two or three. */
   private go(s: Swing) {
-    if (this.left <= 0) this.left = 3 + (Math.random() < 0.5 ? 1 : 0);
-    // (The long one of three cuts counts for two.)
-    this.left = Math.max(0, this.left - (s === 'combo' ? 2 : 1));
+    if (this.left <= 0) this.left = Math.random() < 0.35 ? 2 : 3;
+    this.left--;
     this.weary = false;
     this.startSwing(s);
   }
@@ -1002,7 +1005,9 @@ export class Enemy {
     // Now and then he holds a wind-up a moment too long: a roll made at the
     // first sign of it comes too soon.
     if (this.held && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] - 0.18) dt *= 0.62;
-    dt *= this.steer(hero, quick, dt);
+    const windUp = this.kind.moves && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] ? WIND_UP : 1;
+    dt *= windUp;
+    dt *= this.steer(hero, quick * windUp, dt);
     this.t += dt;
     this.poiseLeft = Math.min(this.kind.poise, this.poiseLeft + dt * 9);
     this.burnT.value += dt;
@@ -1104,15 +1109,6 @@ export class Enemy {
         // Tracks the hero through the wind-up, then is committed.
         const move: Move = SWINGS[this.swing];
         const hits = move.hits;
-        const over = this.t > hits[hits.length - 1][1] + (this.swing === 'leap' ? 0.4 : 0.14);
-        if (this.kind.moves && over && this.left > 0 && hero.alive) {
-          // Straight on into whatever the distance calls for now.
-          const s = this.pickMove(dist);
-          if (s) {
-            this.go(s);
-            break;
-          }
-        }
         if (this.kind.moves && this.gliding) {
           // (Steered already.)
         } else if (this.t < hits[0][0] - 0.2) this.turnTo(toHero, 4, dt);
@@ -1128,14 +1124,16 @@ export class Enemy {
           else this.queue.length = 0;
         }
         const a = this.current;
-        if (a && this.t >= a.getClip().duration - 0.22) this.endSwing();
+        // (Of the slide's two cuts the boss makes only the first.)
+        if (a && this.t >= (this.kind.moves && this.swing === 'attack' ? 1.15 : a.getClip().duration - 0.22)) this.endSwing();
         break;
       }
       case 'stagger':
         if (this.t > this.staggerFor) {
           this.current = null;
           this.state = 'chase';
-          this.cooldown = Math.max(this.cooldown, 0.35);
+          this.weary = !!this.kind.moves;
+          this.cooldown = Math.max(this.cooldown, this.kind.moves ? REGAIN : 0.35);
         }
         break;
       case 'dead':
@@ -1146,7 +1144,7 @@ export class Enemy {
         const a = this.current;
         if (a && this.t >= a.getClip().duration - 0.05) {
           this.state = 'chase';
-          this.cooldown = 0.2;
+          this.cooldown = 1.2;
         }
         break;
       }
@@ -1255,7 +1253,7 @@ export class Enemy {
     this.hopTop = 0;
     this.swings++;
     this.guardFor = 0;
-    this.held = Math.random() < 0.2;
+    this.held = !this.kind.moves && Math.random() < 0.2;
     this.play(s);
   }
 
@@ -1265,13 +1263,13 @@ export class Enemy {
     this.current = null;
     this.sideFor = 0;
     if (this.kind.moves && this.left > 0) {
-      // (Not done with him: he is only out of reach.)
-      this.cooldown = 0;
+      // (Not done with him yet.)
+      this.cooldown = PAUSE[0] + Math.random() * PAUSE[1];
       return;
     }
     this.weary = !!this.kind.moves;
     const [least, more] = this.kind.rest;
-    this.cooldown = (least + Math.random() * more) * (!this.roused ? 1 : this.kind.moves ? 0.8 : 0.45);
+    this.cooldown = (least + Math.random() * more) * (!this.roused ? 1 : this.kind.moves ? 0.9 : 0.45);
   }
 
   /** Attacks that suit this distance, picked by how fond of them he is; not the same again if he can help it. */
