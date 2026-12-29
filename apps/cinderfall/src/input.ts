@@ -153,7 +153,7 @@ export class Input {
 
   private bindTouch() {
     const opts = { passive: false } as AddEventListenerOptions;
-    const half = () => innerWidth * 0.45;
+    const half = () => this.canvas.clientWidth * 0.45;
     this.canvas.addEventListener(
       'touchstart',
       (e) => {

@@ -40,7 +40,24 @@ const renderer = new THREE.WebGLRenderer({
 });
 let pixelRatio = Math.min(devicePixelRatio, q.pixelRatio);
 renderer.setPixelRatio(pixelRatio);
-renderer.setSize(innerWidth, innerHeight);
+/**
+ * The size the picture is drawn at, in page pixels: the canvas's own size on
+ * the page, which the style sheet keeps at the whole screen. (Not the
+ * window's innerWidth: when an iPhone is turned, 'resize' can come while that
+ * still holds the old size, and the game stayed as narrow as the upright
+ * phone.)
+ */
+const view = { w: 0, h: 0 };
+function measureView() {
+  const w = canvas.clientWidth || innerWidth;
+  const h = canvas.clientHeight || innerHeight;
+  if (w === view.w && h === view.h) return false;
+  view.w = w;
+  view.h = h;
+  renderer.setSize(w, h, false);
+  return true;
+}
+measureView();
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -50,7 +67,7 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(FOG_COLOR, q.fogDensity);
-const camera = new THREE.PerspectiveCamera(touch ? 62 : 55, innerWidth / innerHeight, 0.1, 1400);
+const camera = new THREE.PerspectiveCamera(touch ? 62 : 55, view.w / view.h, 0.1, 1400);
 
 // ---------------------------------------------------------------- loading
 
@@ -314,7 +331,7 @@ function adapt(fps: number) {
 function setRatio(r: number) {
   pixelRatio = r;
   renderer.setPixelRatio(r);
-  post?.setSize(innerWidth, innerHeight);
+  post?.setSize(view.w, view.h);
 }
 
 // Combat feedback.
@@ -776,7 +793,7 @@ function bars() {
     }
     n++;
     b.style.display = '';
-    b.style.transform = `translate(${((onScreen.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - onScreen.y * 0.5) * innerHeight).toFixed(1)}px)`;
+    b.style.transform = `translate(${((onScreen.x * 0.5 + 0.5) * view.w).toFixed(1)}px, ${((0.5 - onScreen.y * 0.5) * view.h).toFixed(1)}px)`;
     (b.firstChild as HTMLElement).style.width = `${((e.hp / e.maxHp) * 100).toFixed(1)}%`;
   }
   for (; n < foeBars.length; n++) foeBars[n].style.display = 'none';
@@ -913,6 +930,7 @@ function combatStep(dt: number) {
   }
 }
 
+let sinceFit = 1;
 /** Stops the game's own clock (the automated checks drive it themselves). */
 let paused = false;
 /** One step of play. */
@@ -925,6 +943,11 @@ function play(dt: number, from: Input) {
 function frame(now: number) {
   requestAnimationFrame(frame);
   const realDt = (now - last) / 1000;
+  // Has the screen been turned? Asked now and then, whether or not we were told.
+  if ((sinceFit += realDt) > 0.2) {
+    sinceFit = 0;
+    fitView();
+  }
   let dt = Math.min(realDt, 0.05);
   // Hit-stop: the world almost freezes for a moment when a blow lands.
   if (hitStop > 0) {
@@ -1026,12 +1049,13 @@ function begin() {
 
 startBtn.addEventListener('click', begin, { once: true });
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+function fitView() {
+  if (!measureView()) return;
+  camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-  post?.setSize(innerWidth, innerHeight);
-});
+  post?.setSize(view.w, view.h);
+}
+addEventListener('resize', fitView);
 
 load().catch((e) => {
   console.error(e);
