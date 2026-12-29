@@ -516,6 +516,11 @@ function soundStep(dt: number) {
   const f = site.nearFire;
   const fireAt = f.d < 20 ? placed(f.p) : { gain: 0, pan: 0 };
   s?.ambience(dt, { gain: Math.min(1, 3.2 / Math.max(f.d, 1)) ** 1.5 * (f.d < 20 ? 1 : 0), pan: fireAt.pan }, level.inside);
+  if (!s) return;
+  const boss = level.boss;
+  const mood = !player.alive ? 'dead' : level.inside && boss?.alive ? 'queen' : level.inside ? 'quiet' : level.enemies.some((e) => e !== boss && e.engaged && e.alive) ? 'fight' : 'ruins';
+  if (boss?.alive && !level.inside && player.pos.distanceTo(boss.pos) < 45) s.music.near();
+  s.music.update(dt, mood, !!boss?.roused && boss.alive);
 }
 
 const bannerEl = $('banner');

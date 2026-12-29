@@ -34,3 +34,9 @@ triangles.
 | Rocks, dead wood, wreckage | Photo-scanned models from Poly Haven (CC0): namaqualand_cliff_01, rock_face_01, boulder_01, namaqualand_boulder_02, namaqualand_boulder_03, namaqualand_boulder_05, dead_tree_trunk_02, dry_branches_medium_01, wooden_barrels_01, gothic_statue, kite_shield, large_castle_door. Made light by `tools/bake-scans.py` (66,000 triangles down to 900 for a boulder, the detail kept in one shared picture): `public/models/scans.json`, `public/photo/scans_*.jpg`. |
 | World | The rest (terrain, ruins laid stone by stone in `src/ruins.ts`, graves, trees, chains) is generated in code from fixed seeds. |
 | Font | Cinzel (SIL Open Font License), `src/assets/cinzel-latin.woff2`. |
+
+## Music
+
+Our own, written as a score in `tools/bake-music.py` and played by the
+MuseScore General SoundFont (MIT licence, parts CC0). `src/music.ts` chooses
+the piece for the moment.

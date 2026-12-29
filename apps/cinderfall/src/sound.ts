@@ -2,6 +2,8 @@
 // several laid over one another for each event and never twice the same, with
 // a little of the ruins' echo; and a few soft tones for magic.
 
+import { Music } from './music';
+
 /** What a blade finds when it lands. */
 export type Struck = 'bone' | 'flesh' | 'armour' | 'cinder' | 'wood';
 /** Whose voice. */
@@ -55,6 +57,7 @@ export class Sound {
   private loops = new Map<string, Loop>();
   private busy = 0;
   private spoke = new WeakMap<object, number>();
+  readonly music: Music;
   /** The recordings are in and decoded. */
   readonly ready: Promise<void>;
 
@@ -89,6 +92,7 @@ export class Sound {
     this.echo = ctx.createGain();
     this.echo.gain.value = 1;
     this.echo.connect(conv).connect(this.out);
+    this.music = new Music(ctx, this.out, base);
     this.ready = this.load(base).catch((e) => console.warn('No recordings.', e));
   }
 
@@ -431,11 +435,10 @@ export class Sound {
     this.lay(gain, pan, [['blast', 1, 0.75], ['slam', 0.9, 0.6], ['flare', 0.5, 0.55, 0.05], ['thunder', 0.4, 0.8, 0.1]], { echo: 0.4 });
   }
 
-  /** The boss is dead: the bell, and a slow low chord. */
+  /** The boss is dead: the bell, and her music's last bars. */
   victory() {
     this.play('ring', { gain: 0.4, pan: 0, rate: 0.3, below: 1400, echo: 0.8 });
-    const c = this.chan(0.6, 0);
-    for (const [f, at] of [[65.4, 0], [98, 0.15], [130.8, 0.5], [196, 0.9], [261.6, 1.4]]) this.tone(c, 'triangle', f, f, 0.22, 0.5, 3.4, at);
+    this.music.won();
   }
 }
 
