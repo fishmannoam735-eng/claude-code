@@ -19,7 +19,7 @@ import { Level } from './level';
 import { buildSite, type Site } from './site';
 import { START } from './terrain';
 import { fetchSounds, Sound, type Struck, type Voice } from './sound';
-import { ATTACKS } from './combat';
+import { BITE, ATTACKS } from './combat';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -884,6 +884,7 @@ function combatStep(dt: number) {
         // Iron under the blade.
         if (tg.foe?.kind.shield) fx.sparks(hitAt, cut.multiplyScalar(0.6), 8 * hard, 0.6);
       }
+      if (!a!.strike && !a!.bare) c.bite = BITE;
       hitStop = Math.max(hitStop, deep ? 0.2 : a!.heavy ? 0.12 : 0.07);
       player.shake = a!.heavy ? 0.09 : 0.04;
     }

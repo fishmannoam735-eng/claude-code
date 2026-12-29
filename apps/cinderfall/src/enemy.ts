@@ -4,6 +4,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { fetchAsGlb } from './hero';
 import { heightAt } from './terrain';
 import { colliders } from './collision';
+import { BITE, DRAG, swingPace } from './combat';
 import { STREAKS, type Flesh, type Streak } from './fx';
 import { armsMats, Cape, crown, REACH, tallShield, weapon, type Weapon } from './arms';
 
@@ -123,6 +124,8 @@ export interface Kind {
   /** What he carries, if not the model's own sword and shield. */
   weapon?: Weapon;
   tall?: boolean;
+  /** How many blows, close together, make him reel before he stands his ground and answers. */
+  nerve: number;
   /** How much harm, near together, it takes to make him flinch (0: any). */
   poise: number;
   /** Bearing: `burn` lights the cracks in his armour, and he rises again harder at half his health. */
@@ -131,22 +134,22 @@ export interface Kind {
 
 export const KINDS = {
   soldier: {
-    name: 'Ashen Soldier', hp: 45, embers: 40, might: 0.68, wary: 0,
+    name: 'Ashen Soldier', hp: 70, embers: 40, might: 0.68, wary: 0,
     strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
     rest: [1.5, 1.4],
-    see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, flesh: 'ash', streak: STREAKS.sword, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', poise: 0,
+    see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, flesh: 'ash', streak: STREAKS.sword, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', nerve: 2, poise: 0,
   },
   guard: {
-    name: 'Ash Guard', hp: 70, embers: 80, might: 0.8, wary: 0.75,
+    name: 'Ash Guard', hp: 90, embers: 80, might: 0.8, wary: 0.75,
     strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
     rest: [1.3, 1.2],
-    see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, flesh: 'blood', streak: STREAKS.mace, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, poise: 0,
+    see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, flesh: 'blood', streak: STREAKS.mace, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, nerve: 2, poise: 0,
   },
   paladin: {
-    name: 'Fallen Paladin', hp: 110, embers: 220, might: 0.9, wary: 0.5,
+    name: 'Fallen Paladin', hp: 125, embers: 220, might: 0.9, wary: 0.5,
     strings: [[['slash', 'cut'], 2], [['thrust', 'thrust', 'rise'], 2], [['kick', 'cut'], 2], [['slash', 'cut', 'spin'], 1], [['rise', 'slash'], 2], [['attack'], 2], [['dash', 'rise'], 2], [['leap'], 1]],
     rest: [1.1, 1.2],
-    see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, poise: 0,
+    see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, nerve: 1, poise: 0,
   },
   boss: {
     name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.6, wary: 0,
@@ -158,7 +161,7 @@ export const KINDS = {
       { s: 'quake', fond: 2.2, near: 0, far: 3, roused: true },
     ],
     rest: [3.4, 1.0],
-    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', poise: 62, boss: true,
+    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', nerve: 0, poise: 62, boss: true,
   },
 } satisfies Record<string, Kind>;
 
@@ -169,7 +172,7 @@ const WALK = 1.41; // the clips' own ground speeds, so the feet do not slide
 const RUN = 3.86;
 /** After a parry: how long he reels (seconds), and how much harder the first blow lands. */
 const OPEN_FOR = 1.7;
-const RIPOSTE = 2.5;
+const RIPOSTE = { boss: 2.5, others: 1.8 };
 const SHOVE_DECAY = 7;
 /** When, getting up for the second half of the fight, the fire bursts out of him (seconds into the clip). */
 const BURST_AT = 1.05;
@@ -484,6 +487,7 @@ export class Enemy {
   private flinches = 0;
   private sinceFlinch = 99;
   private armour = 0;
+  private bite = 0;
   /** Which of the swing's cuts have landed. */
   private swingHit: boolean[] = [];
   private cooldown = 0;
@@ -869,6 +873,7 @@ export class Enemy {
   /** The cut met the hero. If it hurt him the whole swing is spent; if he rolled through it, a second cut can still land. */
   landed(hurt: boolean) {
     const i = this.liveCut();
+    if (hurt) this.bite = BITE;
     if (hurt) this.swingHit.fill(true, 0, SWINGS[this.swing].hits.length);
     else if (i >= 0) this.swingHit[i] = true;
   }
@@ -909,7 +914,7 @@ export class Enemy {
       }
     }
     // Thrown open by a parry: the first blow after it goes deep.
-    if (this.open) damage *= RIPOSTE;
+    if (this.open) damage *= this.kind.boss ? RIPOSTE.boss : RIPOSTE.others;
     if (push && from) {
       const dx = this.pos.x - from.x;
       const dz = this.pos.z - from.z;
@@ -951,13 +956,20 @@ export class Enemy {
       return false;
     }
     // Every blow tells: he reels, and a swing he was in is lost. But after
-    // three flinches close together he shrugs off the next and carries on
+    // one or two flinches close together he shrugs off the next and carries on
     // (poise), so he cannot be kept reeling for ever.
-    if (this.sinceFlinch > 2.5) this.flinches = 0;
-    if (this.flinches >= 3) {
-      // Dug in: blows do not stop him for a moment, long enough to answer.
+    if (this.sinceFlinch > 3) this.flinches = 0;
+    if (this.flinches >= this.kind.nerve && this.armour <= 0) {
+      // Dug in: blows do not stop him for a moment, long enough to answer,
+      // and he answers at once, or gets his shield up.
       this.flinches = 0;
-      this.armour = 1.2;
+      this.armour = 1.9;
+      if (this.state === 'stagger') {
+        this.state = 'chase';
+        this.current = null;
+      }
+      this.cooldown = Math.min(this.cooldown, 0.1);
+      if (this.kind.wary > Math.random()) this.guardFor = 1.1;
     }
     if (this.armour <= 0 || push) {
       this.flinches++;
@@ -1006,8 +1018,12 @@ export class Enemy {
     // first sign of it comes too soon.
     if (this.held && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] - 0.18) dt *= 0.62;
     const windUp = this.kind.moves && this.state === 'swing' && this.t < SWINGS[this.swing].hits[0][0] ? WIND_UP : 1;
-    dt *= windUp;
-    dt *= this.steer(hero, quick * windUp, dt);
+    // His blade has its weight, as the hero's has (the great one more).
+    this.bite = Math.max(0, this.bite - dt);
+    const cut = this.state === 'swing' && !this.kicking && !(SWINGS[this.swing] as Move).area;
+    const heft = cut ? swingPace(this.t, SWINGS[this.swing].hits, this.kind.boss ? 0.52 : 0.6) * (this.bite > 0 ? DRAG : 1) : 1;
+    dt *= windUp * heft;
+    dt *= this.steer(hero, quick * windUp * heft, dt);
     this.t += dt;
     this.poiseLeft = Math.min(this.kind.poise, this.poiseLeft + dt * 9);
     this.burnT.value += dt;

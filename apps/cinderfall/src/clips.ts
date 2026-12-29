@@ -88,6 +88,8 @@ export class Clip {
     pos.set(h[i * 3], h[i * 3 + 1], h[i * 3 + 2]).lerp(_v.set(h[j * 3], h[j * 3 + 1], h[j * 3 + 2]), t);
   }
 }
+const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD = new THREE.Vector3(0, 0, 1);
 const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 
@@ -151,12 +153,42 @@ export class Mocap {
     const W = names.map(() => new THREE.Quaternion());
     const pw = new THREE.Quaternion();
     const tmp = new THREE.Quaternion();
+    // Mixamo's runner is light on his feet: his hips rock and his shoulders
+    // swing far more than a man's in armour. Running, both are held: the
+    // sideways rocking and the turning of hips and trunk are cut down to these
+    // shares. (Every bone's turn here is its own, in the open, so the legs and
+    // arms go on as filmed.)
+    const HELD: Record<string, { rock: number; turn: number }> = {
+      Hips: { rock: 0.22, turn: 0.8 }, Spine: { rock: 0.3, turn: 0.7 }, Spine1: { rock: 0.35, turn: 0.6 }, Spine2: { rock: 0.35, turn: 0.5 },
+      LeftShoulder: { rock: 0.35, turn: 0.5 }, RightShoulder: { rock: 0.35, turn: 0.5 }, Neck: { rock: 0.5, turn: 0.7 },
+    };
+    const across = new THREE.Vector3();
+    const fix = new THREE.Quaternion();
+    const hold = (q: number[], at: number, of: number, to: { rock: number; turn: number }) => {
+      // Which way his left is, by this bone.
+      tmp.fromArray(q, at + of * 4).normalize().multiply(pw.copy(sq(of)).invert());
+      across.set(1, 0, 0).applyQuaternion(tmp);
+      const turn = Math.atan2(-across.z, across.x);
+      const rock = Math.asin(Math.min(1, Math.max(-1, across.y)));
+      // Undo the turn, level him, and turn him again: by as much as is left of each.
+      fix.setFromAxisAngle(UP, turn * to.turn);
+      fix.multiply(pw.setFromAxisAngle(AHEAD, rock * to.rock - rock)).multiply(pw.setFromAxisAngle(UP, -turn));
+      return fix;
+    };
     for (const [name, c] of Object.entries(file.clips)) {
       const q = new Float32Array(c.frames * nj * 4);
+      const runs = /^(run|leftRun|rightRun|backRun)$/.test(name);
       for (let f = 0; f < c.frames; f++) {
         names.forEach((n, k) => {
           const j = joints.get(n)!;
-          W[k].fromArray(c.q, (f * nb + bi(n)) * 4).normalize().multiply(pre.get(n)!);
+          W[k].fromArray(c.q, (f * nb + bi(n)) * 4).normalize();
+          const held = runs ? HELD[src(n)] : undefined;
+          if (held) {
+            // The shoulders go with the chest.
+            const of = /Shoulder/.test(n) ? file.bones.indexOf('Spine2') : bi(n);
+            W[k].premultiply(hold(c.q, f * nb * 4, of, held));
+          }
+          W[k].multiply(pre.get(n)!);
           // The parent's rotation now: its joint's, carried to the bone's own parent.
           const p = parentJoint.get(n);
           if (p) {

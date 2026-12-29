@@ -268,6 +268,27 @@ ATTACKS.push(
   },
 );
 
+/**
+ * The weight of a sword. The filmed swings are quick, light ones (the tip at
+ * two or three times the speed of a real blade): here it takes a moment
+ * longer to get going, comes round no faster than iron would, and is slow to
+ * be stopped. This is how fast a swing's own time runs `t` seconds into it,
+ * for cuts that land in the spans `hits`. `through`: at the cut itself.
+ */
+export function swingPace(t: number, hits: readonly (readonly [number, number])[], through = 0.6) {
+  let w = 0;
+  for (const [a, b] of hits) {
+    const into = Math.min(1, Math.max(0, (t - (a - 0.16)) / 0.16));
+    const out = Math.min(1, Math.max(0, (b + 0.2 - t) / 0.2));
+    const k = Math.min(into, out);
+    w = Math.max(w, k * k * (3 - 2 * k));
+  }
+  return 1 + (through - 1) * w;
+}
+/** A blade that has bitten drags for so long (seconds), at this share of its pace. */
+export const BITE = 0.13;
+export const DRAG = 0.45;
+
 const STAMINA_MAX = 100;
 /** The share of a move's cost he really pays. */
 const EFFORT = 0.68;
@@ -347,6 +368,10 @@ export class Combat {
   private buffered: Press = null;
   private bufferAge = 0;
   private sinceSpend = 99;
+  /** The blade has met something and drags (seconds left). */
+  bite = 0;
+  /** How fast the swing's own time runs just now. */
+  private pace = 1;
   /** The swing that has just ended, and how long ago, so that a press a little late still follows on. */
   private lastSwing = -1;
   private sinceSwing = 99;
@@ -402,8 +427,11 @@ export class Combat {
     }
 
     const a = this.attack;
+    this.bite = Math.max(0, this.bite - dt);
     if (a) {
-      this.t += dt;
+      const sword = !a.dodge && !a.flinch && !a.strike && !a.bare;
+      this.pace = sword ? swingPace(this.t, [a.hit]) * (this.bite > 0 ? DRAG : 1) : 1;
+      this.t += dt * this.pace;
       if (this.t >= a.dur) {
         this.lastSwing = this.current;
         this.sinceSwing = 0;
@@ -465,6 +493,8 @@ export class Combat {
     this.current = i;
     this.t = 0;
     this.serial++;
+    this.bite = 0;
+    this.pace = 1;
     this.hitDone = false;
     this.reach = 0;
     // The last of it is enough for one more move, but that one leaves him winded.
@@ -489,7 +519,7 @@ export class Combat {
       return (d / (t1 - t0)) * (1 - Math.cos(u * Math.PI * 2));
     };
     const [t0, t1, d] = a.lunge;
-    return bell(t0, t1, d) + bell(0.02, Math.max(0.12, a.hit[0]), this.reach);
+    return (bell(t0, t1, d) + bell(0.02, Math.max(0.12, a.hit[0]), this.reach)) * this.pace;
   }
 
   get canHit(): boolean {
