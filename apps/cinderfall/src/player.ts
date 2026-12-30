@@ -93,6 +93,10 @@ export class Player {
   /** The last way the stick pointed (world angle), and how long ago. */
   private aim = 0;
   private aimAge = 99;
+  /** The way he jumped. */
+  private jumpDir = 0;
+  /** How far the camera has gone up with him. */
+  private camLift = 0;
   /** The way the roll asked for last should go (null: no direction given), and how long ago that was. */
   private rollAim: number | null = null;
   private rollAge = 99;
@@ -158,6 +162,23 @@ export class Player {
     this.pos.set(next.x, heightAt(next.x, next.z), next.z);
     this.hero.position.x = next.x;
     this.hero.position.z = next.z;
+  }
+
+  /** The nearest live enemy within `far` of him and roughly along `dir`. */
+  private ahead(dir: number, far: number) {
+    let best: LockTarget | null = null;
+    let d0 = far;
+    for (const t of this.lockables) {
+      if (!t.alive) continue;
+      const dx = t.pos.x - this.pos.x;
+      const dz = t.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < d0 && d > 1e-3 && (dx * Math.sin(dir) + dz * Math.cos(dir)) / d > 0.77) {
+        best = t;
+        d0 = d;
+      }
+    }
+    return best;
   }
 
   /**
@@ -426,6 +447,23 @@ export class Player {
         const near = this.lockables.find((e) => e.alive && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < 3.5);
         if (near) this.atkFacing = Math.atan2(near.pos.x - this.pos.x, near.pos.z - this.pos.z);
       }
+      if (c.attack?.jump) {
+        // Off the way the stick points; standing still, straight up.
+        this.atkFacing = amount > 0.15 ? Math.atan2(wx, wz) : this.facing;
+        c.drift = c.attack.name === 'jump' ? Math.min(1, amount) * 2.4 : 1.3;
+        if (amount > 0.15 && !this.locked) this.turnInto(this.atkFacing);
+        this.jumpDir = this.atkFacing;
+      } else if (c.airborne) {
+        // Struck from a jump: at whoever is in front of him, and down on him if he can be reached.
+        const foe = this.locked ?? this.ahead(amount > 0.15 ? Math.atan2(wx, wz) : this.jumpDir, 5);
+        this.atkFacing = foe ? Math.atan2(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z) : this.jumpDir;
+        if (foe && this.heroAnim) {
+          const a = c.attack!;
+          const far = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z) - 1.25 * Math.max(1, foe.size ?? 1);
+          const time = a.hit[0] + 0.06;
+          c.drift = THREE.MathUtils.clamp((far - this.heroAnim.attackTravel(a, time)) / time, 0, 4.2);
+        }
+      }
       if (c.attack?.dodge) {
         this.turnInto(this.rollAim ?? (amount > 0.15 ? this.aim : this.facing));
       }
@@ -522,7 +560,9 @@ export class Player {
   }
 
   updateCamera(dt: number) {
-    const head = new THREE.Vector3(this.pos.x, this.smoothY + 1.55, this.pos.z);
+    // In a jump it goes up with him and draws back, so the sword over his head stays in the picture.
+    this.camLift += ((this.heroAnim?.lift ?? 0) - this.camLift) * Math.min(1, (this.heroAnim?.lift ? 14 : 6) * dt);
+    const head = new THREE.Vector3(this.pos.x, this.smoothY + 1.55 + this.camLift * 0.9, this.pos.z);
     const cp = Math.cos(this.pitch);
     const back = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     // Over the right shoulder.
@@ -534,7 +574,7 @@ export class Player {
     // Further back from someone much bigger than he is, so he stays in the frame.
     const big = Math.max(0, (this.locked?.size ?? 1) - 1.1);
     this.camFar += (big * 4.5 - this.camFar) * Math.min(1, 2.5 * dt);
-    const want = pivot.clone().addScaledVector(back, this.view.dist + this.camFar);
+    const want = pivot.clone().addScaledVector(back, this.view.dist + this.camFar + this.camLift * 1.5);
     // Never under the ground: pull in towards the pivot if needed.
     for (let i = 0; i < 6; i++) {
       const g = heightAt(want.x, want.z) + 0.35;

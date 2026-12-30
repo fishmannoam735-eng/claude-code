@@ -314,6 +314,16 @@ export class Sound {
     this.lay(gain, pan, [['cloth', 0.4], ['mail', 0.14, 0.8, 0.05]]);
   }
 
+  /** Off the ground: a push of the boots, and all he wears going up with him. */
+  jump() {
+    this.lay(1, 0, [['cloth', 0.45, 1.1], ['dirt', 0.26, 1.1], ['mail', 0.12, 0.9, 0.04]]);
+  }
+
+  /** Down again, on his boots; `hard`: with a blow, and all his weight. */
+  land(hard: boolean) {
+    this.lay(hard ? 1.25 : 0.8, 0, [['thump', 0.32, hard ? 0.8 : 1.15], ['dirt', 0.34, 0.9], ['mail', 0.18, 0.8, 0.02], ['plate', 0.08, 0.8, 0.03]], { echo: hard ? 0.16 : 0.08 });
+  }
+
   roll() {
     this.lay(1, 0, [['cloth', 0.55], ['swing', 0.14, 0.6], ['dirt', 0.34, 0.95, 0.3], ['thump', 0.3, 1.1, 0.36], ['mail', 0.16, 0.8, 0.38], ['plate', 0.07, 0.8, 0.4]], { echo: 0.12 });
   }

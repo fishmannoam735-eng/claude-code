@@ -45,6 +45,7 @@ export class Input {
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       if (!e.repeat && e.code === 'KeyF') this.press = 'parry';
       if (!e.repeat && e.code === 'KeyC') this.press = 'kick';
+      if (!e.repeat && e.code === 'KeyX') this.press = 'jump';
       if (!e.repeat && e.code === 'KeyR') this.toggle = true;
       if (!e.repeat && e.code === 'KeyE') this.drink = true;
       if (!e.repeat && e.code === 'KeyG') this.use = true;
@@ -111,6 +112,7 @@ export class Input {
       ['atk-roll', 'roll'],
       ['atk-parry', 'parry'],
       ['atk-kick', 'kick'],
+      ['atk-jump', 'jump'],
     ] as const) {
       const el = document.getElementById(id);
       el?.addEventListener('pointerdown', (e) => {

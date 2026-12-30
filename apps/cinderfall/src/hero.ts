@@ -44,6 +44,8 @@ export const DRINK = { take: 0.28, sip: 0.72, done: 1.3, stow: 1.64, dur: 1.88 }
 const MOUTH: [number, number, number] = [0, 0.015, 0.125];
 /** From the middle of the flask to its lip (metres). */
 const FLASK_NECK = 0.12;
+/** What a jump keeps moving while he strikes from it. */
+const LEGS = /^Hips$|UpLeg|Leg$|Foot$|Toe/;
 /** Where the flask hangs, from the hips (character space, metres). */
 const BELT: [number, number, number] = [0.2, 0.09, 0.2];
 const _up = new THREE.Vector3(0, 1, 0);
@@ -1325,9 +1327,14 @@ export class Hero {
     }
   }
 
+  /** How far a jump has lifted him off the ground just now (metres). */
+  get lift() {
+    return this.combat?.airborne && this.model ? Math.max(0, this.model.position.y) : 0;
+  }
+
   /** The attack clip playing (and how far in, and how much), to blend out of when the next one chains on. */
-  private punch: { clip: Clip; t: number; w: number; serial: number; dodge: boolean } | null = null;
-  private punchFrom: { clip: Clip; t: number; dodge: boolean } | null = null;
+  private punch: { clip: Clip; t: number; w: number; serial: number; dodge: boolean; jump?: Clip | undefined; jt: number } | null = null;
+  private punchFrom: { clip: Clip; t: number; dodge: boolean; jump?: Clip | undefined; jt: number } | null = null;
 
   /**
    * How far forward the attack clip `name` has carried the body `t` seconds
@@ -1335,6 +1342,12 @@ export class Hero {
    * that much less far ahead, so the feet stay where the clip puts them.
    */
   attackTravel(a: AttackDef, t: number) {
+    // Struck from a jump, the jump carries him on.
+    if (a.over) {
+      const u = this.combat?.under;
+      const jump = u && this.mocap?.clips.get(u.clip);
+      return jump ? jump.travel(u.t - this.combat!.t + t) - jump.travel(u.t - this.combat!.t) : 0;
+    }
     const clip = a.clip && this.mocap?.clips.get(a.clip);
     if (!clip) return 0;
     const skip = a.skip ?? 0;
@@ -1351,8 +1364,8 @@ export class Hero {
     const at = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => cl.sample(Math.min(t / cl.duration, (cl.frames - 1) / cl.frames), P, X);
     if (!this.punch || this.punch.serial !== c.serial) {
       const last = this.punch;
-      this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t, dodge: last.dodge } : null;
-      this.punch = { clip, t: 0, w, serial: c.serial, dodge: !!c.attack?.dodge };
+      this.punchFrom = last && last.w > 0.01 ? { clip: last.clip, t: last.t, dodge: last.dodge, jump: last.jump, jt: last.jt } : null;
+      this.punch = { clip, t: 0, w, serial: c.serial, dodge: !!c.attack?.dodge, jt: 0 };
     }
     // The clip's own time (some play faster than filmed).
     const ct = (c.attack?.skip ?? 0) + c.t * (c.attack?.rate ?? 1);
@@ -1362,6 +1375,18 @@ export class Hero {
     const X = this.clipPos[6];
     at(clip, ct, P, X);
     X.z -= clip.travel(ct);
+    const under = c.under;
+    const jump = under && this.mocap?.clips.get(under.clip);
+    // The hips and legs go on with the jump.
+    const legs = (cl: Clip, t: number, P: THREE.Quaternion[], X: THREE.Vector3) => {
+      const J = this.clipPose[5];
+      at(cl, t, J, X);
+      X.z -= cl.travel(t);
+      this.mocap!.names.forEach((n, i) => LEGS.test(n) && P[i].copy(J[i]));
+    };
+    this.punch.jump = jump || undefined;
+    this.punch.jt = under?.t ?? 0;
+    if (jump) legs(jump, under.t, P, X);
     const from = this.punchFrom;
     if (from) {
       // Into a roll, the last swing stops where it was, and a body that was
@@ -1371,11 +1396,12 @@ export class Hero {
       const k = smooth01(c.t / 0.15);
       const kx = dodge ? smooth01(c.t / 0.6) : from.dodge ? smooth01(c.t / 0.4) : k;
       if (kx < 1) {
-        const ft = from.t + (dodge ? 0 : ct - (c.attack?.skip ?? 0));
+        const ft = from.t + (dodge ? 0 : under ? c.t : ct - (c.attack?.skip ?? 0));
         const P2 = this.clipPose[7];
         const X2 = this.clipPos[7];
         at(from.clip, ft, P2, X2);
         X2.z -= from.clip.travel(ft);
+        if (from.jump) legs(from.jump, from.jt + c.t, P2, X2);
         for (let i = 0; i < P.length; i++) P[i].copy(P2[i].slerp(P[i], k));
         X.set(lerp(X2.x, X.x, kx), lerp(X2.y, X.y, k), lerp(X2.z, X.z, kx));
       } else this.punchFrom = null;

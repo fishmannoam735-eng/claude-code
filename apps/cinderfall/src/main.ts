@@ -91,6 +91,7 @@ $('controls').append(
         ['Light', 'Quick attack; press again for a combo'],
         ['Heavy', 'Slow, strong attack'],
         ['Roll', 'Dodge; nothing can hit you mid-roll'],
+        ['Jump', 'Over low blows; Light or Heavy in the air strikes from above'],
         ['Parry', 'Knock a blow aside, just as it lands'],
         ['Kick', 'Break a raised shield'],
         ['Flask', 'Drink to heal'],
@@ -104,6 +105,7 @@ $('controls').append(
         ['Left click / J', 'Quick attack; again for a combo'],
         ['Right click / K', 'Slow, strong attack'],
         ['Space', 'Roll; nothing can hit you mid-roll'],
+        ['X', 'Jump; attack in the air to strike from above'],
         ['F', 'Parry, just as the blow lands'],
         ['C', 'Kick, to break a raised shield'],
         ['E', 'Drink from the flask to heal'],
@@ -674,8 +676,9 @@ function soundStep(dt: number) {
     h.serial = c.serial;
     h.cut = false;
     if (a?.dodge) s?.roll();
+    if (a?.jump) s?.jump();
   }
-  if (a && !a.dodge && !a.flinch && !a.parry) {
+  if (a && !a.dodge && !a.flinch && !a.parry && !a.jump) {
     // The rush of air leads the blow by a moment.
     if (!h.cut && c.t >= a.hit[0] - 0.1) {
       h.cut = true;
@@ -811,7 +814,8 @@ function eruption() {
   ring.position.set(b.pos.x, b.pos.y + 0.25, b.pos.z);
   ringT = 0;
   ringTo = reach;
-  if (player.pos.distanceTo(b.pos) < reach && player.hurt(damage, b.pos)) sound?.hurt('fire');
+  // (It runs along the ground: a jump clears it.)
+  if (!player.combat.airborne && player.pos.distanceTo(b.pos) < reach && player.hurt(damage, b.pos)) sound?.hurt('fire');
 }
 
 const eA = new THREE.Vector3();
@@ -842,6 +846,7 @@ const groundAt = new THREE.Vector3();
 let heroSteps = 0;
 let heroSerial = -1;
 let heroRolled = 0;
+let heroUp = false;
 let heroDown = false;
 let scraped = 0;
 const down = new WeakMap<Enemy, { steps: number; fell: boolean; gone: boolean; scrape: number; slid: number; up: boolean }>();
@@ -857,6 +862,14 @@ function dustStep(dt: number) {
     heroSerial = c.serial;
     heroRolled = c.attack?.dodge ? 1 : 0;
     if (heroRolled) fx.dust(groundAt.copy(player.pos), 4, 0.55, 1);
+  }
+  // Off the ground, and down again.
+  if (c.airborne !== heroUp) {
+    heroUp = c.airborne;
+    const hard = !heroUp && !!c.attack?.heavy;
+    fx.dust(groundAt.copy(player.pos), heroUp ? 3 : hard ? 12 : 6, hard ? 0.95 : 0.6, hard ? 1.9 : 1);
+    if (!heroUp) sound?.land(hard);
+    if (hard) player.shake = Math.max(player.shake, 0.09);
   }
   // Coming down on his shoulder, half way through the roll.
   if (heroRolled === 1 && c.attack?.dodge && c.t > 0.38) {
@@ -963,12 +976,15 @@ function enemyStep(dt: number) {
 function strike(e: Enemy) {
   if (!e.bladeSegment(eA, eB)) return;
   SWEEP_K.forEach((k, i) => eNow[i].lerpVectors(eA, eB, k));
-  const dmg = e.swingLive;
+  // (Jumped over: it may still catch him if he comes down on it.)
+  const dmg = e.low && player.combat.airborne ? 0 : e.swingLive;
   player.combat.hunted ||= e.engaged && e.alive;
   if (dmg && player.alive) {
     // The hero's body: a capsule from the knees to the head.
-    pA.copy(player.pos).y += 0.4;
-    pB.copy(player.pos).y += 1.65;
+    // In a jump it is higher, and the legs are drawn up: a low blow goes by under him.
+    const up = player.heroAnimation?.lift ?? 0;
+    pA.copy(player.pos).y += 0.4 + up * 1.5;
+    pB.copy(player.pos).y += 1.65 + up;
     const r = 0.36;
     let d = e.kicking ? 9 : segSegDist(eA, eB, pA, pB, hitAt);
     if (e.sweep && !e.kicking) for (let i = 0; i < SWEEP_K.length && d > r; i++) d = Math.min(d, segSegDist(e.sweep[i], eNow[i], pA, pB, hitAt));
@@ -1100,7 +1116,9 @@ function combatStep(dt: number) {
           }
         }
       }
-      if (d > r && !closeIn(player.pos, player.facing, tg.base, tg.close)) continue;
+      // (Coming down on someone right under him, the blade may pass over a head it should not.)
+      const above = a!.over && c.t > a!.hit[0] + 0.08 ? 0.75 : 0;
+      if (d > r && !closeIn(player.pos, player.facing, tg.base, (tg.close ?? CLOSE) + above)) continue;
       // (One sweep strikes everyone it reaches.)
       c.hitDone = true;
       const where = placed(tg.base);
@@ -1277,7 +1295,7 @@ function frame(now: number) {
 
   // Feet on the ground.
   feet.begin();
-  feet.add(player.pos, 0.62);
+  feet.add(player.pos, 0.62 * (1 - 0.7 * Math.min(1, player.heroAnimation?.lift ?? 0)));
   if (level) for (const e of level.enemies) if (e.root.visible) feet.add(e.pos, 0.66 * e.kind.scale * (e.alive ? 1 : 1.5));
   feet.end();
   mist.update(t, camera);
@@ -1321,7 +1339,7 @@ function begin(from: Save | null = null) {
   markQuality();
   hintEl.textContent = touch
     ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Follow the fires'
-    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · Esc menu · left click light · right click heavy · follow the fires';
+    : 'WASD move · Shift run · Space roll · X jump · F parry · C kick · E heal · Q or middle click lock on · Esc menu · left click light · right click heavy · follow the fires';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);

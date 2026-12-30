@@ -74,6 +74,14 @@ export interface AttackDef {
   wristRoll?: number;
   /** A dodge roll, not an attack: it never hits, and leaves the sword where it is. */
   dodge?: boolean;
+  /** A jump: it never hits, but a light or heavy attack can be made from it, `from`. */
+  jump?: { light: string; heavy: string; fistLight: string; fistHeavy: string };
+  /** While his feet are off the ground (seconds into it). */
+  air?: [number, number];
+  /** Struck in the air: the clip moves only what is above the hips; the hips and legs carry on with the jump he is in. */
+  over?: boolean;
+  /** How fast the swing goes at the cut itself (see swingPace): falling, he has his whole weight behind it. */
+  through?: number;
   /** Struck: not an attack, but it takes over the body like one, for as long as it lasts. */
   flinch?: boolean;
   /** How fast the clip plays (1 = as filmed). */
@@ -156,6 +164,33 @@ export const ATTACKS: AttackDef[] = [
     // Parry: the armoured forearm knocks the blade aside.
     ...clipped, name: 'parry', heavy: false, bare: true, parry: [0.06, 0.36], clip: 'parry', wristRoll: 50, rate: 1.7,
     dur: 0.72, keys: hold(0.72, 0.04, 0.16), hit: [-1, -1], cost: 12, damage: 0, chainAt: 0.5,
+  },
+  {
+    // Straight up, or on the way he was walking. The legs come up under him.
+    ...clipped, name: 'jump', heavy: false, bare: true, clip: 'jump', wristRoll: 50,
+    dur: 0.96, keys: hold(0.96, 0.06, 0.16), hit: [-1, -1], air: [0.17, 0.73], free: 0.8, cost: 14, damage: 0, chainAt: 0.76,
+    jump: { light: 'jump light', heavy: 'jump heavy', fistLight: 'jump cross', fistHeavy: 'jump hammer' },
+  },
+  {
+    // From a run: two and a half metres.
+    ...clipped, name: 'run jump', heavy: false, bare: true, clip: 'runJump', wristRoll: 50,
+    dur: 0.82, keys: hold(0.82, 0.05, 0.12), hit: [-1, -1], air: [0.06, 0.73], free: 0.72, cost: 14, damage: 0, chainAt: 0.72,
+    jump: { light: 'jump light', heavy: 'run jump heavy', fistLight: 'jump cross', fistHeavy: 'jump hammer' },
+  },
+  {
+    // In the air: a quick cut across, the legs still in the jump.
+    ...clipped, name: 'jump light', heavy: false, clip: 'swordLight', over: true, wristRoll: 50, skip: 0.3, rate: 1.2, through: 0.85,
+    dur: 0.86, keys: hold(0.86, 0.06), hit: [0.15, 0.38], free: 0.66, cost: 14, damage: 20, chainAt: 0.6, next: 'light 2',
+  },
+  {
+    // In the air: the sword goes up over his head and comes down with him behind it.
+    ...clipped, name: 'jump heavy', heavy: true, clip: 'swordHeavy', wristRoll: 70, skip: 0.9, rate: 1.15, through: 0.85,
+    dur: 1.3, keys: hold(1.3, 0.08, 0.22), hit: [0.3, 0.54], air: [0, 0.37], free: 1.08, cost: 28, damage: 38, chainAt: 0.95,
+  },
+  {
+    // The same out of a running jump: higher, and further.
+    ...clipped, name: 'run jump heavy', heavy: true, clip: 'runChop', wristRoll: 50, skip: 0.62, rate: 1.2, through: 0.85,
+    dur: 1.4, keys: hold(1.4, 0.08, 0.22), hit: [0.34, 0.56], air: [0, 0.47], free: 1.18, cost: 32, damage: 42, chainAt: 1.05,
   },
   {
     // Dodge roll from standing or walking: a dive forward over the shoulder
@@ -268,6 +303,18 @@ ATTACKS.push(
   },
 );
 
+// From a jump: a cross on the way down, and both his weight and his fist together.
+ATTACKS.push(
+  {
+    ...clipped, name: 'jump cross', heavy: false, unarmed: true, strike: 'Right', clip: 'jabCross', over: true, skip: 0.36,
+    dur: 0.86, keys: hold(0.86, 0.06), hit: [0.12, 0.34], free: 0.66, cost: 10, damage: 12, chainAt: 0.6, next: 'hook',
+  },
+  {
+    ...clipped, name: 'jump hammer', heavy: true, unarmed: true, strike: 'Right', clip: 'swordHeavy', skip: 0.9, rate: 1.15,
+    dur: 1.3, keys: hold(1.3, 0.08, 0.22), hit: [0.3, 0.5], air: [0, 0.37], free: 1.08, cost: 22, damage: 24, chainAt: 0.95,
+  },
+);
+
 /**
  * The weight of a sword. The filmed swings are quick, light ones (the tip at
  * two or three times the speed of a real blade): here it takes a moment
@@ -308,7 +355,7 @@ const EAGER = 0.3;
 /** Running costs this much a second while someone is fighting him. */
 const RUN_COST = 7;
 
-export type Press = 'light' | 'heavy' | 'roll' | 'parry' | 'kick' | null;
+export type Press = 'light' | 'heavy' | 'roll' | 'jump' | 'parry' | 'kick' | null;
 
 // Struck: the sword-and-shield pack's impact (the Paladin's own). He can
 // roll or strike again a little before he has quite straightened up.
@@ -389,6 +436,26 @@ export class Combat {
     return !!a && this.t < (a.free ?? a.dur - 0.12);
   }
 
+  /** The jump he is in (or struck from), and how far into it he is. */
+  private leapt = -1;
+  private leaptAt = 0;
+  /** Carried through the air this fast (metres a second), besides what the clip does. Set as he leaves the ground. */
+  drift = 0;
+
+  /** Striking from a jump: the jump going on underneath, and the time in it. */
+  get under(): { clip: string; t: number } | null {
+    const a = this.attack;
+    return a?.over && this.leapt >= 0 ? { clip: ATTACKS[this.leapt].clip!, t: this.leaptAt + this.t } : null;
+  }
+
+  /** His feet are off the ground. */
+  get airborne(): boolean {
+    const a = this.attack;
+    if (!a) return false;
+    const [t, air] = a.over && this.leapt >= 0 ? [this.leaptAt + this.t, ATTACKS[this.leapt].air] : [this.t, a.air];
+    return !!air && t >= air[0] && t < air[1];
+  }
+
   /** In the moment of a parry where a blow is knocked aside. */
   get parrying(): boolean {
     const p = this.attack?.parry;
@@ -431,7 +498,7 @@ export class Combat {
     this.bite = Math.max(0, this.bite - dt);
     if (a) {
       const sword = !a.dodge && !a.flinch && !a.strike && !a.bare;
-      this.pace = sword ? swingPace(this.t, [a.hit]) * (this.bite > 0 ? DRAG : 1) : 1;
+      this.pace = sword ? swingPace(this.t, [a.hit], a.through) * (this.bite > 0 ? DRAG : 1) : 1;
       this.t += dt * this.pace;
       if (this.t >= a.dur) {
         this.lastSwing = this.current;
@@ -470,9 +537,16 @@ export class Combat {
   /** The attack this press starts now, or -1 if it must wait. */
   private pick(press: Press): number {
     const cur = this.attack;
+    // Off the ground, and long enough before he is down again: from the jump itself.
+    if (cur?.jump && this.t > cur.air![0] - 0.03 && this.t < cur.air![1] - 0.2) {
+      const j = cur.jump;
+      if (press === 'light') return named(this.unarmed ? j.fistLight : j.light);
+      if (press === 'heavy') return named(this.unarmed ? j.fistHeavy : j.heavy);
+    }
     if (cur && this.t < cur.chainAt) return -1;
     const fast = this.running && !cur;
     if (press === 'roll') return named(this.running ? 'sprint roll' : 'roll');
+    if (press === 'jump') return named(this.running ? 'run jump' : 'jump');
     if (press === 'parry' || press === 'kick') return named(press);
     if (press === 'heavy') return named(this.unarmed ? 'uppercut' : fast ? 'run heavy' : 'heavy');
     // Light: on along the combo, from the swing under way or one just over.
@@ -491,6 +565,11 @@ export class Combat {
   }
 
   private start(i: number) {
+    if (this.attack?.jump) {
+      this.leapt = this.current;
+      this.leaptAt = this.t;
+    } else this.leapt = -1;
+    if (!this.airborne) this.drift = 0;
     this.current = i;
     this.t = 0;
     this.serial++;
@@ -520,7 +599,7 @@ export class Combat {
       return (d / (t1 - t0)) * (1 - Math.cos(u * Math.PI * 2));
     };
     const [t0, t1, d] = a.lunge;
-    return (bell(t0, t1, d) + bell(0.02, Math.max(0.12, a.hit[0]), this.reach)) * this.pace;
+    return (bell(t0, t1, d) + bell(0.02, Math.max(0.12, a.hit[0]), this.reach) + (this.airborne ? this.drift : 0)) * this.pace;
   }
 
   get canHit(): boolean {

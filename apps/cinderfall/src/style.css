@@ -306,6 +306,7 @@ body.touch #attacks {
 #atk-lock { right: 10px; bottom: 160px; width: 54px; height: 54px; font-size: 12px; }
 #atk-parry { right: 172px; bottom: 0; width: 58px; height: 58px; }
 #atk-kick { right: 168px; bottom: 66px; width: 54px; height: 54px; font-size: 12px; }
+#atk-jump { right: 138px; bottom: 146px; width: 54px; height: 54px; font-size: 12px; }
 #atk-lock.on { border-color: #e0574a; color: #ffb3a8; }
 
 /* The enemy's name and health, along the bottom, while he fights. */

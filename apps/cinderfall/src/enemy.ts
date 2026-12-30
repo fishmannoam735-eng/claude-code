@@ -33,13 +33,13 @@ const SWINGS = {
   // A run and a leap from well out of reach.
   leap: { hits: [[1.0, 1.25]], damage: 36, from: 3.0, reach: 4.6, eager: 2.2 },
   // A low cut rising from the ground.
-  rise: { hits: [[0.45, 0.7]], damage: 17, from: 0, reach: 1.9, eager: 99 },
+  rise: { hits: [[0.45, 0.7]], damage: 17, from: 0, reach: 1.9, eager: 99, low: true },
   // A quick dash of nearly three metres into one cut across.
   dash: { hits: [[0.42, 0.64]], damage: 20, from: 2.2, reach: 3.7, eager: 3 },
   // Short and fast, over the shield.
   thrust: { hits: [[0.36, 0.56]], damage: 15, from: 0, reach: 1.9, eager: 99 },
   // The boot: little harm, but it knocks the breath out of him.
-  kick: { hits: [[0.45, 0.62]], damage: 8, from: 0, reach: 1.7, eager: 99, foot: true },
+  kick: { hits: [[0.45, 0.62]], damage: 8, from: 0, reach: 1.7, eager: 99, foot: true, low: true },
   // Sword raised high, then driven into the ground: fire runs out all round.
   quake: { hits: [[1.68, 1.74]], damage: 30, from: 0, reach: 4.2, eager: 99, area: true },
 } satisfies Record<string, Move>;
@@ -50,6 +50,8 @@ interface Move {
   reach: number;
   eager: number;
   foot?: boolean;
+  /** Down by the legs: a jump clears it. */
+  low?: boolean;
   area?: boolean;
 }
 type Swing = keyof typeof SWINGS;
@@ -789,6 +791,10 @@ export class Enemy {
   }
 
   /** A kick, not a cut: no blade to meet, and it takes his breath. */
+  get low() {
+    return this.state === 'swing' && !!(SWINGS[this.swing] as Move).low;
+  }
+
   get kicking() {
     return this.state === 'swing' && !!(SWINGS[this.swing] as Move).foot;
   }

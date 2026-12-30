@@ -56,6 +56,9 @@ const CLIPS = {
   runSlash: ['Run_Slash', 'attack'],
   runChop: ['Run_Chop', 'attack'],
   kick: ['Kick', 'attack'],
+  // Off the ground: straight up from standing, and a long one from a run.
+  jump: ['Stand_Jump', 'attack'],
+  runJump: ['Run_Jump', 'attack'],
   parry: [['Block_Up', 'Block_Down'], 'attack'],
   jabCross: ['Jab_Cross', 'attack', [0, 1.3]],
   // Upper body only: from the flask in front of him to his lips and down.
