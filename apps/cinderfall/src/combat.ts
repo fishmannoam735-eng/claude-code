@@ -357,7 +357,8 @@ export class Combat {
   unarmed = false;
   /** Running (set each frame): a roll then is the sprinting one. */
   running = false;
-  readonly staminaMax = STAMINA_MAX;
+  /** Grows with his endurance. */
+  staminaMax = STAMINA_MAX;
   /** Out of breath (see BREATH). */
   winded = false;
   /** A press refused for want of breath, since the game last looked. */
@@ -398,7 +399,7 @@ export class Combat {
   parried() {
     const a = this.attack;
     if (a) this.t = Math.max(this.t, a.chainAt);
-    this.stamina = Math.min(STAMINA_MAX, this.stamina + 12);
+    this.stamina = Math.min(this.staminaMax, this.stamina + 12);
     // It lifts him: he can always answer it.
     this.winded = false;
   }
@@ -451,7 +452,7 @@ export class Combat {
     // (Spent, he must first finish what he is doing.)
     if (!this.winded || !this.busy) this.sinceSpend += dt;
     if (this.running && this.hunted && !this.attack) this.spend(RUN_COST * dt);
-    else if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(STAMINA_MAX, this.stamina + REGEN * dt);
+    else if (this.sinceSpend > REGEN_DELAY && !this.busy) this.stamina = Math.min(this.staminaMax, this.stamina + REGEN * dt);
     if (this.stamina > 0) this.winded = false;
   }
 

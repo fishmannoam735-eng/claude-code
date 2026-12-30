@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Enemy, EnemyModel, type KINDS } from './enemy';
 import type { Player } from './player';
+import type { Save } from './save';
 import { ARENA, GATE } from './route';
 import { BONFIRES, type Bonfire, type Site } from './site';
 import { colliders } from './collision';
@@ -30,7 +31,7 @@ const REACH = 2.1;
 /** Going through the fog takes three seconds or so; longer than this and something holds him: give up. */
 const PASS = 5;
 
-export type LevelEvent = 'light' | 'rest' | 'gate' | 'gather' | 'burst' | 'won' | 'lost';
+export type LevelEvent = 'light' | 'rest' | 'seated' | 'slain' | 'gate' | 'gather' | 'burst' | 'won' | 'lost';
 type Use = { text: string; go: () => void };
 
 export class Level {
@@ -49,6 +50,10 @@ export class Level {
   private restAt: Bonfire | null = null;
   private passT = -1;
   private wasAlive = true;
+  /** The fire he last rested at (its place among them), or -1. */
+  private fire = -1;
+  /** Nightshade is dead. */
+  won = false;
   /** In the court with the boss. */
   inside = false;
 
@@ -67,6 +72,7 @@ export class Level {
     this.boss = new Enemy(models.boss, 'boss');
     this.boss.place(BOSS.x, BOSS.z, Math.atan2(GATE.x - BOSS.x, GATE.z - BOSS.z));
     this.enemies.push(this.boss);
+    if (this.won) this.boss.bury();
   }
 
   /** Those he can turn to: not one still waiting behind the fog. */
@@ -77,15 +83,58 @@ export class Level {
   slain(e: Enemy) {
     this.embers += e.kind.embers;
     if (e.type === 'paladin') this.player.refill();
+    this.events.push('slain');
     if (e !== this.boss) return;
     e.gone = true;
     this.inside = false;
+    this.openCourt();
+    this.events.push('won');
+  }
+
+  /** The fog lifts, and a fire waits where she stood. */
+  private openCourt() {
+    this.won = true;
     this.site.fog = 0;
     colliders.gateShut = false;
     const last = BONFIRES[2];
     last.hidden = false;
     colliders.circle(last.pos.x, last.pos.z, 0.55);
-    this.events.push('won');
+  }
+
+  /** Where he would rise again. */
+  get place() {
+    return BONFIRES[this.fire]?.name ?? BONFIRES[0].name;
+  }
+
+  toSave(): Save {
+    const l = this.lost;
+    return {
+      v: 1,
+      embers: this.embers,
+      lost: l && { x: +l.at.x.toFixed(2), z: +l.at.z.toFixed(2), count: l.count },
+      lit: BONFIRES.map((b) => b.lit),
+      fire: this.fire,
+      growth: this.player.growth,
+      won: this.won,
+    };
+  }
+
+  /** Before play begins: as it was left, with him at his last fire. */
+  resume(s: Save) {
+    if (s.won) this.openCourt();
+    // (The enemies may not be here yet: `populate` sees to it then.)
+    if (s.won) this.boss?.bury();
+    BONFIRES.forEach((b, i) => (b.lit ||= !b.hidden && !!s.lit[i]));
+    this.embers = s.embers;
+    if (s.lost) {
+      const { x, z, count } = s.lost;
+      this.lost = { at: new THREE.Vector3(x, heightAt(x, z), z), count };
+      this.site.drop(this.lost.at);
+    }
+    this.player.grow(s.growth);
+    const f = BONFIRES[s.fire];
+    if (f?.lit) this.setCheckpoint(f);
+    this.player.rise();
   }
 
   private rest(b: Bonfire) {
@@ -105,6 +154,7 @@ export class Level {
   }
 
   private setCheckpoint(b: Bonfire) {
+    this.fire = BONFIRES.indexOf(b);
     this.player.checkpoint = {
       x: b.pos.x + Math.sin(b.facing) * 1.5,
       z: b.pos.z + Math.cos(b.facing) * 1.5,
@@ -181,7 +231,10 @@ export class Level {
         this.renew();
       }
       this.dark = Math.min(1, this.restT / 0.6, Math.max(0, (1.7 - this.restT) / 0.6));
-      if (this.restT >= 1.7) this.restT = -1;
+      if (this.restT >= 1.7) {
+        this.restT = -1;
+        this.events.push('seated');
+      }
     } else this.dark = 0;
 
     if (this.passT >= 0) {

@@ -11,6 +11,8 @@ export class Input {
   /** Look change since the last frame, in pixels. */
   look = { x: 0, y: 0 };
   readonly touch = isTouchDevice();
+  /** A menu is open: the keys are its own. */
+  asleep = false;
   /** An attack button pressed since the last frame. */
   private press: Press = null;
   /** Draw/sheathe pressed since the last frame. */
@@ -38,6 +40,7 @@ export class Input {
     this.knobEl = document.getElementById('stick-knob')!;
 
     addEventListener('keydown', (e) => {
+      if (this.asleep) return;
       if (!e.repeat && e.code === 'KeyJ') this.press = 'light';
       if (!e.repeat && e.code === 'KeyK') this.press = 'heavy';
       if (!e.repeat && e.code === 'KeyF') this.press = 'parry';
@@ -249,6 +252,15 @@ export class Input {
     this.move.x = x;
     this.move.y = y;
     this.run = run;
+  }
+
+  /** A menu opens or closes. */
+  sleep(on: boolean) {
+    this.asleep = on;
+    this.dragging = false;
+    this.forget();
+    // (A key let go meanwhile is taken out as it is; one held on through it, too.)
+    if (on) this.keys.clear();
   }
 
   /** Whatever was pressed and not yet used is dropped. */

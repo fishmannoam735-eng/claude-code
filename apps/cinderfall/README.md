@@ -15,10 +15,14 @@ thumb drags to look.
 
 **Quality.** Auto picks Low / Medium / High from the device and lowers the
 resolution, then bloom, then shadows while the frame rate stays under 30.
-The buttons at the top right force a level (remembered on the device);
-`?q=low|medium|high` in the URL forces one for a single visit. The panel at
-the top left shows frames per second, frame time, resolution, draw calls and
-triangles.
+Menu > Settings forces a level (remembered on the device);
+`?q=low|medium|high` in the URL forces one for a single visit. "Show frame
+rate" there brings up a panel with frames per second, frame time, resolution,
+draw calls and triangles.
+
+**Saving.** By itself, to the browser's own storage (`src/save.ts`): embers,
+dropped embers, fires lit, the last fire rested at, points gained
+(`src/growth.ts`) and whether Nightshade is dead. Going on starts at that fire.
 
 ## Where things come from
 

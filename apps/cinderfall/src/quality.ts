@@ -1,3 +1,4 @@
+import { store } from './store';
 // Quality tiers. "Auto" starts from a guess about the device and steps down
 // while the frame rate stays low, so phones end up on a level they can hold.
 
@@ -100,7 +101,7 @@ export function guessTier(): Tier {
   const params = new URLSearchParams(location.search);
   const forced = params.get('q');
   if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;
-  const saved = localStorage.getItem('hr.quality');
+  const saved = store.get('hr.quality');
   if (saved === 'low' || saved === 'medium' || saved === 'high') return saved;
   const cores = navigator.hardwareConcurrency || 4;
   if (isTouchDevice()) return cores >= 8 ? 'medium' : 'low';
@@ -111,5 +112,5 @@ export function isAutoQuality(): boolean {
   const params = new URLSearchParams(location.search);
   const forced = params.get('q');
   if (forced) return forced === 'auto';
-  return localStorage.getItem('hr.quality') === null || localStorage.getItem('hr.quality') === 'auto';
+  return store.get('hr.quality') === null || store.get('hr.quality') === 'auto';
 }

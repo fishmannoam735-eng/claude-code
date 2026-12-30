@@ -43,6 +43,8 @@ interface Where {
   /** Muffled above this (Hz): far off, or inside a helmet. */
   below?: number;
   echo?: number;
+  /** Part of the place, not of the fighting. */
+  air?: boolean;
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -50,6 +52,12 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export class Sound {
   private out: GainNode;
   private echo: GainNode;
+  /** Each kind of sound has its own loudness. */
+  private blows: GainNode;
+  private air: GainNode;
+  private tune: GainNode;
+  private blowsLevel = 1;
+  private airLevel = 1;
   private noise: AudioBuffer;
   private muted = false;
   private takes = new Map<string, Take[]>();
@@ -75,6 +83,11 @@ export class Sound {
     this.out = ctx.createGain();
     this.out.gain.value = LOUD;
     this.out.connect(lim).connect(ctx.destination);
+    [this.blows, this.air, this.tune] = [0, 1, 2].map(() => {
+      const g = ctx.createGain();
+      g.connect(this.out);
+      return g;
+    });
     // Broken walls all round: a short, dull echo.
     const len = Math.round(ctx.sampleRate * 1.3);
     const ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -92,7 +105,7 @@ export class Sound {
     this.echo = ctx.createGain();
     this.echo.gain.value = 1;
     this.echo.connect(conv).connect(this.out);
-    this.music = new Music(ctx, this.out, base);
+    this.music = new Music(ctx, this.tune, base);
     this.ready = this.load(base).catch((e) => console.warn('No recordings.', e));
   }
 
@@ -122,7 +135,7 @@ export class Sound {
         const tone = this.ctx.createBiquadFilter();
         tone.type = 'lowpass';
         tone.frequency.value = 9000;
-        src.connect(tone).connect(gain).connect(pan).connect(this.out);
+        src.connect(tone).connect(gain).connect(pan).connect(this.air);
         src.start(0, rand(0.2, period));
         this.loops.set(k, { gain, pan, tone });
       }),
@@ -135,6 +148,16 @@ export class Sound {
   setMuted(m: boolean) {
     this.muted = m;
     this.out.gain.setTargetAtTime(m ? 0 : LOUD, this.ctx.currentTime, 0.03);
+  }
+
+  /** How loud each kind is: 1 as the game was made. */
+  setLevels(blows: number, air: number, tune: number) {
+    const now = this.ctx.currentTime;
+    this.blowsLevel = blows;
+    this.airLevel = air;
+    this.blows.gain.setTargetAtTime(blows, now, 0.03);
+    this.air.gain.setTargetAtTime(air, now, 0.03);
+    this.tune.gain.setTargetAtTime(tune, now, 0.03);
   }
 
   /** One recording out of `name`, not the one it was last time, at its own small difference of pitch. */
@@ -162,9 +185,9 @@ export class Sound {
       f.Q.value = 0.5;
       node = src.connect(f);
     }
-    node.connect(g).connect(p).connect(this.out);
+    node.connect(g).connect(p).connect(w.air ? this.air : this.blows);
     const e = this.ctx.createGain();
-    e.gain.value = w.echo ?? 0.22;
+    e.gain.value = (w.echo ?? 0.22) * (w.air ? this.airLevel : this.blowsLevel);
     p.connect(e).connect(this.echo);
     this.busy++;
     src.onended = () => {
@@ -186,7 +209,7 @@ export class Sound {
     g.gain.value = gain;
     const p = this.ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, pan));
-    g.connect(p).connect(this.out);
+    g.connect(p).connect(this.blows);
     return g;
   }
 
@@ -261,12 +284,12 @@ export class Sound {
     this.due = rand(11, 30);
     const pan = rand(-0.9, 0.9);
     const k = Math.random();
-    if (inside || k < 0.16) this.play('thunder', { gain: 0.16, pan, rate: rand(0.6, 0.8), below: 500, echo: 0.6 });
+    if (inside || k < 0.16) this.play('thunder', { gain: 0.16, pan, air: true, rate: rand(0.6, 0.8), below: 500, echo: 0.6 });
     else if (k < 0.45) {
       const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) this.play('crow', { gain: 0.1, pan, at: i * rand(0.55, 0.8), rate: 0.88, below: 2400, echo: 0.8 });
-    } else if (k < 0.6) this.play('wolf', { gain: 0.075, pan, rate: 0.85, below: 1300, echo: 1.2 });
-    else this.play('chains', { gain: 0.05, pan, rate: 0.7, below: 5000, echo: 0.7 });
+      for (let i = 0; i < n; i++) this.play('crow', { gain: 0.1, pan, air: true, at: i * rand(0.55, 0.8), rate: 0.88, below: 2400, echo: 0.8 });
+    } else if (k < 0.6) this.play('wolf', { gain: 0.075, pan, air: true, rate: 0.85, below: 1300, echo: 1.2 });
+    else this.play('chains', { gain: 0.05, pan, air: true, rate: 0.7, below: 5000, echo: 0.7 });
   }
 
   // ------------------------------------------------------- moving

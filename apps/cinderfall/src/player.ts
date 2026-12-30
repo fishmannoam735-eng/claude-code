@@ -1,3 +1,4 @@
+import { unproven, worth, type Growth } from './growth';
 import * as THREE from 'three';
 import { heightAt, WALK_LIMIT, START } from './terrain';
 import { colliders } from './collision';
@@ -32,7 +33,6 @@ const BACK_PACE = 0.8; // backing away is slower
 const AIM_BEFORE = 0.2;
 const AIM_AFTER = 0.12;
 const FLASKS = 4;
-const FLASK_HEAL = 45;
 const _lockAt = new THREE.Vector3();
 
 // Moving the hero and the camera that follows behind his shoulder.
@@ -51,8 +51,16 @@ export class Player {
   shake = 0;
   /** Health. At nothing he falls, and gets up again at the start. */
   hp = 100;
-  readonly maxHp = 100;
+  maxHp = 100;
   alive = true;
+  /** What he has grown to; `grow` puts it to use. */
+  growth: Growth = unproven();
+  /** His blows count this many times over. */
+  might = 1;
+  /** Health a draught gives. */
+  private draught = worth('ember', 0);
+  /** How the player likes it: look speed, up and down swapped, and whether blows shake the camera. */
+  readonly likes = { look: 1, flip: false, shake: true };
   /** Draughts left in the flask; full again when he rises. */
   flasks = FLASKS;
   readonly maxFlasks = FLASKS;
@@ -236,8 +244,19 @@ export class Player {
     this.combat.winded = false;
   }
 
-  /** Up again at the last fire, whole. */
-  private rise() {
+  /** He has gained (or given back) a point. */
+  grow(to: Growth) {
+    this.growth = to;
+    this.maxHp = worth('vigour', to.vigour);
+    this.combat.staminaMax = worth('endurance', to.endurance);
+    this.might = worth('strength', to.strength) / 100;
+    this.draught = worth('ember', to.ember);
+    this.hp = Math.min(this.hp, this.maxHp);
+    this.combat.stamina = Math.min(this.combat.stamina, this.combat.staminaMax);
+  }
+
+  /** Up at the last fire, whole. */
+  rise() {
     this.alive = true;
     this.restore();
     const at = this.checkpoint;
@@ -266,7 +285,7 @@ export class Player {
       // Struck before this, he loses nothing but the time.
       if (past(DRINK.sip + 0.25)) {
         this.flasks--;
-        this.healing = FLASK_HEAL;
+        this.healing = this.draught;
         this.events.push('heal');
       }
       if (this.drinkT >= DRINK.dur || !this.alive) this.drinkT = -1;
@@ -295,7 +314,7 @@ export class Player {
   update(dt: number, input: Input) {
     // Look.
     const look = input.consumeLook();
-    const sens = input.touch ? 0.0042 : 0.0026;
+    const sens = (input.touch ? 0.0042 : 0.0026) * this.likes.look;
     // Lock on (or off).
     if (input.consumeLock()) {
       this.locked = this.locked ? null : this.findTarget();
@@ -319,7 +338,7 @@ export class Player {
       this.pitch += (this.view.angle + 0.06 - this.pitch) * Math.min(1, 5 * dt);
     } else {
       this.yaw -= look.x * sens;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens, -0.35, 1.15);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens * (this.likes.flip ? -1 : 1), -0.35, 1.15);
       // Left alone while he goes along, it settles back to the angle the player chose.
       this.sinceLook = look.x || look.y ? 0 : this.sinceLook + dt;
       if (this.sinceLook > 1.5 && this.speed > 1) this.pitch += (this.view.angle - this.pitch) * Math.min(1, 1.2 * dt);
@@ -540,6 +559,7 @@ export class Player {
       this.camPos.lerp(want, Math.min(1, 18 * dt));
     }
     this.camera.position.copy(this.camPos);
+    if (!this.likes.shake) this.shake = 0;
     if (this.shake > 0.0005) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;

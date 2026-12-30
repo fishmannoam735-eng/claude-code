@@ -20,6 +20,10 @@ import { buildSite, type Site } from './site';
 import { START } from './terrain';
 import { fetchSounds, Sound, type Struck, type Voice } from './sound';
 import { BITE, ATTACKS } from './combat';
+import { Menu } from './menu';
+import { levelOf } from './growth';
+import { dropSave, readSave, writeSave, type Save } from './save';
+import { keptView, lookSpeed, loudness, readOptions, store, writeOptions, type Options } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -76,8 +80,47 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light (press again for a combo) and heavy attack (fists with the sword sheathed), roll, parry, kick, drink from the flask, lock on to an enemy, draw or sheathe the sword. Rest at a bonfire to heal and set where you rise again'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · G: use (light or rest at a bonfire, walk through fog) · wheel: zoom · V: camera · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  ? 'Left thumb moves, right thumb looks · All the controls are in the menu'
+  : 'WASD to move, mouse to look and strike · Esc for the menu and all the controls';
+$('controls').append(
+  ...(touch
+    ? [
+        ['Left thumb', 'Move; push to the edge to run'],
+        ['Right thumb', 'Look around'],
+        ['Light', 'Quick attack; press again for a combo'],
+        ['Heavy', 'Slow, strong attack'],
+        ['Roll', 'Dodge; nothing can hit you mid-roll'],
+        ['Parry', 'Knock a blow aside, just as it lands'],
+        ['Kick', 'Break a raised shield'],
+        ['Flask', 'Drink to heal'],
+        ['Lock', 'Keep facing the nearest enemy'],
+        ['Sword', 'Draw or sheathe; without it you use your fists'],
+      ]
+    : [
+        ['W A S D', 'Move'],
+        ['Shift', 'Run'],
+        ['Mouse', 'Look around'],
+        ['Left click / J', 'Quick attack; again for a combo'],
+        ['Right click / K', 'Slow, strong attack'],
+        ['Space', 'Roll; nothing can hit you mid-roll'],
+        ['F', 'Parry, just as the blow lands'],
+        ['C', 'Kick, to break a raised shield'],
+        ['E', 'Drink from the flask to heal'],
+        ['Q / middle click', 'Lock on to an enemy'],
+        ['G', 'Light or rest at a bonfire, walk through fog'],
+        ['R', 'Draw or sheathe the sword'],
+        ['V / wheel', 'Camera sliders / camera distance'],
+        ['M', 'Sound on or off'],
+        ['Esc / P', 'Menu'],
+      ]
+  ).flatMap(([k, what]) => {
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = what;
+    return [dt, dd];
+  }),
+);
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -252,7 +295,12 @@ async function load() {
   setProgress(1);
 
   startBtn.disabled = false;
-  startBtn.textContent = touch ? 'Tap to begin' : 'Begin';
+  startBtn.textContent = saved ? 'Continue' : touch ? 'Tap to begin' : 'Begin';
+  if (saved) {
+    const n = saved.embers;
+    saveLine.textContent = `Level ${levelOf(saved.growth)} · ${n} ember${n === 1 ? '' : 's'}${saved.won ? ' · Nightshade has fallen' : ''}`;
+    saveLine.hidden = newBtn.hidden = false;
+  }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -266,7 +314,8 @@ function markQuality() {
   document.querySelectorAll<HTMLButtonElement>('#quality button[data-q]').forEach((b) => {
     b.classList.toggle('on', b.dataset.q === current);
     b.onclick = () => {
-      localStorage.setItem('hr.quality', b.dataset.q!);
+      store.set('hr.quality', b.dataset.q!);
+      keep();
       const url = new URL(location.href);
       url.searchParams.delete('q');
       location.replace(url.href);
@@ -368,7 +417,7 @@ let wasWinded = false;
 // Sound. Browsers allow it only once the player has pressed something, so it
 // starts with the game.
 let sound: Sound | null = null;
-let muted = localStorage.getItem('hr.muted') === '1';
+let muted = store.get('hr.muted') === '1';
 const muteBtn = $('mute');
 function showMute() {
   muteBtn.textContent = muted ? 'Sound off' : 'Sound on';
@@ -376,7 +425,7 @@ function showMute() {
 }
 function toggleMute() {
   muted = !muted;
-  localStorage.setItem('hr.muted', muted ? '1' : '0');
+  store.set('hr.muted', muted ? '1' : '0');
   sound?.setMuted(muted);
   showMute();
 }
@@ -388,7 +437,6 @@ showMute();
 
 // The camera: how far, how high and to which side, as the player likes it.
 const camEl = $('cam');
-const camBtn = $<HTMLButtonElement>('cam-open');
 let framing = false;
 const DEG = 180 / Math.PI;
 const CAM_BARS = [
@@ -405,41 +453,105 @@ function setView(v: Partial<View>, save = true) {
     b.out.textContent = b.text(shown);
   }
   if (v.angle !== undefined) player.pitch = player.view.angle;
-  if (save) localStorage.setItem('hr.view', JSON.stringify(player.view));
+  if (save) store.set('hr.view', JSON.stringify(player.view));
 }
 function setFraming(on: boolean) {
   framing = on;
   camEl.hidden = !on;
-  camBtn.classList.toggle('on', on);
-  camBtn.setAttribute('aria-expanded', String(on));
   document.body.classList.toggle('framing', on);
   if (on) {
     document.exitPointerLock?.();
     setView({ angle: player.view.angle }, false);
+    input.sleep(true);
   } else {
     (document.activeElement as HTMLElement | null)?.blur();
     // (What was pressed meanwhile is not for the fight.)
-    input.forget();
+    input.sleep(false);
   }
 }
 function startCamera() {
-  let kept: Partial<View> = {};
-  try {
-    kept = JSON.parse(localStorage.getItem('hr.view') ?? '{}') as Partial<View>;
-  } catch {
-    // Spoilt: as it comes.
-  }
-  setView({ ...VIEW, ...kept }, false);
+  setView({ ...VIEW, ...keptView() }, false);
   for (const b of CAM_BARS) b.el.addEventListener('input', () => setView({ [b.key]: +b.el.value / b.unit }));
   $('cam-reset').addEventListener('click', () => setView(VIEW));
   $('cam-done').addEventListener('click', () => setFraming(false));
-  camBtn.addEventListener('click', () => setFraming(!framing));
   canvas.addEventListener('pointerdown', () => framing && setFraming(false));
   canvas.addEventListener('wheel', (e) => setView({ dist: player.view.dist * Math.exp(Math.sign(e.deltaY) * 0.07) }), { passive: true });
-  addEventListener('keydown', (e) => {
-    if (e.code === 'KeyV' && !e.repeat) setFraming(!framing);
-    else if (e.code === 'Escape' && framing) setFraming(false);
+}
+
+// The menu, and keeping the game.
+const options = readOptions();
+let menu: Menu | null = null;
+let kept = true;
+function keep() {
+  if (input) kept = writeSave(level.toSave());
+}
+function useOptions() {
+  const o = options;
+  sound?.setLevels(loudness(o.effects), loudness(o.air), loudness(o.music));
+  Object.assign(player.likes, { look: lookSpeed(o.look), flip: o.flip, shake: o.shake });
+  document.body.classList.toggle('fps', o.fps);
+}
+function openMenu(at: 'pause' | 'fire') {
+  if (!menu || menu.open || framing) return;
+  keep();
+  input.sleep(true);
+  menu.enter(at);
+  document.exitPointerLock?.();
+}
+function startMenu() {
+  menu = new Menu({
+    options,
+    knight: () => ({ embers: level.embers, growth: player.growth, place: level.place, lost: level.lost?.count ?? 0 }),
+    grow(gift, by, price) {
+      level.embers -= price;
+      player.grow({ ...player.growth, [gift]: player.growth[gift] + by });
+      player.restore();
+      if (by > 0) sound?.gather();
+      else sound?.lock(false);
+      bars();
+      keep();
+    },
+    changed(key: keyof Options, sample) {
+      useOptions();
+      writeOptions(options);
+      if (sample && key === 'effects') sound?.swing(true, 1);
+    },
+    closed() {
+      input.sleep(false);
+      keep();
+      // Back to looking with the mouse. (A browser may want a click first.)
+      if (!touch) void canvas.requestPointerLock?.()?.catch?.(() => {});
+    },
+    quit() {
+      keep();
+      location.reload();
+    },
+    kept: () => kept,
   });
+  $('menu-open').addEventListener('click', () => openMenu('pause'));
+  $('cam-open').addEventListener('click', () => {
+    menu!.close(true);
+    setFraming(true);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyV' && !menu!.open) setFraming(!framing);
+    else if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (framing) setFraming(false);
+      else if (menu!.open) menu!.escape();
+      else openMenu('pause');
+    }
+  });
+  // Escape takes the mouse back before the page hears of it: that is a pause, too.
+  let held = false;
+  document.addEventListener('pointerlockchange', () => {
+    const now = document.pointerLockElement === canvas;
+    if (held && !now) openMenu('pause');
+    held = now;
+  });
+  // Gone to another page or app, or a call comes in.
+  document.addEventListener('visibilitychange', () => document.hidden && openMenu('pause'));
+  addEventListener('pagehide', keep);
 }
 function startSound() {
   try {
@@ -521,7 +633,7 @@ function soundStep(dt: number) {
   // The enemies', from where each one is.
   for (const e of level.enemies) {
     let m = heardOf.get(e);
-    if (!m) heardOf.set(e, (m = { steps: 0, cuts: 0, swings: 0, alive: true, engaged: false, idle: 3 + Math.random() * 9 }));
+    if (!m) heardOf.set(e, (m = { steps: 0, cuts: 0, swings: 0, alive: !e.gone, engaged: false, idle: 3 + Math.random() * 9 }));
     const at = placed(e.pos);
     const big = e.kind.boss ? 1.6 : 1;
     if (e.steps !== m.steps) {
@@ -559,6 +671,7 @@ function soundStep(dt: number) {
       s?.fire();
       banner('Bonfire lit', 2.6);
     } else if (e === 'rest') s?.fire();
+    else if (e === 'seated') openMenu('fire');
     else if (e === 'gate') s?.fog();
     else if (e === 'gather') {
       s?.gather();
@@ -568,6 +681,7 @@ function soundStep(dt: number) {
       banner(`${level.boss!.name.split(',')[0]} has fallen`, 5.5);
     } else if (e === 'burst') eruption();
   }
+  if (level.events.length) keep();
   level.events.length = 0;
   const f = site.nearFire;
   const fireAt = f.d < 20 ? placed(f.p) : { gain: 0, pan: 0 };
@@ -641,6 +755,7 @@ const eB = new THREE.Vector3();
 const eNow = SWEEP_K.map(() => new THREE.Vector3());
 const pA = new THREE.Vector3();
 const pB = new THREE.Vector3();
+const hudEl = $('hud');
 const healthEl = $('health-fill');
 const bossEl = $('boss');
 const bossFill = $('boss-fill');
@@ -862,6 +977,8 @@ function bars() {
   lockMark.visible = !!lt;
   if (lt) lockMark.position.set(lt.pos.x, lt.pos.y + 1.25 * (lt.kind?.scale ?? 1), lt.pos.z);
   lockBtn?.classList.toggle('on', !!lt);
+  hudEl.style.setProperty('--health', String(player.maxHp / 100));
+  hudEl.style.setProperty('--stamina', String(player.combat.staminaMax / 100));
   healthEl.style.width = `${((player.hp / player.maxHp) * 100).toFixed(1)}%`;
   diedEl.classList.toggle('show', !player.alive);
   hurtEl.style.opacity = player.hurtFlash.toFixed(2);
@@ -903,7 +1020,7 @@ function combatStep(dt: number) {
     ];
     for (const e of level.targets) {
       if (!e.alive || !e.root.visible) continue;
-      targets.push({ axis: (a, b) => e.axis(a, b), r: e.radius, base: e.pos, close: CLOSE + e.gap - 1, foe: e, hit: () => e.hurt(a!.damage, a!.heavy, a!.push, player.pos) });
+      targets.push({ axis: (a, b) => e.axis(a, b), r: e.radius, base: e.pos, close: CLOSE + e.gap - 1, foe: e, hit: () => e.hurt(a!.damage * player.might, a!.heavy, a!.push, player.pos) });
     }
     for (const tg of targets) {
       tg.axis(axA, axB);
@@ -1018,7 +1135,7 @@ function frame(now: number) {
   const t = now / 1000;
 
   if (framing) player.updateCamera(dt);
-  else if (!paused) play(dt, input);
+  else if (!paused && !menu?.open) play(dt, input);
   site.update(dt, t, player.pos);
   if (bannerFor > 0 && (bannerFor -= realDt) <= 0) bannerEl.classList.remove('show');
   effects.update(dt, t, camera);
@@ -1082,7 +1199,7 @@ function frame(now: number) {
   }
 }
 
-function begin() {
+function begin(from: Save | null = null) {
   const title = $('title');
   title.classList.add('gone');
   setTimeout(() => (title.style.display = 'none'), 1300);
@@ -1092,7 +1209,7 @@ function begin() {
   markQuality();
   hintEl.textContent = touch
     ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Follow the fires'
-    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · wheel zoom · V camera · left click light · right click heavy · follow the fires';
+    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · Esc menu · left click light · right click heavy · follow the fires';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
@@ -1103,13 +1220,36 @@ function begin() {
       .catch(() => {});
   }
   startSound();
+  if (from) level.resume(from);
   input = new Input(canvas);
   startCamera();
+  startMenu();
+  useOptions();
   last = performance.now();
   requestAnimationFrame(frame);
 }
 
-startBtn.addEventListener('click', begin, { once: true });
+// Going on, or beginning anew (asked twice, as it lets the old game go).
+const saved = readSave();
+const newBtn = $<HTMLButtonElement>('new-game');
+const saveLine = $('save-line');
+startBtn.addEventListener('click', () => begin(saved), { once: true });
+let sure = 0;
+newBtn.addEventListener('click', () => {
+  if (startBtn.disabled) return;
+  if (!sure) {
+    newBtn.textContent = 'Erase and start over?';
+    sure = window.setTimeout(() => {
+      sure = 0;
+      newBtn.textContent = 'New game';
+    }, 4000);
+    return;
+  }
+  clearTimeout(sure);
+  newBtn.disabled = startBtn.disabled = true;
+  dropSave();
+  begin();
+});
 
 function fitView() {
   if (!measureView()) return;

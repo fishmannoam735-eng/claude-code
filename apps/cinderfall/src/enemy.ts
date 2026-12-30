@@ -666,6 +666,17 @@ export class Enemy {
   }
 
   /** Back to his post, whole (the hero has died, or rested). */
+  /** Dead since another day: not there at all. */
+  bury() {
+    this.gone = true;
+    this.engaged = false;
+    this.state = 'dead';
+    this.hp = 0;
+    this.deadFor = 99;
+    this.root.visible = false;
+    if (this.cape) this.cape.mesh.visible = false;
+  }
+
   reset() {
     if (this.gone) return;
     this.pos.copy(this.home);
