@@ -13,9 +13,11 @@ pnpm --filter @pb/cinderfall build     # static files in apps/cinderfall/dist
 to look. Phone: left thumb is a joystick (push to the edge to run), right
 thumb drags to look.
 
-**Quality.** Auto picks Low / Medium / High from the device and lowers the
-resolution, then bloom, then shadows while the frame rate stays under 55. If
-that does not help (a phone saving power at 30 a second), the picture goes back.
+**Quality.** Auto picks Low / Medium / High from the device. Once everything has
+loaded, it gives up a little sharpness, then the scenery's shadows, then bloom
+while the frame rate stays under 40, but never goes below one pixel per CSS pixel
+unless it is under 25. If that does not help (a phone saving power at 30 a
+second), the picture goes back.
 Menu > Settings forces a level (remembered on the device);
 `?q=low|medium|high` in the URL forces one for a single visit. "Show frame
 rate" there brings up a panel with frames per second, frame time, resolution,

@@ -2,9 +2,6 @@ import { store } from './store';
 // Quality tiers. "Auto" starts from a guess about the device and steps down
 // while the frame rate stays low, so phones end up on a level they can hold.
 
-/** Set when Auto could not make this device keep up on Medium. */
-export const TOO_MUCH = 'hr.toomuch';
-
 export type Tier = 'low' | 'medium' | 'high';
 
 export interface QualitySettings {
@@ -129,8 +126,6 @@ export function guessTier(): Tier {
   if (saved === 'low' || saved === 'medium' || saved === 'high') return saved;
   const cores = navigator.hardwareConcurrency || 4;
   if (isTouchDevice()) {
-    // Found too much for this phone the last time.
-    if (store.get(TOO_MUCH) === '1') return 'low';
     // (Every iPhone still in use is quick enough, though it owns up to few cores.)
     if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) return 'medium';
     const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;

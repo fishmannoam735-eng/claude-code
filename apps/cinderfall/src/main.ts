@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOO_MUCH, guessTier, isAutoQuality, isTouchDevice, settingsFor, type Tier } from './quality';
+import { guessTier, isAutoQuality, isTouchDevice, settingsFor, type Tier } from './quality';
 import { prefetch, watch } from './net';
 import { loadPhotos } from './photos';
 import { loadScans } from './scans';
@@ -201,7 +201,7 @@ async function load() {
   const show = () => setProgress(part.photos * 0.35 + part.hero * 0.35 + part.built * 0.3);
   watch(HERO, (f) => ((part.hero = f), show()));
   const sharp = Math.min(q.anisotropy, renderer.capabilities.getMaxAnisotropy());
-  const pictures = Promise.all([loadPhotos(q.smallPhotos, sharp, (f) => ((part.photos = f), show())), loadScans(q.smallPhotos, tier === 'low', sharp)]);
+  const pictures = Promise.all([loadPhotos(q.smallPhotos, tier === 'low', sharp, (f) => ((part.photos = f), show())), loadScans(q.smallPhotos, tier === 'low', sharp)]);
   const needed = [pictures, prefetch(HERO), prefetch(MOCAP)];
   void Promise.allSettled(needed).then(() => {
     for (const u of BODIES) prefetch(u).catch(() => {});
@@ -332,7 +332,7 @@ async function load() {
   aim();
   post.render(0);
   await built(1);
-  void enemies(1);
+  void enemies(1).finally(() => setTimeout(() => (settled = true), 3000));
 
   startBtn.disabled = false;
   startBtn.textContent = saved ? 'Continue' : touch ? 'Tap to begin' : 'Begin';
@@ -355,7 +355,6 @@ function markQuality() {
     b.classList.toggle('on', b.dataset.q === current);
     b.onclick = () => {
       store.set('hr.quality', b.dataset.q!);
-      store.set(TOO_MUCH, '0');
       keep();
       const url = new URL(location.href);
       url.searchParams.delete('q');
@@ -377,8 +376,12 @@ let cooldown = 4;
 let shadowsOn = q.shadows;
 let bloomOn = q.bloom;
 const maxRatio = Math.min(devicePixelRatio, q.pixelRatio);
-const minRatio = Math.min(0.6, maxRatio);
+/** Auto stays at least this sharp; and at least the second even when the game would otherwise crawl. */
+const minRatio = Math.min(1, maxRatio);
+const lastRatio = Math.min(0.85, maxRatio);
 let ceiling = maxRatio;
+/** Auto only judges once everything has arrived: until then the odd stutter is the loading. */
+let settled = false;
 const tierName: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 
 /** The picture before it was made coarser, and how fast that was; to tell whether it helped. */
@@ -387,52 +390,46 @@ let before: { ratio: number; fps: number } | null = null;
 let useless = false;
 
 function adapt(fps: number) {
-  // Only in Auto. Called twice a second. Step down quickly when the frame rate
-  // sags (a phone heating up slows down after a while), and remember the level
-  // that was too much so it never climbs back to it and see-saws.
-  if (!auto || document.hidden) return;
+  // Only in Auto. Called twice a second. A sharp picture at 45 a second is
+  // better to play than a blurred one at 60, so it only gives something up
+  // when the game is truly slow, and what is seen least goes first.
+  if (!auto || !settled || document.hidden) return;
   if (cooldown > 0) {
     cooldown--;
     return;
   }
-  if (fps < 55) {
-    lowFor++;
-    highFor = 0;
-  } else if (fps > 58.5) {
-    highFor++;
+  highFor = fps > 55 ? highFor + 1 : 0;
+  // (Held at 30 by the phone itself: nothing to gain by giving up more.)
+  lowFor = fps < 40 && !(useless && fps > 27) ? lowFor + 1 : 0;
+  if (lowFor >= 4) {
     lowFor = 0;
-  } else {
-    lowFor = highFor = 0;
-  }
-  // (Held at 30 by the phone itself: nothing more to give up.)
-  if (useless && Math.abs(fps - 30) < 2) return;
-  if (lowFor >= (fps < 40 ? 2 : 3)) {
-    lowFor = 0;
-    cooldown = 2;
-    if (before && !useless && pixelRatio < before.ratio * 0.8 && fps < before.fps * 1.08) {
+    cooldown = 3;
+    if (before && !useless && pixelRatio <= before.ratio * 0.85 && fps < before.fps * 1.08) {
       useless = true;
       ceiling = before.ratio;
       setRatio(before.ratio);
     } else if (!useless && pixelRatio > minRatio + 0.01) {
       before ??= { ratio: pixelRatio, fps };
-      ceiling = Math.min(ceiling, pixelRatio - 0.05);
-      // As far as it seems to need, not a little at a time.
-      const need = pixelRatio * Math.sqrt(fps / 60);
-      setRatio(Math.max(minRatio, Math.min(pixelRatio - 0.12, Math.max(need, pixelRatio - 0.35))));
-    } else if (bloomOn) {
-      bloomOn = false;
-      post?.setBloom(false);
-    } else if (shadowsOn) {
+      ceiling = pixelRatio - 0.05;
+      setRatio(Math.max(minRatio, pixelRatio - 0.15));
+    } else if (shadowsOn && fps < 33) {
       // Only the figures cast one. (Not none at all: every shader would have to be made anew.)
       shadowsOn = false;
       scene.traverse((o) => {
         if (!(o as THREE.SkinnedMesh).isSkinnedMesh) o.castShadow = false;
       });
-    } else if (touch && fps < 40 && !useless) store.set(TOO_MUCH, '1');
-  } else if (highFor >= 20 && pixelRatio + 0.1 <= ceiling) {
+    } else if (bloomOn && fps < 28) {
+      bloomOn = false;
+      post?.setBloom(false);
+    } else if (!useless && fps < 25 && pixelRatio > lastRatio + 0.01) {
+      ceiling = minRatio;
+      setRatio(lastRatio);
+    }
+  } else if (highFor >= 16) {
+    // Room to spare for a while: a little sharper, and in time as sharp as at the start.
     highFor = 0;
-    cooldown = 4;
-    setRatio(pixelRatio + 0.1);
+    if (pixelRatio + 0.09 <= ceiling) setRatio(Math.min(ceiling, pixelRatio + 0.1));
+    else ceiling = Math.min(maxRatio, ceiling + 0.05);
   }
 }
 

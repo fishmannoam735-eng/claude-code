@@ -50,12 +50,15 @@ export async function picture(url: string, plain: [number, number, number], flip
   return t;
 }
 
-export async function loadPhotos(small: boolean, anisotropy: number, progress: (f: number) => void) {
-  const base = new URL(small ? 'photo/s/' : 'photo/', location.href).href;
+export async function loadPhotos(small: boolean, smallGround: boolean, anisotropy: number, progress: (f: number) => void) {
+  const folder = (s: boolean) => new URL(s ? 'photo/s/' : 'photo/', location.href).href;
+  const base = folder(small);
+  // The ground fills half the picture, close by: it is the last to be made smaller.
+  const ground = folder(smallGround);
   let done = 0;
   const step = () => progress(++done / (SURFACES.length * 3 + 1));
   const get = async (name: string, plain: [number, number, number], colour: boolean, sharp = 1) => {
-    const t = await picture(base + name + '.webp', plain);
+    const t = await picture((/^(ash|path)_/.test(name) ? ground : base) + name + '.webp', plain);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = sharp;
