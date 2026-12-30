@@ -76,7 +76,9 @@ export function fromBase64(s: string): Uint8Array<ArrayBuffer> {
 
 /** What tools/pack.py squeezed. */
 export async function getPacked(url: string, priority?: RequestPriority): Promise<Uint8Array> {
-  const { z } = await getJson<{ z: string }>(url, priority);
+  let { z } = await getJson<{ z?: string }>(url, priority);
+  // A copy the browser kept from before these files were packed: ask for the new one.
+  if (!z) z = ((await once(url, true, 'auto')) as { z: string }).z;
   return inflateSync(fromBase64(z));
 }
 
