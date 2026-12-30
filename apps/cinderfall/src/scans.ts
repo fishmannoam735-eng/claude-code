@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fromBase64, getPackedJson } from './net';
 import { picture } from './photos';
 
 // Photo-scanned rocks, dead wood, barrels, a statue, a shield and a door from
@@ -18,33 +19,24 @@ let lightest = false;
 const made = new Map<string, THREE.BufferGeometry>();
 export let scanMat: THREE.MeshStandardMaterial;
 
-export async function loadScans(small: boolean, anisotropy: number) {
+export async function loadScans(small: boolean, light: boolean, anisotropy: number) {
   const base = new URL('.', location.href).href;
-  lightest = small;
+  lightest = light;
   const shapes = async () => {
-    for (let n = 0; n < 3; n++) {
-      try {
-        const r = await fetch(base + 'models/scans.json');
-        if (!r.ok) throw new Error(String(r.status));
-        const j = (await r.json()) as { meshes: Record<Scan, Entry>; data: string };
-        const s = atob(j.data);
-        const b = new Uint8Array(s.length);
-        for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-        data = b.buffer;
-        entries = j.meshes;
-        return;
-      } catch {
-        await new Promise((r) => setTimeout(r, 500 * (n + 1)));
-      }
+    try {
+      const j = await getPackedJson<{ meshes: Record<Scan, Entry>; data: string }>(base + 'models/scans.json');
+      data = fromBase64(j.data).buffer;
+      entries = j.meshes;
+      return;
+    } catch {
+      // (Tried three times already.)
     }
     console.warn('Missing models/scans.json: plain stones instead');
   };
   const sheet = async (name: string, plain: [number, number, number], colour: boolean) => {
-    const t = await picture(`${base}photo/${small ? 's/' : ''}${name}.jpg`, plain);
-    t.flipY = false;
+    const t = await picture(`${base}photo/${small ? 's/' : ''}${name}.webp`, plain, false);
     t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = anisotropy;
-    t.needsUpdate = true;
     return t;
   };
   const [, map, normalMap] = await Promise.all([shapes(), sheet('scans_c', [62, 58, 54], true), sheet('scans_n', [128, 128, 255], false)]);

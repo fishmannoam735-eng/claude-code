@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { getPackedJson } from './net';
+import { fetchModel } from './unpack';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildSword, HAND_AT, GUARD_UNDER, GRIP_R, GRIP_LEN, BLADE_LEN } from './sword';
 import { type Sample, sampleAttack, travelAt, type Combat, type AttackDef } from './combat';
@@ -186,14 +188,12 @@ export class Hero {
     this.sword = buildSword(textureSize);
   }
 
-  async load(url: string, onProgress?: (f: number) => void, mocapUrl?: string): Promise<void> {
+  async load(url: string, mocapUrl?: string): Promise<void> {
     // The clips download alongside the model; without them he walks in code.
     const mocapFile = mocapUrl
-      ? fetch(mocapUrl)
-          .then((r) => (r.ok ? (r.json() as Promise<MocapFile>) : null))
-          .catch(() => null)
+      ? getPackedJson<MocapFile>(mocapUrl).catch(() => null)
       : Promise.resolve(null);
-    const glb = await fetchAsGlb(url, onProgress);
+    const glb = await fetchModel(url);
     const gltf = await new GLTFLoader().parseAsync(glb, '');
     const model = gltf.scene;
     model.traverse((o) => {
@@ -1780,79 +1780,6 @@ export class Hero {
     this.animSpeed += (speed - this.animSpeed) * (1 - Math.exp(-dt * 7));
     this.applyPose(this.animSpeed, dt);
   }
-}
-
-/**
- * The model is stored as a glTF JSON file with its binary data inlined as one
- * base64 data: URI (the artifact host serves .json but not .glb). The host's
- * security policy blocks fetching data: URIs, which is what the glTF loader
- * would do with it, so decode it here and hand the loader a GLB in memory.
- */
-export async function fetchAsGlb(url: string, onProgress?: (f: number) => void): Promise<ArrayBuffer> {
-  // A phone on a weak connection can drop a 3 MB download part way: try again
-  // a few times before giving up.
-  let last: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await fetchAsGlbOnce(url, onProgress, attempt > 0);
-    } catch (e) {
-      last = e;
-      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-    }
-  }
-  throw last;
-}
-
-async function fetchAsGlbOnce(url: string, onProgress: ((f: number) => void) | undefined, fresh: boolean): Promise<ArrayBuffer> {
-  // On a retry, skip any half-stored copy in the cache.
-  const res = await fetch(url, fresh ? { cache: 'reload' } : undefined);
-  if (!res.ok) throw new Error(`Model: HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 3_000_000;
-  let text: string;
-  if (res.body) {
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      got += value.length;
-      onProgress?.(Math.min(got / total, 1));
-    }
-    text = new TextDecoder().decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
-  } else {
-    text = await res.text();
-  }
-  if (res.headers.get('content-length') && text.length < total * 0.98) throw new Error(`Model: download cut short (${text.length} of ${total} bytes)`);
-  const json = JSON.parse(text);
-  const uri: string = json.buffers?.[0]?.uri ?? '';
-  const comma = uri.indexOf(',');
-  if (!uri.startsWith('data:') || comma < 0) throw new Error('Model: no embedded buffer');
-  const b64 = atob(uri.slice(comma + 1));
-  const bin = new Uint8Array(b64.length);
-  for (let i = 0; i < b64.length; i++) bin[i] = b64.charCodeAt(i);
-  json.buffers[0] = { byteLength: bin.length };
-
-  // GLB container: header, JSON chunk (padded with spaces), BIN chunk (padded with zeros).
-  const enc = new TextEncoder().encode(JSON.stringify(json));
-  const jsonLen = (enc.length + 3) & ~3;
-  const binLen = (bin.length + 3) & ~3;
-  const out = new ArrayBuffer(12 + 8 + jsonLen + 8 + binLen);
-  const dv = new DataView(out);
-  const u8 = new Uint8Array(out);
-  dv.setUint32(0, 0x46546c67, true); // 'glTF'
-  dv.setUint32(4, 2, true);
-  dv.setUint32(8, out.byteLength, true);
-  dv.setUint32(12, jsonLen, true);
-  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
-  u8.set(enc, 20);
-  u8.fill(0x20, 20 + enc.length, 20 + jsonLen);
-  const binAt = 20 + jsonLen;
-  dv.setUint32(binAt, binLen, true);
-  dv.setUint32(binAt + 4, 0x004e4942, true); // 'BIN'
-  u8.set(bin, binAt + 8);
-  return out;
 }
 
 /** A stand-in figure if the model cannot load (old phone, no network). */

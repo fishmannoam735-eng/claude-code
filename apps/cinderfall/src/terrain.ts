@@ -96,16 +96,21 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
   const colors = new Float32Array(pos.count * 3);
   /** How much of the road's crushed stone lies here, and how much bare rock. */
   const layers = new Float32Array(pos.count * 2);
-  const n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const x = spread(pos.getX(i) / WORLD_SIZE + 0.5, FINE.x);
     const z = spread(pos.getZ(i) / WORLD_SIZE + 0.5, FINE.z);
     const y = heightAt(x, z);
     pos.setXYZ(i, x, y, z);
     uv.setXY(i, x / WORLD_SIZE + 0.5, 0.5 - z / WORLD_SIZE);
+  }
+  geo.computeVertexNormals();
+  const nor = geo.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
     // Macro colour: cliffs darker, valley floor sooty, high ground paler ash.
-    normalAt(x, z, n);
-    const slope = 1 - n.y;
+    const slope = 1 - nor.getY(i);
     const a = ashiness(x, z);
     let r = 0.95 + a * 0.25;
     let g = 0.92 + a * 0.22;
@@ -131,7 +136,6 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('layers', new THREE.BufferAttribute(layers, 2));
-  geo.computeVertexNormals();
 
   // Three scanned surfaces, mixed by their heights so that stones stand out
   // of the ash: ash everywhere, crushed stone on the road, and rock, laid on
@@ -161,17 +165,37 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
         vec2 gFlat = vec2(vAt.x, -vAt.z);
         vec2 uvA = gFlat / 3.4;
         vec2 uvP = gFlat / 2.6;
-        vec3 oA = texture2D(ashO, uvA).rgb;
-        vec3 oP = texture2D(pathO, uvP).rgb;
-        // A second, larger laying of the ash breaks up its repeat, more so far off.
-        float gFar = smoothstep(6.0, 60.0, length(vViewPosition));
-        vec3 cA = mix(texture2D(ashC, uvA).rgb, texture2D(ashC, uvA * 0.23 + 0.37).rgb, 0.3 + 0.45 * gFar);
-        vec3 cP = texture2D(pathC, uvP).rgb;
-        float wP = smoothstep(0.35, 0.65, vLayers.x + (oP.b - oA.b) * 0.45);
+        float gDist = length(vViewPosition);
+        // Each surface is looked up only where it shows: the ground fills half
+        // the picture, and this is most of what it costs. The heights count for
+        // less where one of the two is nearly alone, so that nothing jumps.
+        float gRoad = vLayers.x;
+        bool hasA = gRoad < 0.9;
+        bool hasP = gRoad > 0.02;
+        bool hasN = gDist < 70.0;
+        float gRough = 1.0 - smoothstep(45.0, 70.0, gDist);
+        vec3 oA = vec3(1.0, 1.0, 0.5);
+        vec3 oP = oA;
+        vec3 cA = vec3(0.0);
+        vec3 cP = cA;
+        vec3 nA = vec3(0.5, 0.5, 1.0);
+        vec3 nP = nA;
+        if (hasA) {
+          oA = texture2D(ashO, uvA).rgb;
+          // A second, larger laying of the ash breaks up its repeat, more so far off.
+          cA = mix(texture2D(ashC, uvA).rgb, texture2D(ashC, uvA * 0.23 + 0.37).rgb, 0.3 + 0.45 * smoothstep(6.0, 60.0, gDist));
+          if (hasN) nA = texture2D(ashN, uvA).xyz;
+        }
+        if (hasP) {
+          oP = texture2D(pathO, uvP).rgb;
+          cP = texture2D(pathC, uvP).rgb;
+          if (hasN) nP = texture2D(pathN, uvP).xyz;
+        }
+        float wP = smoothstep(0.35, 0.65, gRoad + (oP.b - oA.b) * 0.45 * smoothstep(0.02, 0.2, gRoad) * (1.0 - smoothstep(0.75, 0.9, gRoad)));
         vec3 gC = mix(cA, cP, wP);
         vec3 gO = mix(oA, oP, wP);
-        vec3 nT = mix(texture2D(ashN, uvA).xyz, texture2D(pathN, uvP).xyz, wP) * 2.0 - 1.0;
-        nT.xy *= 1.5;
+        vec3 nT = mix(nA, nP, wP) * 2.0 - 1.0;
+        nT.xy *= 1.5 * gRough;
         vec3 gN = vec3(gUp.x + nT.x, gUp.y, gUp.z - nT.y);
         // Rock, from the side it faces.
         float wR = smoothstep(0.3, 0.7, vLayers.y + (0.5 - gO.b) * 0.5);

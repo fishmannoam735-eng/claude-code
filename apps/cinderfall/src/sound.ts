@@ -3,6 +3,7 @@
 // a little of the ruins' echo; and a few soft tones for magic.
 
 import { Music } from './music';
+import { getJson } from './net';
 
 /** What a blade finds when it lands. */
 export type Struck = 'bone' | 'flesh' | 'armour' | 'cinder' | 'wood';
@@ -16,10 +17,7 @@ interface Packed {
 let packed: Promise<Packed> | null = null;
 /** Starts fetching the recordings (called while the game loads). */
 export function fetchSounds(base: string) {
-  packed ??= fetch(base + 'sound/sounds.json').then((r) => {
-    if (!r.ok) throw new Error(`sounds: ${r.status}`);
-    return r.json() as Promise<Packed>;
-  });
+  packed ??= getJson<Packed>(base + 'sound/sounds.json', 'low');
   packed.catch(() => (packed = null));
   return packed;
 }

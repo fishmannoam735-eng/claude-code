@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { TIERS, guessTier, isAutoQuality, isTouchDevice, type Tier } from './quality';
+import { TOO_MUCH, guessTier, isAutoQuality, isTouchDevice, settingsFor, type Tier } from './quality';
+import { prefetch, watch } from './net';
 import { loadPhotos } from './photos';
 import { loadScans } from './scans';
 import { Eye, FootShadows, groundMist, rimLight } from './light';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain, heightAt } from './terrain';
-import { buildProps, GRASS_RANGE } from './props';
+import { buildProps } from './props';
 import { mergeStatic, chunkInstances } from './merge';
 import { buildEffects } from './effects';
 import { Hero, placeholderHero } from './hero';
@@ -30,8 +31,8 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => set
 
 const tier: Tier = guessTier();
 const auto = isAutoQuality();
-const q = { ...TIERS[tier] };
 const touch = isTouchDevice();
+const q = settingsFor(tier, touch);
 
 // ---------------------------------------------------------------- renderer
 
@@ -175,17 +176,49 @@ function edges(o: THREE.Object3D, strength: number) {
   });
 }
 
+const file = (path: string) => new URL(path, location.href).href;
+const HERO = file('models/hero.gltf.json');
+const MOCAP = file('anim/mixamo.json');
+const BODIES = ['enemy', 'soldier', 'guard', 'boss'].map((n) => file(`models/${n}.gltf.json`));
+
+/**
+ * Shaders are made for what they draw into: made for the screen, they would
+ * all have to be made again on the first frame of play, which froze a phone
+ * for a moment just as the game began.
+ */
+async function readyShaders(what: THREE.Object3D) {
+  renderer.setRenderTarget(post?.target ?? null);
+  const made = renderer.compileAsync(what, camera, scene);
+  renderer.setRenderTarget(null);
+  // (Never waited for longer than it would take to do without.)
+  await Promise.race([made, new Promise((r) => setTimeout(r, 6000))]);
+}
+
 async function load() {
-  // Each step yields so the progress bar can paint.
-  const sharp = Math.min(tier === 'low' ? 2 : tier === 'medium' ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
-  void fetchSounds(new URL('.', location.href).href).catch(() => {});
-  await Promise.all([loadPhotos(tier === 'low', sharp, (f) => setProgress(f * 0.3)), loadScans(tier === 'low', sharp)]);
+  // Everything needed to begin is asked for at once, and what can wait only
+  // after it: a phone's line is the slowest part of starting.
+  const part = { photos: 0, hero: 0, built: 0 };
+  const show = () => setProgress(part.photos * 0.35 + part.hero * 0.35 + part.built * 0.3);
+  watch(HERO, (f) => ((part.hero = f), show()));
+  const sharp = Math.min(q.anisotropy, renderer.capabilities.getMaxAnisotropy());
+  const pictures = Promise.all([loadPhotos(q.smallPhotos, sharp, (f) => ((part.photos = f), show())), loadScans(q.smallPhotos, tier === 'low', sharp)]);
+  const needed = [pictures, prefetch(HERO), prefetch(MOCAP)];
+  void Promise.allSettled(needed).then(() => {
+    for (const u of BODIES) prefetch(u).catch(() => {});
+    void fetchSounds(file('.')).catch(() => {});
+  });
+  const built = async (f: number) => {
+    part.built = f;
+    show();
+    // Yield, so the progress bar can paint.
+    await nextFrame();
+  };
+  await pictures;
   sky = makeSky();
   scene.add(sky.mesh);
   scene.environment = makeEnvironment(renderer);
   scene.environmentIntensity = 0.9;
-  setProgress(0.32);
-  await nextFrame();
+  await built(0.1);
 
   // Light: a low warm sun behind the haze, and a cold fill from the clouds.
   sun = new THREE.DirectionalLight(0xffb884, 3.0);
@@ -203,8 +236,7 @@ async function load() {
   scene.add(fill, fill.target);
 
   scene.add(buildTerrain(q));
-  setProgress(0.42);
-  await nextFrame();
+  await built(0.3);
 
   const props = buildProps(q);
   mergeStatic(props.root);
@@ -217,24 +249,20 @@ async function load() {
   scene.add(site.root);
   scene.add(lockMark);
   grassMat = props.grassMaterial;
-  setProgress(0.55);
-  await nextFrame();
+  await built(0.5);
 
   mist = groundMist(q.mist);
   feet = new FootShadows(12, q.shadows ? 0.45 : 0.72);
   scene.add(mist.root, feet.mesh);
   effects = buildEffects(q);
   scene.add(effects.group);
-  setProgress(0.62);
-  await nextFrame();
+  await built(0.6);
 
   // The hero.
-  const heroUrl = new URL('models/hero.gltf.json', location.href).href;
-  const mocapUrl = new URL('anim/mixamo.json', location.href).href;
   let hero = new Hero(q.textureSize);
   let heroObj: THREE.Object3D = hero.root;
   try {
-    await hero.load(heroUrl, (f) => setProgress(0.62 + f * 0.3), mocapUrl);
+    await hero.load(HERO, MOCAP);
   } catch (e) {
     console.warn('Hero model failed to load; using a stand-in.', e);
     heroObj = placeholderHero();
@@ -245,11 +273,11 @@ async function load() {
     const retry = async (n: number) => {
       const h = new Hero(q.textureSize);
       try {
-        await h.load(heroUrl, undefined, mocapUrl);
+        await h.load(HERO, MOCAP);
         hero = h;
         heroError = '';
         edges(h.root, 1);
-        renderer.compile(scene, camera);
+        await readyShaders(h.root);
         player.swapHero(h.root, h);
         hintEl.textContent = 'Knight model loaded.';
         hintEl.classList.remove('gone');
@@ -269,30 +297,42 @@ async function load() {
   scene.add(dummy.group, fx.group, streaks.mesh, ring);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
   level = new Level(player, site);
+  post = buildPost(renderer, scene, camera, q.bloom, q.rays);
   // The enemies load in the background: the game starts without waiting.
   const enemies = async (n: number): Promise<void> => {
     try {
-      const url = (n: string) => new URL(`models/${n}.gltf.json`, location.href).href;
-      level.populate(await EnemyModel.all(url));
+      level.populate(await EnemyModel.all((n) => file(`models/${n}.gltf.json`)));
+      const all = new THREE.Group();
       for (const e of level.enemies) {
-        scene.add(e.root);
         edges(e.root, 1.15);
-        if (e.cape) scene.add(e.cape.mesh);
+        all.add(e.root);
+        if (e.cape) all.add(e.cape.mesh);
       }
-      renderer.compile(scene, camera);
+      await readyShaders(all);
+      // One body a frame: each has pictures to send to the graphics chip.
+      for (const o of [...all.children]) {
+        o.traverse((m) => {
+          const map = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          for (const t of [map?.map, map?.normalMap, map?.roughnessMap]) if (t) renderer.initTexture(t);
+        });
+        scene.add(o);
+        await nextFrame();
+      }
     } catch (e) {
       console.warn('Enemies failed to load.', e);
       if (n < 6) setTimeout(() => void enemies(n + 1), 4000);
     }
   };
-  void enemies(1);
+  await built(0.8);
 
-  if (q.bloom || q.grade) post = buildPost(renderer, scene, camera, q.bloom, q.rays);
-
-  // Compile shaders now rather than on the first frames of play.
+  // Make the shaders and draw once, behind the title, rather than on the first frames of play.
   player.update(0.016, new Input(document.createElement('canvas')));
-  renderer.compile(scene, camera);
-  setProgress(1);
+  await readyShaders(scene);
+  await built(0.95);
+  aim();
+  post.render(0);
+  await built(1);
+  void enemies(1);
 
   startBtn.disabled = false;
   startBtn.textContent = saved ? 'Continue' : touch ? 'Tap to begin' : 'Begin';
@@ -315,6 +355,7 @@ function markQuality() {
     b.classList.toggle('on', b.dataset.q === current);
     b.onclick = () => {
       store.set('hr.quality', b.dataset.q!);
+      store.set(TOO_MUCH, '0');
       keep();
       const url = new URL(location.href);
       url.searchParams.delete('q');
@@ -340,11 +381,16 @@ const minRatio = Math.min(0.6, maxRatio);
 let ceiling = maxRatio;
 const tierName: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 
+/** The picture before it was made coarser, and how fast that was; to tell whether it helped. */
+let before: { ratio: number; fps: number } | null = null;
+/** Coarser did not make it quicker: something else holds it back, such as a phone saving power at 30 a second. */
+let useless = false;
+
 function adapt(fps: number) {
   // Only in Auto. Called twice a second. Step down quickly when the frame rate
   // sags (a phone heating up slows down after a while), and remember the level
   // that was too much so it never climbs back to it and see-saws.
-  if (!auto) return;
+  if (!auto || document.hidden) return;
   if (cooldown > 0) {
     cooldown--;
     return;
@@ -358,18 +404,31 @@ function adapt(fps: number) {
   } else {
     lowFor = highFor = 0;
   }
-  if (lowFor >= 3) {
+  // (Held at 30 by the phone itself: nothing more to give up.)
+  if (useless && Math.abs(fps - 30) < 2) return;
+  if (lowFor >= (fps < 40 ? 2 : 3)) {
     lowFor = 0;
-    cooldown = 4;
-    ceiling = Math.min(ceiling, pixelRatio - 0.05);
-    if (pixelRatio > minRatio + 0.01) setRatio(Math.max(minRatio, pixelRatio - 0.15));
-    else if (bloomOn) {
+    cooldown = 2;
+    if (before && !useless && pixelRatio < before.ratio * 0.8 && fps < before.fps * 1.08) {
+      useless = true;
+      ceiling = before.ratio;
+      setRatio(before.ratio);
+    } else if (!useless && pixelRatio > minRatio + 0.01) {
+      before ??= { ratio: pixelRatio, fps };
+      ceiling = Math.min(ceiling, pixelRatio - 0.05);
+      // As far as it seems to need, not a little at a time.
+      const need = pixelRatio * Math.sqrt(fps / 60);
+      setRatio(Math.max(minRatio, Math.min(pixelRatio - 0.12, Math.max(need, pixelRatio - 0.35))));
+    } else if (bloomOn) {
       bloomOn = false;
       post?.setBloom(false);
     } else if (shadowsOn) {
+      // Only the figures cast one. (Not none at all: every shader would have to be made anew.)
       shadowsOn = false;
-      sun.castShadow = false;
-    }
+      scene.traverse((o) => {
+        if (!(o as THREE.SkinnedMesh).isSkinnedMesh) o.castShadow = false;
+      });
+    } else if (touch && fps < 40 && !useless) store.set(TOO_MUCH, '1');
   } else if (highFor >= 20 && pixelRatio + 0.1 <= ceiling) {
     highFor = 0;
     cooldown = 4;
@@ -453,7 +512,7 @@ function setView(v: Partial<View>, save = true) {
     b.out.textContent = b.text(shown);
   }
   if (v.angle !== undefined) player.pitch = player.view.angle;
-  if (save) store.set('hr.view2', JSON.stringify(player.view));
+  if (save) store.set('hr.view3', JSON.stringify(player.view));
 }
 function setFraming(on: boolean) {
   framing = on;
@@ -1117,6 +1176,23 @@ function play(dt: number, from: Input) {
   combatStep(dt);
 }
 
+/** The lights go where he goes. */
+function aim() {
+  // Shadows follow the hero, snapped to texels so they do not shimmer.
+  const texel = q.shadowDistance / q.shadowMapSize;
+  const fx = Math.round(player.pos.x / texel) * texel;
+  const fz = Math.round(player.pos.z / texel) * texel;
+  sun.target.position.set(fx, player.pos.y, fz);
+  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 120);
+  // The real sun is low on the horizon; the shadow light comes a little
+  // higher so shadows stay readable rather than stretching for 50 m.
+  sun.position.y += 45;
+
+  fill.target.position.set(player.pos.x, player.pos.y + 1, player.pos.z);
+  fill.position.copy(camera.position);
+  fill.position.y += 3;
+}
+
 function frame(now: number) {
   requestAnimationFrame(frame);
   const realDt = (now - last) / 1000;
@@ -1143,24 +1219,12 @@ function frame(now: number) {
   sky.mesh.position.copy(camera.position);
   if (grassMat) grassMat.userData.uTime.value = t;
 
-  // Shadows follow the hero, snapped to texels so they do not shimmer.
-  const texel = q.shadowDistance / q.shadowMapSize;
-  const fx = Math.round(player.pos.x / texel) * texel;
-  const fz = Math.round(player.pos.z / texel) * texel;
-  sun.target.position.set(fx, player.pos.y, fz);
-  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 120);
-  // The real sun is low on the horizon; the shadow light comes a little
-  // higher so shadows stay readable rather than stretching for 50 m.
-  sun.position.y += 45;
-
-  fill.target.position.set(player.pos.x, player.pos.y + 1, player.pos.z);
-  fill.position.copy(camera.position);
-  fill.position.y += 3;
+  aim();
 
   // Draw only the grass patches near the camera.
   for (const g of grassPatches) {
     const c = g.boundingSphere!.center;
-    g.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < GRASS_RANGE + g.boundingSphere!.radius;
+    g.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < q.grassRange + g.boundingSphere!.radius;
   }
 
   // Feet on the ground.
@@ -1191,7 +1255,7 @@ function frame(now: number) {
     const info = renderer.info.render;
     detailEl.textContent =
       `${ms.toFixed(1)} ms · ${auto ? 'Auto→' : ''}${tierName[tier]}\n` +
-      `res ${pixelRatio.toFixed(2)}x · ${shadowsOn ? 'shadows' : 'no shadows'}${bloomOn ? ' · bloom' : ''}\n` +
+      `res ${pixelRatio.toFixed(2)}x · ${shadowsOn ? 'shadows' : q.shadows ? 'few shadows' : 'no shadows'}${bloomOn ? ' · bloom' : ''}\n` +
       `${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`;
     adapt(fps);
     frames = 0;

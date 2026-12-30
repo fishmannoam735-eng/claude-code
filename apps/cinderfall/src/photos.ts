@@ -16,11 +16,30 @@ export const photos = {} as Record<Surface, Photo>;
 export let skyPhoto: THREE.Texture;
 
 const loader = new THREE.TextureLoader();
+// Unpacked in the background where the browser can (older Safaris and Firefoxes
+// get it wrong): otherwise it happens as the picture is first drawn, and
+// everything waits.
+const agent = navigator.userAgent;
+const older = (name: RegExp, than: number) => Number(agent.match(name)?.[1] ?? 999) < than;
+const background = 'createImageBitmap' in window && !(/Safari/.test(agent) && !/Chrom|Android/.test(agent) && older(/Version\/(\d+)/, 17)) && !older(/Firefox\/(\d+)/, 98);
+async function fetchPicture(url: string, flip: boolean): Promise<THREE.Texture> {
+  if (background) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const t = new THREE.Texture(await createImageBitmap(await r.blob(), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    t.flipY = false;
+    t.needsUpdate = true;
+    return t;
+  }
+  const t = await loader.loadAsync(url);
+  t.flipY = flip;
+  return t;
+}
 /** A picture, tried a few times over; failing that a plain colour, so the game still starts. */
-export async function picture(url: string, plain: [number, number, number]): Promise<THREE.Texture> {
+export async function picture(url: string, plain: [number, number, number], flip = true): Promise<THREE.Texture> {
   for (let n = 0; n < 3; n++) {
     try {
-      return await loader.loadAsync(url);
+      return await fetchPicture(url, flip);
     } catch {
       await new Promise((r) => setTimeout(r, 500 * (n + 1)));
     }
@@ -35,20 +54,20 @@ export async function loadPhotos(small: boolean, anisotropy: number, progress: (
   const base = new URL(small ? 'photo/s/' : 'photo/', location.href).href;
   let done = 0;
   const step = () => progress(++done / (SURFACES.length * 3 + 1));
-  const get = async (name: string, plain: [number, number, number], colour: boolean) => {
-    const t = await picture(base + name + '.jpg', plain);
+  const get = async (name: string, plain: [number, number, number], colour: boolean, sharp = 1) => {
+    const t = await picture(base + name + '.webp', plain);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = anisotropy;
+    t.anisotropy = sharp;
     step();
     return t;
   };
   await Promise.all([
     ...SURFACES.map(async (s) => {
-      const [c, n, o] = await Promise.all([get(s + '_c', [70, 66, 62], true), get(s + '_n', [128, 128, 255], false), get(s + '_o', [255, 220, s === 'rust' ? 0 : 128], false)]);
+      const [c, n, o] = await Promise.all([get(s + '_c', [70, 66, 62], true, anisotropy), get(s + '_n', [128, 128, 255], false, Math.max(1, anisotropy / 2)), get(s + '_o', [255, 220, s === 'rust' ? 0 : 128], false)]);
       photos[s] = { c, n, o };
     }),
-    picture(base + 'sky.jpg', [44, 42, 40]).then((t) => {
+    picture(base + 'sky.webp', [44, 42, 40]).then((t) => {
       t.wrapS = THREE.RepeatWrapping;
       t.colorSpace = THREE.NoColorSpace;
       t.generateMipmaps = false;

@@ -55,7 +55,7 @@ export function mergeStatic(root: THREE.Object3D, cell = 60) {
  * world, every frame, and again for shadows; per-square batches let the
  * camera and the shadow light skip what they cannot see.
  */
-export function chunkInstances(root: THREE.Object3D, cell = 120) {
+export function chunkInstances(root: THREE.Object3D, cell = 70) {
   root.updateMatrixWorld(true);
   const list: THREE.InstancedMesh[] = [];
   root.traverse((o) => {
@@ -65,7 +65,9 @@ export function chunkInstances(root: THREE.Object3D, cell = 120) {
   const p = new THREE.Vector3();
   const c = new THREE.Color();
   for (const inst of list) {
-    if (inst.count < 64) continue;
+    // (A few light things are not worth more batches.)
+    const g = inst.geometry;
+    if (inst.count < 3 || (inst.count * (g.index?.count ?? g.attributes.position.count)) / 3 < 9000) continue;
     const buckets = new Map<string, number[]>();
     for (let i = 0; i < inst.count; i++) {
       inst.getMatrixAt(i, m);

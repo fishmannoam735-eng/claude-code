@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { fetchAsGlb } from './hero';
+import { fetchModel } from './unpack';
 import { heightAt } from './terrain';
 import { colliders } from './collision';
 import { BITE, DRAG, swingPace } from './combat';
@@ -220,7 +220,7 @@ export class EnemyModel {
   }
 
   static async load(url: string) {
-    const glb = await fetchAsGlb(url);
+    const glb = await fetchModel(url);
     const gltf = await new GLTFLoader().parseAsync(glb, '');
     const m = new EnemyModel(gltf.scene, gltf.animations);
     gltf.scene.traverse((o) => {
@@ -239,7 +239,7 @@ export class EnemyModel {
    * is made to the other body's T-pose.
    */
   static async body(base: EnemyModel, url: string) {
-    const gltf = await new GLTFLoader().parseAsync(await fetchAsGlb(url), '');
+    const gltf = await new GLTFLoader().parseAsync(await fetchModel(url), '');
     const to = gltf.scene;
     const from = base.scene;
     from.updateMatrixWorld(true);

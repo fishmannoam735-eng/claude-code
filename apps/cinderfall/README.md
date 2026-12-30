@@ -14,11 +14,16 @@ to look. Phone: left thumb is a joystick (push to the edge to run), right
 thumb drags to look.
 
 **Quality.** Auto picks Low / Medium / High from the device and lowers the
-resolution, then bloom, then shadows while the frame rate stays under 30.
+resolution, then bloom, then shadows while the frame rate stays under 55. If
+that does not help (a phone saving power at 30 a second), the picture goes back.
 Menu > Settings forces a level (remembered on the device);
 `?q=low|medium|high` in the URL forces one for a single visit. "Show frame
 rate" there brings up a panel with frames per second, frame time, resolution,
 draw calls and triangles.
+
+**Loading.** `tools/pack.py` makes everything in `public/` small; run it after
+any other tool in `tools/`. `src/net.ts` fetches (what is needed to begin
+first, all at once), `src/unpack.ts` puts the models back together.
 
 **Saving.** By itself, to the browser's own storage (`src/save.ts`): embers,
 dropped embers, fires lit, the last fire rested at, points gained
@@ -34,8 +39,8 @@ dropped embers, fires lit, the last fire rested at, points gained
 | Enemies' arms | Built in code (`src/arms.ts`): the soldiers' chipped sword, the guards' mace and tall shield, the boss's greatsword, crown and cape. |
 | Sword | Built in code (`src/sword.ts`) after `art-source/sword.jpg`. |
 | Title art | `src/assets/title.jpg`, made in Gemini. |
-| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones on Low). |
-| Rocks, dead wood, wreckage | Photo-scanned models from Poly Haven (CC0): namaqualand_cliff_01, rock_face_01, boulder_01, namaqualand_boulder_02, namaqualand_boulder_03, namaqualand_boulder_05, dead_tree_trunk_02, dry_branches_medium_01, wooden_barrels_01, gothic_statue, kite_shield, large_castle_door. Made light by `tools/bake-scans.py` (66,000 triangles down to 900 for a boulder, the detail kept in one shared picture): `public/models/scans.json`, `public/photo/scans_*.jpg`. |
+| Surfaces and sky | Photo scans from [Poly Haven](https://polyhaven.com) (CC0): burned_ground_01, rocky_trail, rock_face_03, medieval_blocks_03, bark_willow, rusty_metal_04 and the sky belfast_sunset_puresky. Prepared by `tools/bake-photos.py` into `public/photo` (half size in `s/`, for phones). |
+| Rocks, dead wood, wreckage | Photo-scanned models from Poly Haven (CC0): namaqualand_cliff_01, rock_face_01, boulder_01, namaqualand_boulder_02, namaqualand_boulder_03, namaqualand_boulder_05, dead_tree_trunk_02, dry_branches_medium_01, wooden_barrels_01, gothic_statue, kite_shield, large_castle_door. Made light by `tools/bake-scans.py` (66,000 triangles down to 900 for a boulder, the detail kept in one shared picture): `public/models/scans.json`, `public/photo/scans_*`. |
 | World | The rest (terrain, ruins laid stone by stone in `src/ruins.ts`, graves, trees, chains) is generated in code from fixed seeds. |
 | Font | Cinzel (SIL Open Font License), `src/assets/cinzel-latin.woff2`. |
 

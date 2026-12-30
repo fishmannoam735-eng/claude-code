@@ -3,7 +3,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 // The film look: a soft glow on the bright sky, colours pulled towards the
 // title art (cold shadows, warm light, low saturation), a vignette and a
@@ -54,11 +53,16 @@ const GradeShader = {
       c *= 1.0 - dot(d, d) * 0.8;                                  // vignette
       c += (hash(vUv * 1000.0 + uTime) - 0.5) * uGrain * (0.3 + l); // grain
       gl_FragColor = vec4(max(c, 0.0), 1.0);
+      // To the screen's own brightness and colours, in the same pass: one fewer for a phone.
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
 
 export interface Post {
+  /** What the scene is drawn into (shaders are made for it, not for the screen). */
+  target: THREE.WebGLRenderTarget;
   render(time: number): void;
   setSize(w: number, h: number): void;
   setBloom(on: boolean): void;
@@ -85,8 +89,8 @@ export function buildPost(
   const grade = new ShaderPass(GradeShader);
   if (rays) grade.material.defines.RAYS = rays;
   composer.addPass(grade);
-  composer.addPass(new OutputPass());
   return {
+    target: composer.renderTarget1,
     render(time) {
       grade.uniforms.uTime.value = time % 100;
       composer.render();

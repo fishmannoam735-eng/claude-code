@@ -41,8 +41,12 @@ html, body {
 .title-art {
   position: absolute;
   inset: 0;
-  background: url('./assets/title.jpg') center 40% / cover no-repeat;
+  background: url('./assets/title.webp') center 40% / cover no-repeat;
   animation: drift 40s ease-in-out infinite alternate;
+}
+/* A phone's screen is smaller, and its line slower. */
+@media (pointer: coarse) {
+  .title-art { background-image: url('./assets/title-s.webp'); }
 }
 @keyframes drift {
   from { transform: scale(1.04) translateX(0); }
