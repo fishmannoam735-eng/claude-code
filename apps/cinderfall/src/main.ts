@@ -405,7 +405,7 @@ function setView(v: Partial<View>, save = true) {
     b.out.textContent = b.text(shown);
   }
   if (v.angle !== undefined) player.pitch = player.view.angle;
-  if (save) localStorage.setItem('hr.camera', JSON.stringify(player.view));
+  if (save) localStorage.setItem('hr.view', JSON.stringify(player.view));
 }
 function setFraming(on: boolean) {
   framing = on;
@@ -425,7 +425,7 @@ function setFraming(on: boolean) {
 function startCamera() {
   let kept: Partial<View> = {};
   try {
-    kept = JSON.parse(localStorage.getItem('hr.camera') ?? '{}') as Partial<View>;
+    kept = JSON.parse(localStorage.getItem('hr.view') ?? '{}') as Partial<View>;
   } catch {
     // Spoilt: as it comes.
   }
