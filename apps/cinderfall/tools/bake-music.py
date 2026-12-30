@@ -6,9 +6,8 @@
 The score is below, all of it our own. It is played by the MuseScore General
 SoundFont (MIT licence, parts CC0; `apt install fluidsynth
 musescore-general-soundfont`), put in a hall, and levelled. Needs ffmpeg and
-numpy. One melody runs through everything: a lone cello in the ruins, horns
-in a fight, the choir for the Cinder Queen, whose second half (`queen2`) is a
-layer that goes over the first, bar for bar.
+numpy. It is all for the Cinder Queen: her fight, a second layer (`queen2`)
+that goes over the first bar for bar once her fire bursts out, and her end.
 """
 import base64, json, os, random, struct, subprocess, sys, tempfile
 import numpy as np
@@ -99,76 +98,6 @@ def pad(s, who, at, dur, chord, vel, octave=0, voices=slice(None)):
         s.note(who, at, dur * 1.01, n(p) + 12 * octave, vel)
 
 # ---------------------------------------------------------------- the pieces
-
-def ruins():
-    """Alone. Low strings, a harp here and there, a cello; then far voices."""
-    s = Score(56, 1)
-    s.add('low', 49, 92); s.add('bass', 43, 88, 0.2); s.add('cello', 42, 116, -0.12); s.add('harp', 46, 96, 0.4)
-    s.add('voices', 53, 92, 0.0); s.add('high', 49, 66, -0.4); s.add('drum', 47, 64, 0.2)
-    bars = [('Dm', None), ('Dm', None), ('Eb', None), ('Dm', None)] + [(c, i) for i, (c, _) in enumerate(THEME)]
-    for b, (c, i) in enumerate(bars):
-        at = b * 4
-        root = CH[c][0]
-        s.note('bass', at, 4.05, root, 62)
-        pad(s, 'low', at, 4, c, 58, 0, slice(0, 3))
-        s.swell('low', at, 2, 78, 104); s.swell('low', at + 2, 2, 104, 78)
-        v = [n(p) for p in CH[c][1].split()]
-        if b % 2 == 0 or b > 11:
-            for k, p in enumerate([v[0], v[1], v[2], v[3] + 12] if b % 4 else [v[1], v[3], v[2] + 12]):
-                s.note('harp', at + 0.5 + k * 0.5, 3, p, 50 - 3 * k, 0.03)
-        if i is None:
-            if b == 0:
-                s.note('drum', 0, 3, 'D2', 46)
-            continue
-        for a, d, p in tune(i):
-            s.note('cello', at + a, d * 1.03, p, 78 if i < 8 else 86, 0.025)
-        s.swell('cello', at, 2, 88, 116); s.swell('cello', at + 2, 2, 116, 90)
-        if i >= 8:
-            pad(s, 'voices', at, 4, c, 62, 0, slice(1, 4))
-            s.swell('voices', at, 2, 70, 104); s.swell('voices', at + 2, 2, 104, 72)
-            s.note('high', at, 4.03, v[3] + 12, 50)
-        if i in (8, 15):
-            s.note('drum', at, 3, root, 50)
-    return s, len(bars) * 4
-
-def fight():
-    """Blades out. Strings digging in, great drums in three-three-two, horns."""
-    s = Score(112, 2)
-    s.add('dig', 48, 112, -0.3); s.add('digb', 43, 116, 0.25); s.add('drum', 116, 112); s.add('kettle', 47, 108, 0.2)
-    s.add('horn', 60, 112, 0.3); s.add('bone', 57, 84, -0.2); s.add('trem', 44, 78, -0.45); s.add('voices', 52, 80)
-    bars = [('Dm', None)] * 4 + [('Bb', None)] * 2 + [('Eb', None), ('A', None)] + [(c, i) for i, (c, _) in enumerate(THEME)]
-    for b, (c, i) in enumerate(bars):
-        at = b * 4
-        r = n(CH[c][0]) + 12
-        third = n(CH[c][1].split()[1]) % 12
-        # Root, root, fifth, root, the note that rubs, root, fifth, third.
-        up = (third - r) % 12
-        for k, p in enumerate([0, 0, 7, 0, 1 if c != 'A' else 4, 0, 7, up]):
-            s.note('dig', at + k / 2, 0.24, r + p + (12 if k in (2, 6) else 0), 104 if k in (0, 3, 6) else 80, 0.006)
-            s.note('digb', at + k / 2, 0.24, r - (12 if r > 40 else 0), 104 if k in (0, 3, 6) else 78, 0.006)
-        hits = [(0, 112), (1.5, 96), (3, 102)] + ([(2, 60), (2.5, 66), (3.5, 82)] if b % 2 else [(0.5, 50), (2, 56)])
-        if b % 8 == 7:
-            hits += [(2.25, 74), (2.75, 84), (3.25, 94), (3.75, 104)]
-        for a, v in hits:
-            s.note('drum', at + a, 0.5, 45 if v > 90 else 52, v, 0.006)
-        s.note('kettle', at, 1, r if r < 48 else r - 12, 96)
-        if b % 2:
-            s.note('kettle', at + 3, 0.5, r if r < 48 else r - 12, 74); s.note('kettle', at + 3.5, 0.5, r if r < 48 else r - 12, 88)
-        if i is None:
-            if b >= 4:
-                pad(s, 'bone', at, 3.6, c, 74, 0, slice(0, 2))
-                s.swell('bone', at, 3.5, 60, 122)
-            continue
-        for a, d, p in tune(i):
-            s.note('horn', at + a, d, p - 12 if i < 8 else p, 100)
-            if i >= 8:
-                s.note('horn', at + a, d, p - 12, 92)
-        pad(s, 'bone', at, 0.6, c, 92, 0, slice(0, 2))
-        pad(s, 'bone', at + 3, 0.4, c, 80, 0, slice(0, 2))
-        pad(s, 'trem', at, 4, c, 66 if i < 8 else 80, 1, slice(1, 4))
-        if i >= 8:
-            pad(s, 'voices', at, 4, c, 84, 0, slice(1, 4))
-    return s, len(bars) * 4
 
 def queen(second):
     """Nightshade: a black waltz in six. `second`: what joins once her fire bursts out."""
@@ -287,7 +216,7 @@ def level(x, target):
     return np.where(np.abs(x) > 0.6, np.sign(x) * (0.6 + 0.36 * np.tanh((np.abs(x) - 0.6) / 0.36)), x), g
 
 os.makedirs('public/sound', exist_ok=True)
-PIECES = {'ruins': (ruins(), True, 0.1), 'fight': (fight(), True, 0.13), 'queen': (queen(False), True, 0.13), 'queen2': (queen(True), True, 0.13), 'won': (won(), False, 0.11)}
+PIECES = {'queen': (queen(False), True, 0.13), 'queen2': (queen(True), True, 0.13), 'won': (won(), False, 0.11)}
 def bake(name):
     piece, loop, loud = PIECES[name]
     x, period = record(*piece, loop)

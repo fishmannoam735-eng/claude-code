@@ -10,7 +10,7 @@ import { mergeStatic, chunkInstances } from './merge';
 import { buildEffects } from './effects';
 import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
-import { Player } from './player';
+import { Player, VIEW, type View } from './player';
 import { buildPost, type Post } from './post';
 import { Dummy, segSegDist } from './arena';
 import { Fx, Streaks, STREAKS } from './fx';
@@ -77,7 +77,7 @@ const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`)
 
 $('controls-hint').textContent = touch
   ? 'Left thumb: move (push to the edge to run) · Right thumb: look · Buttons: light (press again for a combo) and heavy attack (fists with the sword sheathed), roll, parry, kick, drink from the flask, lock on to an enemy, draw or sheathe the sword. Rest at a bonfire to heal and set where you rise again'
-  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · G: use (light or rest at a bonfire, walk through fog) · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
+  : 'WASD: move · Shift: run · Mouse: look · Left click / J: light attack (again: combo) · Right click / K: heavy attack · Space: roll · F: parry · C: kick · E: drink from the flask · Q / middle click: lock on · G: use (light or rest at a bonfire, walk through fog) · wheel: zoom · V: camera · M: sound · R: draw or sheathe the sword (sheathed, you fight with your fists)';
 
 let player: Player;
 let effects: ReturnType<typeof buildEffects>;
@@ -385,6 +385,62 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
 });
 showMute();
+
+// The camera: how far, how high and to which side, as the player likes it.
+const camEl = $('cam');
+const camBtn = $<HTMLButtonElement>('cam-open');
+let framing = false;
+const DEG = 180 / Math.PI;
+const CAM_BARS = [
+  { key: 'dist', el: $<HTMLInputElement>('cam-dist'), out: $('cam-dist-out'), unit: 1, text: (v: number) => `${v.toFixed(1)} m` },
+  { key: 'angle', el: $<HTMLInputElement>('cam-angle'), out: $('cam-angle-out'), unit: DEG, text: (v: number) => `${Math.round(v)}°` },
+  { key: 'side', el: $<HTMLInputElement>('cam-side'), out: $('cam-side-out'), unit: 1, text: (v: number) => (Math.abs(v) < 0.03 ? 'middle' : `${Math.abs(v).toFixed(2)} m ${v < 0 ? 'left' : 'right'}`) },
+] as const;
+function setView(v: Partial<View>, save = true) {
+  for (const b of CAM_BARS) {
+    const want = v[b.key];
+    if (want !== undefined && Number.isFinite(want)) player.view[b.key] = THREE.MathUtils.clamp(want, +b.el.min / b.unit, +b.el.max / b.unit);
+    const shown = player.view[b.key] * b.unit;
+    b.el.value = String(shown);
+    b.out.textContent = b.text(shown);
+  }
+  if (v.angle !== undefined) player.pitch = player.view.angle;
+  if (save) localStorage.setItem('hr.camera', JSON.stringify(player.view));
+}
+function setFraming(on: boolean) {
+  framing = on;
+  camEl.hidden = !on;
+  camBtn.classList.toggle('on', on);
+  camBtn.setAttribute('aria-expanded', String(on));
+  document.body.classList.toggle('framing', on);
+  if (on) {
+    document.exitPointerLock?.();
+    setView({ angle: player.view.angle }, false);
+  } else {
+    (document.activeElement as HTMLElement | null)?.blur();
+    // (What was pressed meanwhile is not for the fight.)
+    input.forget();
+  }
+}
+function startCamera() {
+  let kept: Partial<View> = {};
+  try {
+    kept = JSON.parse(localStorage.getItem('hr.camera') ?? '{}') as Partial<View>;
+  } catch {
+    // Spoilt: as it comes.
+  }
+  setView({ ...VIEW, ...kept }, false);
+  for (const b of CAM_BARS) b.el.addEventListener('input', () => setView({ [b.key]: +b.el.value / b.unit }));
+  $('cam-reset').addEventListener('click', () => setView(VIEW));
+  $('cam-done').addEventListener('click', () => setFraming(false));
+  camBtn.addEventListener('click', () => setFraming(!framing));
+  canvas.addEventListener('pointerdown', () => framing && setFraming(false));
+  canvas.addEventListener('wheel', (e) => setView({ dist: player.view.dist * Math.exp(Math.sign(e.deltaY) * 0.07) }), { passive: true });
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyV' && !e.repeat) setFraming(!framing);
+    else if (e.code === 'Escape' && framing) setFraming(false);
+  });
+}
 function startSound() {
   try {
     const ctx = new AudioContext();
@@ -518,9 +574,8 @@ function soundStep(dt: number) {
   s?.ambience(dt, { gain: Math.min(1, 3.2 / Math.max(f.d, 1)) ** 1.5 * (f.d < 20 ? 1 : 0), pan: fireAt.pan }, level.inside);
   if (!s) return;
   const boss = level.boss;
-  const mood = !player.alive ? 'dead' : level.inside && boss?.alive ? 'queen' : level.inside ? 'quiet' : level.enemies.some((e) => e !== boss && e.engaged && e.alive) ? 'fight' : 'ruins';
   if (boss?.alive && !level.inside && player.pos.distanceTo(boss.pos) < 45) s.music.near();
-  s.music.update(dt, mood, !!boss?.roused && boss.alive);
+  s.music.update(player.alive && level.inside && !!boss?.alive, !!boss?.roused && boss.alive);
 }
 
 const bannerEl = $('banner');
@@ -962,7 +1017,8 @@ function frame(now: number) {
   last = now;
   const t = now / 1000;
 
-  if (!paused) play(dt, input);
+  if (framing) player.updateCamera(dt);
+  else if (!paused) play(dt, input);
   site.update(dt, t, player.pos);
   if (bannerFor > 0 && (bannerFor -= realDt) <= 0) bannerEl.classList.remove('show');
   effects.update(dt, t, camera);
@@ -1036,7 +1092,7 @@ function begin() {
   markQuality();
   hintEl.textContent = touch
     ? 'Left thumb: move · right thumb: look · Roll to dodge · Parry as the blow lands · Flask to heal · Lock to face an enemy · Follow the fires'
-    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · left click light · right click heavy · follow the fires';
+    : 'WASD move · Shift run · Space roll · F parry · C kick · E heal · Q or middle click lock on · wheel zoom · V camera · left click light · right click heavy · follow the fires';
   if (heroError) {
     hintEl.textContent = `Knight model did not load (${heroError}). Trying again…`;
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
@@ -1048,6 +1104,7 @@ function begin() {
   }
   startSound();
   input = new Input(canvas);
+  startCamera();
   last = performance.now();
   requestAnimationFrame(frame);
 }

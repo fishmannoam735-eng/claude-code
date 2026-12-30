@@ -398,6 +398,41 @@ body.touch #mute {
   right: 0;
   white-space: nowrap;
 }
+body.touch #cam-open { position: absolute; top: calc(100% + 4px); right: 82px; }
+
+/* The camera's sliders. The game waits, and shows each change, while they are open. */
+#cam {
+  position: absolute;
+  z-index: 6;
+  top: calc(max(10px, env(safe-area-inset-top)) + 76px);
+  right: max(10px, env(safe-area-inset-right));
+  width: 250px;
+  padding: 10px 14px 12px;
+  background: rgba(13, 13, 14, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: #e8dccb;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  pointer-events: auto;
+  touch-action: pan-x;
+}
+#cam[hidden] { display: none; }
+#cam label { display: grid; grid-template-columns: 1fr auto; }
+#cam output { color: #b8b0a4; font-weight: 400; font-variant-numeric: tabular-nums; }
+#cam input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: #e2a46a; cursor: pointer; touch-action: none; }
+#cam div { display: flex; gap: 8px; margin-top: 4px; }
+#cam button {
+  flex: 1;
+  padding: 11px 0;
+  font: inherit;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  cursor: pointer;
+}
+#cam #cam-done { background: rgba(226, 164, 106, 0.35); border-color: #e2a46a; }
+body.touch.framing #attacks, body.framing #hint { display: none; }
 
 /* Embers carried, beside the flask. */
 #embers {

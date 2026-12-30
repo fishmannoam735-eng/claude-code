@@ -38,5 +38,5 @@ triangles.
 ## Music
 
 Our own, written as a score in `tools/bake-music.py` and played by the
-MuseScore General SoundFont (MIT licence, parts CC0). `src/music.ts` chooses
-the piece for the moment.
+MuseScore General SoundFont (MIT licence, parts CC0). Only the fight with
+Nightshade has any (`src/music.ts`).

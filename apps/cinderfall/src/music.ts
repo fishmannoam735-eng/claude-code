@@ -1,12 +1,11 @@
-// The music (public/sound/music-*.json, written and recorded by
-// tools/bake-music.py): which piece belongs to the moment, and how one gives
-// way to another. Each is fetched when it may soon be wanted, unpacked when it
-// is, and let go when it will not be: unpacked, a minute of music takes a phone
-// some twenty megabytes.
+// Nightshade's music (public/sound/music-*.json, written and recorded by
+// tools/bake-music.py). The rest of the game has none: only the place and the
+// blows. It is fetched when she may soon be met, unpacked when the fight
+// begins, and let go after it: unpacked, a minute of music takes a phone some
+// twenty megabytes.
 
-/** What is going on, as far as the music cares. */
-export type Mood = 'ruins' | 'fight' | 'queen' | 'dead' | 'quiet';
-type Piece = 'ruins' | 'fight' | 'queen' | 'queen2' | 'won';
+/** Her fight; the same with her fire burst out, laid over it; and her end. */
+type Piece = 'queen' | 'queen2' | 'won';
 
 interface Part {
   buf: AudioBuffer;
@@ -18,26 +17,16 @@ interface Playing {
 }
 
 /** How loud each is, under the blows and voices. */
-const LEVEL: Record<Piece, number> = { ruins: 0.5, fight: 0.54, queen: 0.5, queen2: 0.42, won: 0.6 };
-/** Seconds of only wind between two rounds of the ruins' music. */
-const SILENCE = 40;
-/** The fight's music stays this long after the last blow threatens. */
-const LINGER = 3.5;
-
+const LEVEL: Record<Piece, number> = { queen: 0.5, queen2: 0.42, won: 0.6 };
 export class Music {
   private files = new Map<Piece, Promise<{ period: number; mp3: string }>>();
   private parts = new Map<Piece, Promise<Part | null>>();
   private on = new Map<Piece, Playing>();
-  private mood: Mood = 'quiet';
-  private calmFor = 0;
-  /** Until the ruins' music comes in (again). */
-  private wait = 2;
+  private fighting = false;
   private roused = false;
   private called = false;
 
-  constructor(private ctx: BaseAudioContext, private out: AudioNode, private base: string) {
-    void this.part('ruins').then(() => this.part('fight'));
-  }
+  constructor(private ctx: BaseAudioContext, private out: AudioNode, private base: string) {}
 
   /** The pieces heard now. */
   get playing() {
@@ -121,46 +110,24 @@ export class Music {
     for (const [n, p] of [...this.on]) if (!keep.includes(n)) p.stop(after);
   }
 
-  /** Called every frame. `roused`: her fire has burst out. */
-  update(dt: number, mood: Mood, roused: boolean) {
-    // A fight is over only when it has been over for a while.
-    if (this.mood === 'fight' && (mood === 'ruins' || mood === 'quiet')) {
-      this.calmFor += dt;
-      if (this.calmFor < LINGER) mood = 'fight';
-    } else this.calmFor = 0;
+  /** Called every frame. `fighting`: he is in there with her. `roused`: her fire has burst out. */
+  update(fighting: boolean, roused: boolean) {
     if (roused !== this.roused) {
       this.roused = roused;
       const g = this.on.get('queen2')?.gain.gain;
       g?.cancelScheduledValues(this.ctx.currentTime);
       g?.setTargetAtTime(roused ? LEVEL.queen2 : 0, this.ctx.currentTime, 0.5);
     }
-    if (mood !== this.mood) {
-      const was = this.mood;
-      this.mood = mood;
-      if (mood === 'fight') {
-        this.end(1.5);
-        void this.start(['fight'], 0.25, false, () => this.mood === 'fight');
-      } else if (mood === 'queen') {
-        this.end(1.5);
-        // (Nothing else will be wanted in there.)
-        this.parts.delete('ruins');
-        this.parts.delete('fight');
-        void this.start(['queen', 'queen2'], 1.2, false, () => this.mood === 'queen');
-      } else {
-        this.end(mood === 'dead' ? 1.2 : 4, 'won');
-        this.wait = mood === 'dead' ? 4 : was === 'fight' ? 14 : was === 'queen' ? 30 : 4;
-      }
-      if (was === 'queen') {
-        this.parts.delete('queen');
-        this.parts.delete('queen2');
-      }
+    if (fighting === this.fighting) return;
+    this.fighting = fighting;
+    if (fighting) {
+      this.end(1.5);
+      void this.start(['queen', 'queen2'], 1.2, false, () => this.fighting);
+    } else {
+      this.end(1.5, 'won');
+      this.parts.delete('queen');
+      this.parts.delete('queen2');
     }
-    if (mood !== 'ruins' || this.on.size) return;
-    this.wait -= dt;
-    if (this.wait > 0) return;
-    this.wait = SILENCE;
-    void this.start(['ruins'], 2, true, () => this.mood === 'ruins');
-    void this.part('fight');
   }
 
   /** She may soon be met: have her music at hand. */

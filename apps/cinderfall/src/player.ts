@@ -7,6 +7,14 @@ import { DRINK, type Hero } from './hero';
 import { Combat } from './combat';
 import { GAIT } from './clips';
 
+/** How the player likes the camera: metres behind, radians looking down, metres to his right. */
+export interface View {
+  dist: number;
+  angle: number;
+  side: number;
+}
+export const VIEW: Readonly<View> = { dist: 5.2, angle: 0.28, side: 0.15 };
+
 /** Something the camera can lock on to: where it stands, and whether it still fights. */
 export interface LockTarget {
   readonly pos: THREE.Vector3;
@@ -92,8 +100,10 @@ export class Player {
   private lookFirst = true;
   private shoulder = 0.42;
   yaw = 0; // camera: 0 looks towards -z
-  pitch = 0.16;
-  private camDist = 3.7;
+  pitch = VIEW.angle;
+  readonly view: View = { ...VIEW };
+  /** Seconds since he last turned the camera himself. */
+  private sinceLook = 0;
   private camFar = 0;
   private camPos = new THREE.Vector3();
   private smoothY = 0;
@@ -306,10 +316,13 @@ export class Player {
       let d = Math.atan2(-tx, -tz) - this.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.yaw += d * Math.min(1, 8 * dt);
-      this.pitch += (0.3 - this.pitch) * Math.min(1, 5 * dt);
+      this.pitch += (this.view.angle + 0.06 - this.pitch) * Math.min(1, 5 * dt);
     } else {
       this.yaw -= look.x * sens;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens, -0.35, 1.0);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * sens, -0.35, 1.15);
+      // Left alone while he goes along, it settles back to the angle the player chose.
+      this.sinceLook = look.x || look.y ? 0 : this.sinceLook + dt;
+      if (this.sinceLook > 1.5 && this.speed > 1) this.pitch += (this.view.angle - this.pitch) * Math.min(1, 1.2 * dt);
     }
 
     // Move relative to where the camera looks.
@@ -489,7 +502,7 @@ export class Player {
     this.updateCamera(dt);
   }
 
-  private updateCamera(dt: number) {
+  updateCamera(dt: number) {
     const head = new THREE.Vector3(this.pos.x, this.smoothY + 1.55, this.pos.z);
     const cp = Math.cos(this.pitch);
     const back = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
@@ -497,12 +510,12 @@ export class Player {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     // Locked on, further over the shoulder: he stands left of the frame and
     // the target shows past him.
-    this.shoulder += ((this.locked ? 0.85 : 0.42) - this.shoulder) * Math.min(1, 4 * dt);
+    this.shoulder += (this.view.side + (this.locked ? (this.view.side < 0 ? -0.75 : 0.75) : 0) - this.shoulder) * Math.min(1, 4 * dt);
     const pivot = head.clone().addScaledVector(right, this.shoulder);
     // Further back from someone much bigger than he is, so he stays in the frame.
     const big = Math.max(0, (this.locked?.size ?? 1) - 1.1);
     this.camFar += (big * 4.5 - this.camFar) * Math.min(1, 2.5 * dt);
-    const want = pivot.clone().addScaledVector(back, this.camDist + this.camFar);
+    const want = pivot.clone().addScaledVector(back, this.view.dist + this.camFar);
     // Never under the ground: pull in towards the pivot if needed.
     for (let i = 0; i < 6; i++) {
       const g = heightAt(want.x, want.z) + 0.35;

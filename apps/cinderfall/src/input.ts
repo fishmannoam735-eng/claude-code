@@ -251,6 +251,13 @@ export class Input {
     this.run = run;
   }
 
+  /** Whatever was pressed and not yet used is dropped. */
+  forget() {
+    this.press = null;
+    this.toggle = this.lock = this.drink = this.use = false;
+    this.look = { x: 0, y: 0 };
+  }
+
   consumeAttack() {
     const p = this.press;
     this.press = null;
