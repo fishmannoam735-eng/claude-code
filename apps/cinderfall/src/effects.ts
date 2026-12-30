@@ -12,6 +12,19 @@ export interface Effects {
   update(dt: number, time: number, camera: THREE.Camera): void;
 }
 
+/** Specks right in front of the camera would be great blurred blobs: they fade out as they come close. */
+export function fadeNear(m: THREE.PointsMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvNear = smoothstep(1.0, 2.5, -mvPosition.z);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('#include <alphatest_fragment>', 'diffuseColor.a *= vNear;\n#include <alphatest_fragment>');
+  };
+  m.customProgramCacheKey = () => 'fadeNear';
+}
+
 export function buildEffects(q: QualitySettings): Effects {
   const group = new THREE.Group();
   const rnd = mulberry32(99);
@@ -37,6 +50,7 @@ export function buildEffects(q: QualitySettings): Effects {
     depthWrite: false,
     sizeAttenuation: true,
   });
+  fadeNear(ashMat);
   const ash = new THREE.Points(ashGeo, ashMat);
   ash.frustumCulled = false;
   group.add(ash);

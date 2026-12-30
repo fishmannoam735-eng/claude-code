@@ -3,6 +3,7 @@ import { heightAt, normalAt } from './terrain';
 import { colliders } from './collision';
 import { mulberry32 } from './noise';
 import { ARENA, GATE, ROAD, roadAt, roadEdge } from './route';
+import { fadeNear } from './effects';
 import { smokePuff, softDot } from './textures';
 import { buildSword } from './sword';
 import type { QualitySettings } from './quality';
@@ -470,10 +471,7 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
     root.add(s);
     return s;
   };
-  for (const [x, z] of BRAZIERS) glow(0xe0561a, 2.8, 0.2).position.set(x, heightAt(x, z) + 1.6, z);
   const fires = BONFIRES.map((f, i) => {
-    const s = glow(0xea601c, 4.2, 0.22);
-    s.position.copy(f.pos).y += 0.7;
     // The sword in the ashes.
     const sword = buildSword(q.textureSize);
     // Flat of the blade to whoever comes up to it.
@@ -486,7 +484,7 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
     pyre.root.position.copy(f.pos);
     pyre.root.rotation.y = i * 1.3;
     root.add(pyre.root);
-    return { f, i: BRAZIERS.length * 2 + i * TONGUES.length, s, sword, pyre, size: f.lit ? 1 : 0, flare: 0 };
+    return { f, i: BRAZIERS.length * 2 + i * TONGUES.length, sword, pyre, size: f.lit ? 1 : 0, flare: 0 };
   });
 
   // The fog in the gate.
@@ -530,7 +528,9 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
   const sparkPos = new Float32Array(N * 3);
   const sparkGeo = new THREE.BufferGeometry();
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ map: softDot(32), color: 0xffa050, size: 0.07, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const sparkMat = new THREE.PointsMaterial({ map: softDot(32), color: 0xffa050, size: 0.07, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  fadeNear(sparkMat);
+  const sparks = new THREE.Points(sparkGeo, sparkMat);
   sparks.frustumCulled = false;
   root.add(sparks);
 
@@ -565,14 +565,13 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
         f.flare = Math.max(0, f.flare - dt * 0.8);
         f.size += ((f.f.lit ? 1 : 0) - f.size) * Math.min(1, dt * 3);
         const shown = !f.f.hidden;
-        f.sword.visible = f.s.visible = shown;
+        f.sword.visible = shown;
         f.pyre.root.visible = shown;
         f.pyre.heat.value = (0.45 + 0.55 * f.size) * (1 + f.flare * 0.5);
         // (Not lit: only a glow in the ash, and the smallest of flames.)
         const s = shown ? (0.2 + 0.8 * f.size) * (1 + f.flare * 0.9) : 0;
         const { x, y, z } = f.f.pos;
         TONGUES.forEach(([tx, tz, w, h], k) => setFlame(f.i + k, x + tx * s, y + 0.13, z + tz * s, w * s + 1e-4, h * s + 1e-4));
-        f.s.material.opacity = 0.05 + 0.18 * f.size + f.flare * 0.35;
         if (!shown || !f.f.lit) continue;
         const d = Math.hypot(x - hero.x, z - hero.z) * 0.7;
         if (d < best) {
