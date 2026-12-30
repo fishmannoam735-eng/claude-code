@@ -37,29 +37,35 @@ const _tuckC = new THREE.Vector3();
 const _rollAxis = new THREE.Vector3();
 
 /** Drinking (seconds): the flask leaves the belt, reaches his lips, comes away, is back on the belt; and the whole. */
-export const DRINK = { take: 0.26, sip: 0.62, done: 1.12, stow: 1.38, dur: 1.55 };
+export const DRINK = { take: 0.28, sip: 0.72, done: 1.3, stow: 1.64, dur: 1.88 };
 /** His mouth from the head joint (character space, standing straight, metres). */
 const MOUTH: [number, number, number] = [0, 0.015, 0.125];
 /** From the middle of the flask to its lip (metres). */
 const FLASK_NECK = 0.12;
-/** The drinking clip's own time (seconds) for each moment of DRINK: at his waist, at his lips, leaving them, down again. */
-const DRINK_CLIP: [number, number][] = [[0, 0], [0.62, 1.65], [1.12, 2.5], [1.55, 3.6]];
+/** Where the flask hangs, from the hips (character space, metres). */
+const BELT: [number, number, number] = [0.2, 0.09, 0.2];
 const _up = new THREE.Vector3(0, 1, 0);
 
 /** The ember flask: a small dark bottle with fire-coloured glass, its middle at the origin, neck up. */
 function buildFlask() {
   const g = new THREE.Group();
-  const pts = [[0, -0.075], [0.036, -0.072], [0.044, -0.05], [0.044, 0.0], [0.034, 0.03], [0.015, 0.055], [0.014, 0.1], [0.019, 0.105], [0.019, 0.118], [0, 0.118]];
-  const body = new THREE.Mesh(
-    new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 14),
-    new THREE.MeshStandardMaterial({ color: 0xb4602a, emissive: 0xff7a22, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.1 }),
+  const turned = (pts: number[][], m: THREE.MeshStandardMaterialParameters) =>
+    new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 16), new THREE.MeshStandardMaterial(m));
+  // The glass, lit from within low down where the ember lies; an iron cage, a leather-bound neck and an iron lip.
+  const glass = turned(
+    [[0, -0.078], [0.03, -0.077], [0.041, -0.066], [0.045, -0.045], [0.044, -0.015], [0.036, 0.015], [0.022, 0.036], [0.015, 0.05]],
+    { color: 0x3c170a, emissive: 0xff5a10, emissiveIntensity: 0.09, roughness: 0.12, metalness: 0.05 },
   );
-  const band = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.0455, 0.0455, 0.014, 14, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.7, metalness: 0.6 }),
-  );
-  band.position.y = -0.03;
-  g.add(body, band);
+  const iron = { color: 0x3a332d, roughness: 0.55, metalness: 0.7 };
+  const neck = turned([[0.0165, 0.036], [0.0175, 0.045], [0.0155, 0.07], [0.0165, 0.092]], { color: 0x35241a, roughness: 0.9 });
+  const lip = turned([[0.0165, 0.092], [0.021, 0.095], [0.021, 0.106], [0.018, 0.118], [0.012, 0.118], [0.01, 0.09]], iron);
+  g.add(glass, neck, lip, turned([[0.0445, -0.058], [0.0475, -0.056], [0.0475, -0.046], [0.0455, -0.044]], iron), turned([[0.0405, 0.0], [0.043, 0.002], [0.04, 0.012], [0.0375, 0.012]], iron));
+  for (let k = 0; k < 4; k++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.062, 0.004), new THREE.MeshStandardMaterial(iron));
+    rib.position.set(Math.sin((k * Math.PI) / 2) * 0.0455, -0.024, Math.cos((k * Math.PI) / 2) * 0.0455);
+    rib.rotation.y = (k * Math.PI) / 2;
+    g.add(rib);
+  }
   g.visible = false;
   return g;
 }
@@ -754,11 +760,10 @@ export class Hero {
   }
 
   /**
-   * Drinking: the head, chest and left arm play Mixamo's drink while the
-   * legs go on walking (and the sword arm keeps its carry). The flask sits
-   * in his left fist, neck on the thumb's side; he is built differently
-   * from the filmed man, so the hand is moved the last bit that brings the
-   * flask's lip to his own.
+   * Drinking, made for his own build (a filmed man's drink put this one's
+   * fist in his eyes): the left hand goes to the belt, brings the flask up
+   * in front of him, tips it at his lips while the head goes back a little,
+   * and puts it away. The legs walk on and the sword arm keeps its carry.
    */
   private applyDrink(dt: number) {
     this.flask.visible = false;
@@ -770,55 +775,100 @@ export class Hero {
     const fade = smooth01(this.drinkFade);
     if (fade <= 0) return;
     const t = this.drinkLast;
-    const clip = this.mocap?.clips.get('drink');
-    const head = this.joints.get('Head');
-    const fore = this.joints.get('LeftForeArm')?.bone;
-    const arm = this.joints.get('LeftArm')?.bone;
-    const hand = this.joints.get('LeftHand')?.bone;
-    const palm = this.palmN.Left;
-    if (!clip || !head || !fore || !arm || !hand || !palm) return;
     const D = DRINK;
-    const w = smooth01(t / 0.22) * (1 - smooth01((t - (D.dur - 0.28)) / 0.28)) * fade;
-    let i = 0;
-    while (i < DRINK_CLIP.length - 2 && t > DRINK_CLIP[i + 1][0]) i++;
-    const [t0, c0] = DRINK_CLIP[i];
-    const [t1, c1] = DRINK_CLIP[i + 1];
-    const ct = Math.min(lerp(c0, c1, (t - t0) / (t1 - t0)), (clip.frames - 1) / clip.fps);
-    const P = this.clipPose[6];
-    clip.sample(ct / clip.duration, P, this.clipPos[6]);
-    const bones = this.clipBones;
-    for (let k = 0; k < bones.length; k++) if (this.upperBody[k] && !this.swordArm[k]) bones[k].quaternion.slerp(P[k], w);
+    const hips = this.joints.get('Hips')?.bone;
+    const neck = this.joints.get('neck')?.bone;
+    const head = this.joints.get('Head');
+    const arm = ['LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand'].map((n) => this.joints.get(n)?.bone);
+    const [, , fore, hand] = arm;
+    const palm = this.palmN.Left;
+    const along = this.foreInHand.get('Left');
+    if (!hips || !neck || !head || !fore || !hand || !palm || !along) return;
+    const V = () => new THREE.Vector3();
+    const ramp = (a: number, b: number) => smooth01((t - a) / (b - a));
+    // On the arm from the belt to the belt; `up`: 0 at the belt, 1 at his lips.
+    const on = ramp(0, D.take) * (1 - ramp(D.stow, D.dur)) * fade;
+    const up = ramp(D.take, D.sip) * (1 - ramp(D.done, D.stow));
     this.root.updateMatrixWorld(true);
-    // How the flask lies in the fist: held across the palm.
-    const held = (at: THREE.Vector3, up: THREE.Vector3) => {
-      const F = this.cPos(hand, new THREE.Vector3()).sub(this.cPos(fore, new THREE.Vector3())).normalize();
-      const n = palm.clone().applyQuaternion(this.cQuat(hand, new THREE.Quaternion()));
-      n.addScaledVector(F, -n.dot(F)).normalize();
-      up.crossVectors(n, F).normalize();
-      at.copy(this.cPos(hand, new THREE.Vector3())).addScaledVector(F, 0.085).addScaledVector(n, 0.03);
+
+    // Eyes to the belt for a moment, then the head back as the flask tips.
+    const back = ramp(D.sip - 0.18, D.sip + 0.3) * (1 - ramp(D.done - 0.08, D.done + 0.26));
+    const down = ramp(0.04, D.take) * (1 - ramp(D.take, D.sip - 0.1));
+    const swallow = Math.sin(Math.max(0, t - D.sip - 0.1) * 13) * 0.018 * back;
+    const nod = (down * 0.2 - back * 0.4 + swallow) * fade;
+    const side = V().set(1, 0, 0);
+    for (const [b, k] of [[neck, 0.45], [head.bone, 0.55]] as const) this.turnBone(b, new THREE.Quaternion().setFromAxisAngle(side, nod * k));
+
+    // Where the flask is and which way its neck points.
+    const hq = this.cQuat(head.bone, new THREE.Quaternion()).multiply(head.rest.clone().invert().multiply(head.parentRestInv));
+    const mouth = this.cPos(head.bone, V()).add(V().set(...MOUTH).applyQuaternion(hq));
+    const tip = 0.12 + 0.5 * back;
+    // (He seldom stands square: his head's and his hips' own ways forward count.)
+    const turned = (q: THREE.Quaternion) => {
+      const f = V().set(0, 0, 1).applyQuaternion(q);
+      return new THREE.Quaternion().setFromAxisAngle(_up, Math.atan2(f.x, f.z));
     };
-    const at = new THREE.Vector3();
-    const up = new THREE.Vector3();
-    held(at, up);
-    const near = w * smooth01((t - D.take) / (D.sip - D.take)) * (1 - smooth01((t - D.done) / (D.stow - D.done)));
-    if (near > 0.01) {
-      const hq = this.cQuat(head.bone, new THREE.Quaternion()).multiply(head.rest.clone().invert().multiply(head.parentRestInv));
-      const mouth = this.cPos(head.bone, new THREE.Vector3()).add(new THREE.Vector3(...MOUTH).applyQuaternion(hq));
-      for (let k = 0; k < 2; k++) {
-        const off = mouth.clone().sub(at).addScaledVector(up, -FLASK_NECK).multiplyScalar(near);
-        const wrist = this.cPos(hand, new THREE.Vector3());
-        const pole = this.cPos(fore, new THREE.Vector3()).sub(this.cPos(arm, new THREE.Vector3()).add(wrist).multiplyScalar(0.5)).normalize();
-        const keep = this.cQuat(hand, new THREE.Quaternion());
-        this.reachArm('Left', wrist.add(off), pole);
-        // The hand itself stays turned as filmed.
-        this.turnBone(hand, keep.multiply(this.cQuat(hand, new THREE.Quaternion()).invert()));
-        held(at, up);
-      }
+    const faceQ = turned(hq);
+    const hj = this.joints.get('Hips')!;
+    const hipQ = turned(this.cQuat(hips, new THREE.Quaternion()).multiply(hj.rest.clone().invert().multiply(hj.parentRestInv)));
+    const atLips = V().set(-0.22, -Math.sin(tip), -Math.cos(tip)).normalize().applyQuaternion(faceQ);
+    const belt = this.cPos(hips, V()).add(V().set(...BELT).applyQuaternion(hipQ));
+    const lips = mouth.clone().addScaledVector(atLips, -FLASK_NECK);
+    // Up in front of him, not through his chest.
+    const out = belt.clone().lerp(lips, 0.55).add(V().set(0.05, 0, 0.16).applyQuaternion(faceQ));
+    const F0 = belt.multiplyScalar((1 - up) ** 2).addScaledVector(out, 2 * up * (1 - up)).addScaledVector(lips, up * up);
+
+    const was = arm.map((b) => b!.quaternion.clone());
+    const pole = V().set(lerp(0.75, 0.4, up), -0.85, lerp(-0.45, 0.25, up)).normalize().applyQuaternion(hipQ);
+    // The hand's own axes: along it, out of the palm, and across it (where the neck points).
+    const frame = (f: THREE.Vector3, u: THREE.Vector3) => new THREE.Matrix4().makeBasis(f, u, V().crossVectors(f, u));
+    const own = along.clone().normalize();
+    const n0 = palm.clone().addScaledVector(own, -palm.dot(own)).normalize();
+    const ownInv = new THREE.Quaternion().setFromRotationMatrix(frame(own, V().crossVectors(n0, own))).invert();
+    const F = V();
+    const n = V();
+    const at = V();
+    const held = () => {
+      const q = this.cQuat(hand, new THREE.Quaternion());
+      F.copy(own).applyQuaternion(q);
+      n.copy(n0).applyQuaternion(q);
+      return this.cPos(hand, at).addScaledVector(F, 0.085).addScaledVector(n, 0.03);
+    };
+    // The hand lies forwards at the belt and nearly upright before his mouth, and turns evenly from one to the other.
+    const lie = (f: THREE.Vector3, u: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(frame(f.addScaledVector(u, -f.dot(u)).normalize(), u));
+    const pose = lie(V().set(-0.15, -0.5, 0.8).applyQuaternion(hipQ), V().set(-0.1, 0.85, 0.5).normalize().applyQuaternion(hipQ));
+    pose.slerp(lie(V().set(-0.35, 0.9, 0.1).applyQuaternion(faceQ), atLips.clone()), up);
+    const to = V().set(1, 0, 0).applyQuaternion(pose);
+    const U = V().set(0, 1, 0).applyQuaternion(pose);
+    const miss = V();
+    const rest = this.joints.get('LeftHand')!.rest;
+    for (let k = 0; k < 4; k++) {
+      F.copy(to);
+      n.crossVectors(F, U);
+      this.reachArm('Left', F0.clone().addScaledVector(F, -0.085).addScaledVector(n, -0.03).add(miss), pole);
+      const want = new THREE.Quaternion().setFromRotationMatrix(frame(F, U)).multiply(ownInv);
+      // The forearm turns the hand over; the wrist only bends the rest of the way, as far as one can.
+      hand.quaternion.copy(rest);
+      hand.updateMatrixWorld(true);
+      const a = this.cPos(hand, V()).sub(this.cPos(fore, V())).normalize();
+      const is = n0.clone().applyQuaternion(this.cQuat(hand, new THREE.Quaternion()));
+      is.addScaledVector(a, -is.dot(a));
+      const be = n.clone().addScaledVector(a, -n.dot(a));
+      this.turnBone(fore, new THREE.Quaternion().setFromAxisAngle(a, Math.atan2(V().crossVectors(is, be).dot(a), is.dot(be))));
+      this.turnBone(hand, want.multiply(this.cQuat(hand, new THREE.Quaternion()).invert()));
+      const bent = hand.quaternion.angleTo(rest);
+      if (bent > 0.95) hand.quaternion.slerp(rest, 1 - 0.95 / bent);
+      hand.updateMatrixWorld(true);
+      // What the wrist could not do moves the flask: make up for it.
+      miss.add(F0).sub(held()).clampLength(0, 0.1);
     }
-    if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = smooth01(w * 1.5);
-    this.flask.visible = this.drinking >= 0 && t > D.take - 0.1 && t < D.stow;
+    arm.forEach((b, k) => b!.quaternion.copy(was[k].slerp(b!.quaternion, on)));
+    this.root.updateMatrixWorld(true);
+    held();
+    if (this.fistMesh) this.fistMesh.morphTargetInfluences![0] = ramp(D.take - 0.12, D.take) * (1 - ramp(D.stow, D.stow + 0.12)) * fade;
+    this.flask.visible = this.drinking >= 0 && t > D.take - 0.04 && t < D.stow + 0.04;
     this.flask.position.copy(at);
-    this.flask.quaternion.setFromUnitVectors(_up, up);
+    this.flask.quaternion.setFromUnitVectors(_up, V().crossVectors(n, F).normalize());
   }
 
   /** Sword in the hand when drawn, across his back when sheathed: start a draw or a sheathe when that changes. */

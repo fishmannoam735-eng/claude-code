@@ -38,7 +38,7 @@ export const store = {
   },
 };
 
-export const keptView = () => store.json<View>('hr.view');
+export const keptView = () => store.json<View>('hr.view2');
 
 /** Loudness and look speed run 0 to 100; 80 (loudness) and 50 (look) are as the game was made. */
 export interface Options {

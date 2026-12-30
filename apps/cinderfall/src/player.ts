@@ -14,7 +14,7 @@ export interface View {
   angle: number;
   side: number;
 }
-export const VIEW: Readonly<View> = { dist: 2, angle: (17 * Math.PI) / 180, side: 0.15 };
+export const VIEW: Readonly<View> = { dist: 2, angle: (25 * Math.PI) / 180, side: 0.15 };
 
 /** Something the camera can lock on to: where it stands, and whether it still fights. */
 export interface LockTarget {

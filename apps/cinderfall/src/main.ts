@@ -453,7 +453,7 @@ function setView(v: Partial<View>, save = true) {
     b.out.textContent = b.text(shown);
   }
   if (v.angle !== undefined) player.pitch = player.view.angle;
-  if (save) store.set('hr.view', JSON.stringify(player.view));
+  if (save) store.set('hr.view2', JSON.stringify(player.view));
 }
 function setFraming(on: boolean) {
   framing = on;
