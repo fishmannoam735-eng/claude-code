@@ -193,7 +193,7 @@ export class Hero {
   async load(url: string, mocapUrl?: string): Promise<void> {
     // The clips download alongside the model; without them he walks in code.
     const mocapFile = mocapUrl
-      ? getPackedJson<MocapFile>(mocapUrl).catch(() => null)
+      ? getPackedJson<MocapFile>(mocapUrl, undefined, (j) => 'runJump' in j.clips).catch(() => null)
       : Promise.resolve(null);
     const glb = await fetchModel(url);
     const gltf = await new GLTFLoader().parseAsync(glb, '');

@@ -82,6 +82,10 @@ export async function getPacked(url: string, priority?: RequestPriority): Promis
   return inflateSync(fromBase64(z));
 }
 
-export async function getPackedJson<T>(url: string, priority?: RequestPriority): Promise<T> {
-  return JSON.parse(new TextDecoder().decode(await getPacked(url, priority))) as T;
+/** `current`: whether it has all this version of the game needs (a copy the browser kept may be from before). */
+export async function getPackedJson<T>(url: string, priority?: RequestPriority, current?: (j: T) => boolean): Promise<T> {
+  const read = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b)) as T;
+  const j = read(await getPacked(url, priority));
+  if (!current || current(j)) return j;
+  return read(inflateSync(fromBase64(((await once(url, true, 'auto')) as { z: string }).z)));
 }
