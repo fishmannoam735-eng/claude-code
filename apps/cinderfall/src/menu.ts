@@ -2,11 +2,12 @@ import { GIFTS, MOST, levelOf, priceOf, unproven, type Gift, type Growth } from 
 import { OPTIONS, type Options } from './store';
 
 // The menu over the game: paused, or sitting at a bonfire (then he can grow
-// stronger). The game waits while it is open.
+// stronger). The game waits while it is open. The first screen opens it too,
+// for the controls and the settings.
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 type Pane = 'knight' | 'settings' | 'controls';
-type At = 'pause' | 'fire';
+type At = 'pause' | 'fire' | 'title';
 
 export interface MenuSide {
   options: Options;
@@ -101,18 +102,23 @@ export class Menu {
     $('menu-body').scrollTop = 0;
   }
 
-  enter(at: At) {
+  enter(at: At, pane: Pane = 'knight') {
     if (this.open) return;
     this.open = true;
     this.at = at;
     this.since = performance.now();
     this.fresh = unproven();
     this.el.classList.toggle('fire', at === 'fire');
-    $('menu-title').textContent = at === 'fire' ? 'Bonfire' : 'Paused';
-    $('menu-back').textContent = at === 'fire' ? 'Leave' : 'Resume';
+    const title = at === 'title';
+    this.el.classList.toggle('front', title);
+    $('menu-title').textContent = title ? 'Cinderfall' : at === 'fire' ? 'Bonfire' : 'Paused';
+    $('menu-back').textContent = title ? 'Back' : at === 'fire' ? 'Leave' : 'Resume';
+    // (Nothing of the knight before there is one; the camera is set while looking through it.)
+    for (const id of ['menu-knight', 'menu-quit', 'cam-open']) $(id).hidden = title;
+    $('quality-note').textContent = title ? 'Changing this loads the game again.' : 'Changing this saves and restarts the game.';
     $('menu-knight').textContent = at === 'fire' ? 'Level up' : 'Knight';
-    this.draw();
-    this.show('knight');
+    if (!title) this.draw();
+    this.show(pane);
     this.el.hidden = false;
     document.body.classList.add('in-menu');
     $('menu-back').focus({ preventScroll: true });

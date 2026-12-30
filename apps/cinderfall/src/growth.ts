@@ -16,5 +16,5 @@ export const worth = (g: Gift, n: number) => GIFTS.find((x) => x.key === g)!.at(
 
 export const unproven = (): Growth => ({ vigour: 0, endurance: 0, strength: 0, ember: 0 });
 export const levelOf = (g: Growth) => 1 + g.vigour + g.endurance + g.strength + g.ember;
-/** Embers to go up from `level`: the road once through pays for about three at first. */
+/** Embers to go up from `level`: the road once through pays for about four at first. */
 export const priceOf = (level: number) => Math.round((120 + 50 * level + 4 * level * level) / 10) * 10;

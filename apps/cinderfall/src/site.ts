@@ -7,6 +7,7 @@ import { smokePuff, softDot } from './textures';
 import { buildSword } from './sword';
 import type { QualitySettings } from './quality';
 import { chain, treeGeometry, type Mats } from './props';
+import { brazierCoals, buildPyre, flames } from './fires';
 import { brazierGeometry, columnGeometry, flagGeometries, graveGeometry, Masonry, rubbleGeometry, skyline, type Arch } from './ruins';
 import { scanGeo, scanMat, scanMesh, scanSize, type Scan } from './scans';
 
@@ -418,95 +419,27 @@ export function dressRoad(m: Mats, root: THREE.Group, q: QualitySettings) {
 
   // Braziers: an iron bowl of coals.
   const bowl = brazierGeometry(fine);
-  const coals = new THREE.MeshStandardMaterial({ color: 0x1a1210, emissive: 0xff4a10, emissiveIntensity: 1.6, roughness: 1 });
   for (const [x, z] of BRAZIERS) {
-    const b = new THREE.Group();
-    b.add(new THREE.Mesh(bowl.clone(), m.iron));
-    for (let k = 0; k < 7; k++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(R(r, 0.08, 0.13), 0), k % 3 ? m.iron : coals);
-      const a = k * 2.4;
-      c.position.set(Math.cos(a) * 0.05 * k, 1.17 + r() * 0.05, Math.sin(a) * 0.05 * k);
-      b.add(c);
-    }
-    at(b, x, z, 0.02);
+    at(new THREE.Mesh(bowl.clone(), m.iron), x, z, 0.02);
     colliders.circle(x, z, 0.45);
   }
 
-  // Bonfires: a heap of ash and bone.
+  // (The bonfires themselves are in `buildSite`.)
   for (const f of BONFIRES) {
     f.pos.y = heightAt(f.pos.x, f.pos.z);
-    if (f.hidden) continue;
-    at(heap(m, r), f.pos.x, f.pos.z, 0.05);
-    colliders.circle(f.pos.x, f.pos.z, 0.55);
+    if (!f.hidden) colliders.circle(f.pos.x, f.pos.z, 0.72);
   }
-}
-
-function heap(m: Mats, r: () => number) {
-  const g = new THREE.Group();
-  const ash = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), m.rock);
-  ash.scale.y = 0.3;
-  g.add(ash);
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2 + r();
-    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, R(r, 0.35, 0.7), 5), m.rock);
-    bone.position.set(Math.cos(a) * R(r, 0.3, 0.75), R(r, 0.12, 0.25), Math.sin(a) * R(r, 0.3, 0.75));
-    bone.rotation.set(R(r, 1, 2), a, R(r, -0.6, 0.6));
-    g.add(bone);
-  }
-  return g;
 }
 
 // ---------------------------------------------------------------- what moves
 
-/** Flames: cards that turn to the camera, one draw for all of them. */
-function flames(count: number) {
-  const card = new THREE.PlaneGeometry(1, 1);
-  card.translate(0, 0.5, 0);
-  const time = { value: 0 };
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: time },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv; varying float vSeed; varying float vFade;
-      void main() {
-        vUv = uv;
-        vec3 at = instanceMatrix[3].xyz;
-        float w = length(instanceMatrix[0].xyz), h = length(instanceMatrix[1].xyz);
-        vSeed = at.x * 3.7 + at.z * 1.3;
-        vec3 to = cameraPosition - at; to.y = 0.0; to = normalize(to + vec3(1e-4));
-        vec3 side = vec3(to.z, 0.0, -to.x);
-        vec3 p = at + side * position.x * w + vec3(0.0, position.y * h, 0.0);
-        vFade = exp(-distance(cameraPosition, at) * 0.012);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime; varying vec2 vUv; varying float vSeed; varying float vFade;
-      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
-      void main() {
-        vec2 u = vUv; float t = uTime * 1.7 + vSeed;
-        float turb = n(vec2(u.x * 4.0 + vSeed, u.y * 3.0 - t * 1.6)) * 0.6 + n(vec2(u.x * 9.0, u.y * 6.0 - t * 2.9)) * 0.4;
-        float x = (u.x - 0.5) * 2.0 + (turb - 0.5) * 0.9 * u.y;
-        float shape = 1.0 - abs(x) / (0.62 * pow(1.0 - u.y, 0.7) * (0.45 + min(u.y * 4.0, 0.55)) + 1e-3);
-        float a = smoothstep(0.0, 0.55, shape - turb * 0.55 * u.y) * smoothstep(0.0, 0.06, u.y);
-        vec3 c = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.72, 0.3), smoothstep(0.25, 0.9, shape * (1.15 - u.y)));
-        gl_FragColor = vec4(c * a * 1.5 * vFade, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const mesh = new THREE.InstancedMesh(card, mat, count);
-  mesh.frustumCulled = false;
-  return { mesh, time };
-}
-
 /** The parts of the site that change as he plays. */
 export function buildSite(q: QualitySettings, m: Mats): Site {
   const root = new THREE.Group();
-  const total = BRAZIERS.length + BONFIRES.length * 2;
+  const fine = q.tier === 'high';
+  /** A bonfire is several flames: where, how wide and how high. */
+  const TONGUES = [[0, 0, 1.15, 1.5], [0.17, 0.1, 0.8, 1.05], [-0.18, 0.06, 0.75, 0.95], [0.02, -0.19, 0.85, 1.15]].slice(0, q.tier === 'low' ? 3 : 4);
+  const total = BRAZIERS.length * 2 + BONFIRES.length * TONGUES.length;
   const fire = flames(total);
   root.add(fire.mesh);
   const M = new THREE.Matrix4();
@@ -515,7 +448,12 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
     fire.mesh.setMatrixAt(i, M);
     fire.mesh.instanceMatrix.needsUpdate = true;
   };
-  BRAZIERS.forEach(([x, z], i) => setFlame(i, x, heightAt(x, z) + 1.16, z, 0.95, 1.15));
+  const bowls = BRAZIERS.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) - 0.02, z));
+  bowls.forEach(({ x, y, z }, i) => {
+    setFlame(i * 2, x, y + 1.2, z, 0.95, 1.2);
+    setFlame(i * 2 + 1, x + 0.12, y + 1.19, z - 0.1, 0.7, 0.8);
+  });
+  root.add(brazierCoals(bowls, mulberry32(21), fire.time, fine));
 
   // A few lights, always at the fires nearest him: one for each would be too much for a phone.
   const lamps = Array.from({ length: q.fireLights }, () => {
@@ -532,23 +470,23 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
     root.add(s);
     return s;
   };
-  for (const [x, z] of BRAZIERS) glow(0xe0661a, 2.8, 0.3).position.set(x, heightAt(x, z) + 1.6, z);
+  for (const [x, z] of BRAZIERS) glow(0xe0561a, 2.8, 0.2).position.set(x, heightAt(x, z) + 1.6, z);
   const fires = BONFIRES.map((f, i) => {
-    const s = glow(0xea701c, 4.4, 0.38);
+    const s = glow(0xea601c, 4.2, 0.22);
     s.position.copy(f.pos).y += 0.7;
     // The sword in the ashes.
-    const sword = buildSword(Math.min(q.textureSize, 256));
-    sword.rotation.set(Math.PI + 0.1, 0.5, 0.07);
-    sword.position.copy(f.pos).y += 0.98;
-    sword.scale.setScalar(1.15);
+    const sword = buildSword(q.textureSize);
+    // Flat of the blade to whoever comes up to it.
+    sword.rotation.set(Math.PI + 0.12, f.facing + 0.35, 0.08, 'YXZ');
+    sword.position.copy(f.pos).y += 1.12;
+    sword.scale.setScalar(1.4);
+    sword.traverse((o) => (o.castShadow = true));
     root.add(sword);
-    let pile: THREE.Object3D | null = null;
-    if (f.hidden) {
-      pile = heap(m, mulberry32(9));
-      pile.position.copy(f.pos);
-      root.add(pile);
-    }
-    return { f, i: BRAZIERS.length + i * 2, s, sword, pile, size: f.lit ? 1 : 0, flare: 0 };
+    const pyre = buildPyre(mulberry32(31 + i * 7), fire.time, fine);
+    pyre.root.position.copy(f.pos);
+    pyre.root.rotation.y = i * 1.3;
+    root.add(pyre.root);
+    return { f, i: BRAZIERS.length * 2 + i * TONGUES.length, s, sword, pyre, size: f.lit ? 1 : 0, flare: 0 };
   });
 
   // The fog in the gate.
@@ -628,12 +566,13 @@ export function buildSite(q: QualitySettings, m: Mats): Site {
         f.size += ((f.f.lit ? 1 : 0) - f.size) * Math.min(1, dt * 3);
         const shown = !f.f.hidden;
         f.sword.visible = f.s.visible = shown;
-        if (f.pile) f.pile.visible = shown;
-        const s = shown ? (0.16 + 0.84 * f.size) * (1 + f.flare * 1.3) : 0;
+        f.pyre.root.visible = shown;
+        f.pyre.heat.value = (0.45 + 0.55 * f.size) * (1 + f.flare * 0.5);
+        // (Not lit: only a glow in the ash, and the smallest of flames.)
+        const s = shown ? (0.2 + 0.8 * f.size) * (1 + f.flare * 0.9) : 0;
         const { x, y, z } = f.f.pos;
-        setFlame(f.i, x, y + 0.12, z, 1.25 * s + 1e-4, 1.45 * s + 1e-4);
-        setFlame(f.i + 1, x + 0.16, y + 0.1, z + 0.1, 0.8 * s + 1e-4, 1.0 * s + 1e-4);
-        f.s.material.opacity = 0.08 + 0.36 * f.size + f.flare * 0.4;
+        TONGUES.forEach(([tx, tz, w, h], k) => setFlame(f.i + k, x + tx * s, y + 0.13, z + tz * s, w * s + 1e-4, h * s + 1e-4));
+        f.s.material.opacity = 0.05 + 0.18 * f.size + f.flare * 0.35;
         if (!shown || !f.f.lit) continue;
         const d = Math.hypot(x - hero.x, z - hero.z) * 0.7;
         if (d < best) {

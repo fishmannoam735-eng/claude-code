@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mulberry32 } from './noise';
+import { photoMaterial } from './photos';
+import { scanMesh, scanSize } from './scans';
 import { heightAt } from './terrain';
 import { colliders } from './collision';
 
@@ -21,30 +25,76 @@ export class Dummy {
     this.base.set(x, y, z);
     this.group.position.copy(this.base);
 
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4532, roughness: 0.9 });
-    this.straw = new THREE.MeshStandardMaterial({ color: 0x9a7f52, roughness: 1, emissive: 0xffb070, emissiveIntensity: 0 });
-    const rope = new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 1 });
+    // The scanned bark, stretched fine and long, passes for straw and for rope.
+    const wood = photoMaterial('bark', { color: 0x9a8570 });
+    this.straw = photoMaterial('bark', { color: 0xffdca0, emissive: 0xffb070, emissiveIntensity: 0 });
+    this.straw.color.multiplyScalar(2.7);
+    const rope = photoMaterial('bark', { color: 0x6b5a48 });
+    const r = mulberry32(77);
+    const R = (a: number, b: number) => a + (b - a) * r();
 
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, px: number, py: number, pz: number, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(px, py, pz);
-      m.rotation.z = rz;
-      m.castShadow = true;
-      m.receiveShadow = true;
+    const add = (list: THREE.BufferGeometry[], mat: THREE.Material) => {
+      const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)))!, mat);
+      m.castShadow = m.receiveShadow = true;
       this.group.add(m);
-      return m;
     };
-    // Post, driven into a mound of earth.
-    add(new THREE.CylinderGeometry(0.055, 0.07, 1.95, 8), wood, 0, 0.95, 0);
-    add(new THREE.CylinderGeometry(0.32, 0.42, 0.14, 10), rope, 0, 0.03, 0);
-    // Arms: a cross beam with straw bundles.
-    add(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), wood, 0, 1.42, 0, Math.PI / 2);
-    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.075, 0.06, 0.34, 8), this.straw, s * 0.36, 1.42, 0, Math.PI / 2);
-    // Body: a stuffed sack, bound with rope.
-    add(new THREE.CylinderGeometry(0.2, 0.24, 0.72, 12), this.straw, 0, 1.18, 0);
-    for (const h of [0.92, 1.2, 1.46]) add(new THREE.TorusGeometry(0.225, 0.018, 5, 14), rope, 0, h, 0).rotation.x = Math.PI / 2;
-    // Head.
-    add(new THREE.SphereGeometry(0.14, 12, 9), this.straw, 0, 1.72, 0);
+    const grain = (g: THREE.BufferGeometry, u: number, v: number) => {
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      const o = r() * 5;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u + o, uv.getY(i) * v + o);
+      return g;
+    };
+    /** A bundle: round, bulging between its bindings, uneven. */
+    const bundle = (outline: [number, number][], u: number, v: number) => {
+      const curve = new THREE.SplineCurve(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+      const g = new THREE.LatheGeometry(curve.getPoints(14), 16);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      const o = r() * 9;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getZ(i), p.getX(i));
+        const k = 1 + 0.05 * Math.sin(a * 2 + o) + 0.035 * Math.sin(a * 5 + p.getY(i) * 6 + o);
+        p.setX(i, p.getX(i) * k);
+        p.setZ(i, p.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      return grain(g, u, v);
+    };
+    /** Loose ends of straw, sticking out all round. */
+    const tuft = (n: number, rad: number, len: number, spread: number) =>
+      Array.from({ length: n }, () => {
+        const l = len * R(0.55, 1.15);
+        const g = new THREE.ConeGeometry(R(0.004, 0.009), l, 3, 1, true).translate(0, l / 2, 0);
+        return g.rotateX(R(0.1, spread)).rotateY(R(0, 6.3)).translate(R(-rad, rad) * 0.7, 0, R(-rad, rad) * 0.7);
+      });
+    const hoop = (rad: number, y: number, tilt = 0) => grain(new THREE.TorusGeometry(rad, 0.014, 5, 16).rotateX(Math.PI / 2 + tilt).translate(0, y, 0), 14, 0.4);
+
+    // Post and cross beam, rough-hewn.
+    const beam = (a: number, b: number, len: number) => grain(new THREE.CylinderGeometry(a, b, len, 9, 3), 1, len * 1.2);
+    add([beam(0.05, 0.07, 2.02).translate(0, 0.94, 0), beam(0.038, 0.045, 1.24).rotateZ(Math.PI / 2).rotateY(0.05).translate(0, 1.42, 0)], wood);
+    // The body, the head, and both arms, with straw standing out at every end.
+    const arms: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) {
+      const g = bundle([[0.03, 0], [0.075, 0.03], [0.082, 0.14], [0.066, 0.2], [0.08, 0.28], [0.06, 0.36], [0.03, 0.38]], 2, 0.5);
+      arms.push(g.rotateZ((-s * Math.PI) / 2).translate(s * 0.18, 1.42, 0));
+      for (const t of tuft(16, 0.05, 0.13, 0.5)) arms.push(t.rotateZ((-s * Math.PI) / 2).translate(s * 0.54, 1.42, 0));
+    }
+    const body = bundle([[0.1, 0.72], [0.17, 0.78], [0.19, 0.88], [0.178, 0.97], [0.2, 1.08], [0.215, 1.2], [0.205, 1.31], [0.225, 1.4], [0.19, 1.49], [0.08, 1.55], [0.065, 1.58]], 4, 1.1);
+    const head = bundle([[0.065, 1.56], [0.09, 1.61], [0.108, 1.68], [0.112, 1.76], [0.1, 1.84], [0.062, 1.9], [0.01, 1.915]], 3, 0.6);
+    add([body, head, ...arms, ...tuft(34, 0.2, 0.17, 0.7).map((g) => g.rotateX(Math.PI).translate(0, 0.83, 0)), ...tuft(14, 0.05, 0.12, 0.8).map((g) => g.translate(0, 1.86, 0))], this.straw);
+    add([hoop(0.184, 0.965, 0.05), hoop(0.184, 0.985, -0.03), hoop(0.21, 1.3, 0.06), hoop(0.21, 1.32, -0.04), hoop(0.075, 1.575), hoop(0.078, 1.59, 0.08)], rope);
+    // An old shield hung on its left arm, and stones wedging the post.
+    const shield = scanMesh('shield', true);
+    shield.scale.setScalar(0.72);
+    shield.position.set(0.42, 0.62, 0.13);
+    shield.rotation.set(-0.06, 0.12, 0.07);
+    this.group.add(shield);
+    for (let i = 0; i < 6; i++) {
+      const s = scanMesh(i % 2 ? 'block' : 'flat', true);
+      s.scale.setScalar(R(0.26, 0.36) / Math.max(...scanSize(i % 2 ? 'block' : 'flat')));
+      s.position.set(Math.sin(i * 1.05) * 0.17, -0.03, Math.cos(i * 1.05) * 0.17);
+      s.rotation.y = r() * 6;
+      this.group.add(s);
+    }
 
     colliders.circle(x, z, 0.3);
   }

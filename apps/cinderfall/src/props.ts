@@ -63,33 +63,6 @@ export function stoneBox(w: number, h: number, d: number) {
   return boxUV(new THREE.BoxGeometry(w, h, d));
 }
 
-/** A wall with a row of pointed (gothic) window openings. */
-function gothicWall(width: number, height: number, depth: number, windows: number) {
-  const s = new THREE.Shape();
-  s.moveTo(-width / 2, 0);
-  s.lineTo(width / 2, 0);
-  s.lineTo(width / 2, height);
-  s.lineTo(-width / 2, height);
-  s.closePath();
-  const ww = (width / windows) * 0.45;
-  for (let i = 0; i < windows; i++) {
-    const cx = -width / 2 + (width / windows) * (i + 0.5);
-    const bottom = height * 0.22;
-    const top = height * 0.72;
-    const hole = new THREE.Path();
-    hole.moveTo(cx - ww / 2, bottom);
-    hole.lineTo(cx + ww / 2, bottom);
-    hole.lineTo(cx + ww / 2, top - ww * 0.6);
-    hole.quadraticCurveTo(cx + ww / 2, top, cx, top + ww * 0.55);
-    hole.quadraticCurveTo(cx - ww / 2, top, cx - ww / 2, top - ww * 0.6);
-    hole.closePath();
-    s.holes.push(hole);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
-  g.translate(0, 0, -depth / 2);
-  return boxUV(g);
-}
-
 /** A bridge span: a slab on top of round arches. */
 function archSpan(length: number, height: number, depth: number, arches: number) {
   const s = new THREE.Shape();
@@ -132,54 +105,103 @@ function shadowy<T extends THREE.Object3D>(o: T, cast = true): T {
 
 // ---------------------------------------------------------------- buildings
 
-function cathedral(m: Mats): THREE.Group {
+/** What is left of the cathedral, laid stone by stone at twice the size of the ruins on the road. */
+function cathedral(m: Mats, fine: boolean): THREE.Group {
   const g = new THREE.Group();
+  const r = mulberry32(404);
+  const X = (a: number, b: number) => a + (b - a) * r();
+  const BIG = 2;
+  const add = (w: Masonry, x: number, y: number, z: number, turn = 0) => {
+    const o = new THREE.Mesh(w.build().scale(BIG, BIG, BIG), m.hewn);
+    o.position.set(x, y, z);
+    o.rotation.y = turn;
+    g.add(o);
+  };
+  /** Stones on end, each narrower than the last: a pinnacle, or a spire. */
+  const taper = (w: Masonry, x: number, y: number, z: number, wide: number, high: number, n: number, lean = 0) => {
+    for (let i = 0; i < n; i++) {
+      const k = wide * (1 - (i / n) * 0.93);
+      w.stone(x + lean * i * i, y + ((i + 0.5) * high) / n, z, k, high / n + 0.01, k, X(0.6, 0.95), lean * i * 0.5, 1.2);
+    }
+  };
   const nave = 34;
   const wallH = 16;
-  for (const side of [-1, 1]) {
-    // Long walls, one broken short.
-    const len = side < 0 ? nave : nave * 0.6;
-    const w = new THREE.Mesh(gothicWall(len, wallH, 1.6, side < 0 ? 5 : 3), m.stone);
-    w.rotation.y = Math.PI / 2;
-    w.position.set(side * 7, 0, side < 0 ? 0 : -nave * 0.2);
-    g.add(w);
+  // The front: one great portal, a blind arcade over it, and a gable broken off on the right.
+  {
+    const w = new Masonry(r, fine);
+    const jag = skyline(r, 8, 1.2, 0, -0.3);
+    w.wall(8, 1.1, (x) => 11.4 - Math.max(0, x + 0.4) * 1.25 + jag(x) * 0.7, [{ x: 0.5, half: 1.45, spring: 4.1, rise: 3 }], 0.95, 0.5);
+    // A second, deeper frame inside the portal, and what stands of its tracery.
+    for (const s of [-1, 1]) for (let i = 0; i < 9; i++) w.stone(0.5 + s * 1.28, 0.24 + i * 0.47, 0.1, 0.24, 0.46, 0.7, X(0.6, 0.85));
+    for (let i = 0; i < 8; i++) w.stone(0.5, 0.25 + i * 0.5, 0, 0.2, 0.5, 0.3, X(0.65, 0.9));
+    // String courses, and little gables standing out from the wall.
+    for (const y of [4.4, 8.2]) for (let x = -3.8; x < (y > 5 ? 1.6 : 3.8); x += 0.62) if (Math.abs(x - 0.5) > 1.95 || y > 7.7) w.stone(x, y, 0, 0.6, 0.2, 1.36, X(0.8, 1.05), 0, 1.4);
+    for (const x of [-3.55, 3.7]) {
+      for (let i = 0; i < 7; i++) w.stone(x, 0.45 + i * 0.86, 0.55, 0.86 - i * 0.04, 0.88, 1.1 - i * 0.1, X(0.6, 0.95), 0, 1.3);
+      taper(w, x, 6.4, 0.5, 0.6, 1.7, 5);
+    }
+    add(w, 0, 0, nave / 2);
   }
-  // Front facade with a great window and a tall tower.
-  const front = new THREE.Mesh(gothicWall(15.6, wallH * 1.4, 2, 1), m.stone);
-  front.position.set(0, 0, nave / 2);
-  g.add(front);
-  const tower = new THREE.Group();
-  const levels = 4;
-  for (let i = 0; i < levels; i++) {
-    const s = 6.2 - i * 0.9;
-    const seg = new THREE.Mesh(stoneBox(s, 9, s), i % 2 ? m.stone : m.stoneDark);
-    seg.position.y = 4.5 + i * 9;
-    tower.add(seg);
-    for (const [dx, dz] of [
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ]) {
-      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.5, 4), m.rock);
-      pin.position.set((dx * s) / 2, 9 + i * 9 + 1.6, (dz * s) / 2);
-      tower.add(pin);
+  // The long walls: windows in a row, one side broken short.
+  for (const side of [-1, 1]) {
+    const len = side < 0 ? nave : nave * 0.6;
+    const n = side < 0 ? 5 : 3;
+    const w = new Masonry(r, false);
+    const top = skyline(r, len / BIG, wallH / BIG, side < 0 ? 5 : 1.5, side < 0 ? -0.7 : -0.9);
+    w.wall(len / BIG, 0.8, top, Array.from({ length: n }, (_, i) => ({ x: ((i + 0.5) / n - 0.5) * (len / BIG), half: 0.72, spring: 3.6, rise: 1.6 })), 0.9, 0.5);
+    if (side < 0)
+      for (let i = 0; i <= n; i++) {
+        const x = (i / n - 0.5) * (len / BIG - 0.8);
+        for (let k = 0; k < 7; k++) w.stone(x, 0.4 + k * 0.8, 0.95 - k * 0.07, 0.62, 0.81, 1.3 - k * 0.14, X(0.55, 0.9), 0, 1.2);
+        taper(w, x, 5.9, 0.55, 0.46, 1.3, 4);
+      }
+    add(w, side * 7, 0, side < 0 ? 0 : nave * 0.2, side * (Math.PI / 2));
+  }
+  // The tower beside the portal: four stages, tall lights in the upper ones, a stump of a spire.
+  {
+    const levels = 4;
+    for (let i = 0; i < levels; i++) {
+      const s = (6.4 - i * 0.8) / BIG;
+      const high = 9 / BIG;
+      const w = new Masonry(r, fine && i < 2);
+      const broken = i === levels - 1;
+      for (let k = 0; k < 4; k++) {
+        const one = new Masonry(r, fine && i < 2);
+        const jag = skyline(r, s, high, 2.6, k % 2 ? 0.6 : -0.6);
+        one.wall(s, 0.55, broken ? jag : () => high + 0.05, i ? [{ x: 0, half: s * 0.17, spring: 2.3, rise: 0.95 }] : [], 0.92, 0.46);
+        const a = (k * Math.PI) / 2;
+        const o = new THREE.Mesh(one.build().translate(0, 0, s / 2 - 0.2).scale(BIG, BIG, BIG), m.hewn);
+        o.position.set(-5.4, i * 9 - 0.4, nave / 2 + 3.4);
+        o.rotation.y = a;
+        g.add(o);
+      }
+      // Dark inside: no daylight through the joints.
+      if (!broken) w.stone(0, high / 2, 0, s - 0.85, high, s - 0.85, 0.12, 0, 0);
+      // Corner piers with pinnacles, and a ledge round each stage.
+      for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const tall = broken && dx > 0 ? 2.5 : high;
+        for (let y = 0; y < tall; y += 0.75) w.stone((dx * s) / 2, y + 0.37, (dz * s) / 2, 0.62, 0.76, 0.62, X(0.6, 0.95), 0, 1.3);
+        if (tall === high) taper(w, (dx * s) / 2, high, (dz * s) / 2, 0.52, broken ? 2 : 1.6, 5);
+      }
+      if (!broken)
+        for (let k = 0; k < 4; k++)
+          for (let u = -s / 2; u < s / 2; u += s / 4) {
+            const o = (s / 2 + 0.12) * (k < 2 ? 1 : -1);
+            if (k % 2) w.stone(o, high, u + s / 8, 0.42, 0.2, s / 4 + 0.02, X(0.8, 1.05), 0, 1.4);
+            else w.stone(u + s / 8, high, o, s / 4 + 0.02, 0.2, 0.42, X(0.8, 1.05), 0, 1.4);
+          }
+      else taper(w, -0.2, 2.2, 0, s * 0.72, 6.2, 11, 0.006);
+      add(w, -5.4, i * 9 - 0.4, nave / 2 + 3.4);
     }
   }
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(2.4, 14, 4, 1, true), m.stoneDark);
-  spire.position.y = levels * 9 + 6;
-  spire.rotation.y = Math.PI / 4;
-  // Broken: tilted and cut short.
-  spire.scale.y = 0.7;
-  spire.rotation.z = 0.12;
-  tower.add(spire);
-  tower.position.set(-4, 0, nave / 2 + 4);
-  g.add(tower);
-  // Buttresses and fallen blocks.
-  for (let i = 0; i < 5; i++) {
-    const b = new THREE.Mesh(stoneBox(1.4, wallH * 0.8, 3), m.stoneDark);
-    b.position.set(-8.4, (wallH * 0.8) / 2, -nave / 2 + 3 + i * 7);
-    g.add(b);
+  // Fallen from it.
+  for (let i = 0; i < 16; i++) {
+    const w = new Masonry(r, fine);
+    w.stone(0, 0, 0, X(0.5, 1.1), X(0.35, 0.6), X(0.5, 0.8), X(0.55, 0.9), 0, 1.6);
+    const o = new THREE.Mesh(w.build().scale(BIG, BIG, BIG), m.hewn);
+    o.position.set(X(-9, 9), 1.1, nave / 2 + X(3, 12));
+    o.rotation.set(X(-0.4, 0.4), X(0, 6.3), X(-0.4, 0.4));
+    g.add(o);
   }
   return shadowy(g);
 }
@@ -522,7 +544,7 @@ export function buildProps(q: QualitySettings): Props {
 
   // Landmarks, placed to echo the title art: cathedral left, iron tower right,
   // broken aqueduct across the ravine ahead.
-  const cath = place(cathedral(mats), -95, -150, 1);
+  const cath = place(cathedral(mats, q.tier === 'high'), -95, -150, 1);
   cath.rotation.y = 0.35;
   root.add(cath);
   colliders.box(-95, -150, 9, 19, 0.35);

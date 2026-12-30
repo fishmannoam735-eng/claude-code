@@ -85,32 +85,49 @@ h1 {
   color: #b9ad9c;
   margin: 0.3rem 0 0;
 }
-#start {
+/* The main menu: plain lines of type, the one in hand lit like an ember. */
+#title-menu {
   margin-top: auto;
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 1.1rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: #efe6d8;
-  background: rgba(10, 10, 10, 0.45);
-  border: 1px solid rgba(233, 225, 212, 0.45);
-  padding: 0.9rem 2.4rem;
+  width: min(300px, 80vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  padding: 8px 0;
+  background: radial-gradient(closest-side, rgba(8, 7, 7, 0.72), rgba(8, 7, 7, 0.5) 60%, transparent);
+}
+/* Beside the knight, not over him. */
+@media (orientation: landscape) {
+  #title-menu { transform: translateX(19vw); }
+}
+body.in-menu .title-content { visibility: hidden; }
+#title-menu button {
+  min-height: 46px;
+  padding: 0 1rem;
+  font: 600 1.15rem/1 'Cinzel', Georgia, serif;
+  letter-spacing: 0.14em;
+  color: #d9cfc0;
+  text-shadow: 0 1px 4px #000, 0 0 14px #000;
+  background: none;
+  border: 0;
   cursor: pointer;
-  backdrop-filter: blur(3px);
-  transition: background 0.3s, border-color 0.3s;
+  touch-action: manipulation;
+  transition: color 0.2s, background 0.2s;
 }
-#start:not(:disabled) { animation: pulse 2.4s ease-in-out infinite; }
-#start:hover:not(:disabled) { background: rgba(40, 30, 20, 0.6); border-color: #e2a46a; }
-#start:disabled { opacity: 0.6; cursor: default; }
-@keyframes pulse {
-  50% { box-shadow: 0 0 24px rgba(226, 164, 106, 0.35); }
+#title-menu button:hover:not(:disabled), #title-menu button:focus-visible {
+  outline: none;
+  color: #ffd9ae;
+  background: linear-gradient(to right, transparent, rgba(168, 78, 26, 0.62) 30% 70%, transparent);
 }
+#title-menu button:disabled { color: #8d857a; cursor: default; }
+#title-menu #start:not(:disabled) { color: #fff1dc; font-size: 1.35rem; }
 #progress {
-  width: min(280px, 60vw);
   height: 2px;
-  margin-top: 1rem;
+  margin: 0.7rem 2rem 0;
+  transition: opacity 0.8s;
   background: rgba(255, 255, 255, 0.15);
 }
+#title.ready #progress { opacity: 0; }
 #progress-bar {
   height: 100%;
   width: 0;
@@ -531,20 +548,8 @@ body.touch #use kbd { display: none; }
 
 /* ---------- the menu ---------- */
 
-#save-line { margin: 0.7rem 0 0; font-size: 0.95rem; color: #d9cfc0; text-shadow: 0 1px 3px #000; }
-#new-game {
-  margin-top: 0.4rem;
-  padding: 0.8rem 1.2rem;
-  font: 600 0.9rem/1 system-ui, sans-serif;
-  color: #d9cfc0;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-shadow: 0 1px 3px #000;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-#save-line[hidden], #new-game[hidden], #menu[hidden], #menu section[hidden], #menu button[hidden] { display: none; }
+#save-line { margin: -4px 0 6px; font-size: 0.9rem; color: #d9cfc0; text-shadow: 0 1px 3px #000, 0 0 10px #000; }
+#save-line[hidden], #title-menu button[hidden], #menu[hidden], #menu section[hidden], #menu button[hidden] { display: none; }
 
 body.in-menu #hud { visibility: hidden; }
 #menu {
@@ -561,6 +566,8 @@ body.in-menu #hud { visibility: hidden; }
   color: #e8dccb;
   font: 16px/1.4 system-ui, sans-serif;
 }
+/* On the first screen, over the picture. */
+#menu.front { z-index: 12; background: rgba(9, 8, 8, 0.9); }
 /* At a fire, its light comes up from below. */
 #menu.fire { background: radial-gradient(ellipse 70% 60% at 30% 110%, rgba(150, 62, 18, 0.5), transparent), rgba(9, 8, 8, 0.8); }
 #menu nav { display: flex; flex-direction: column; align-self: start; margin-top: min(9vh, 90px); }
@@ -623,6 +630,12 @@ body.in-menu #hud { visibility: hidden; }
 #controls dd { margin: 0; color: #c9c0b3; }
 /* A phone on its side: little height, so it all sits higher and closer. */
 @media (max-height: 460px) {
+  .title-content { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .title-content h1 { font-size: 2.7rem; }
+  .title-content .subtitle { margin-top: 0; font-size: 0.7rem; }
+  #title-menu button { min-height: 44px; }
+  #progress { margin-top: 0.2rem; }
+  .controls-hint { margin-top: 0.2rem; }
   #menu { padding-top: max(12px, env(safe-area-inset-top)); }
   #menu nav, #menu-body { margin-top: 0; }
   #menu h2 { font-size: 22px; margin-bottom: 4px; }

@@ -81,7 +81,7 @@ const COMMIT = 0.16;
 /** Her wind-ups are drawn out by this much, to be seen coming. */
 const WIND_UP = 0.85;
 /** Between one slash and the next, on her feet and watching him: at least this long, and up to so much more (seconds). */
-const PAUSE = [0.5, 0.4];
+const PAUSE = [0.42, 0.3];
 /** Stopped in the middle of it by a blow or a parry, she needs this long before she begins again. */
 const REGAIN = 1.8;
 
@@ -95,8 +95,14 @@ export interface Kind {
   strings: [Swing[], number][];
   /** More of them once he burns. */
   roused?: [Swing[], number][];
-  /** Instead of strings: single moves, how fond of each, and from how near to how far (metres). Two or three, one slash each, a pause after every one, then a rest. */
+  /** Instead of strings: single moves, how fond of each, and from how near to how far (metres). */
   moves?: { s: Swing; fond: number; near: number; far: number; roused?: boolean }[];
+  /**
+   * How she puts them together: two or three blows, a pause after every one,
+   * the last a great one, then a rest. A move he is out of reach of gives way
+   * to one that gets to him.
+   */
+  combos?: { s: Swing[]; roused?: boolean }[];
   /** How readily he raises his shield between attacks (0: never). */
   wary: number;
   /** What his blows cost against the figures above. */
@@ -134,34 +140,42 @@ export interface Kind {
 
 export const KINDS = {
   soldier: {
-    name: 'Ashen Soldier', hp: 70, embers: 40, might: 0.68, wary: 0,
-    strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 1], [['dash'], 3]],
-    rest: [1.5, 1.4],
+    name: 'Ashen Soldier', hp: 95, embers: 40, might: 0.82, wary: 0,
+    strings: [[['slash'], 2], [['cut'], 2], [['rise'], 2], [['slash', 'cut'], 2], [['rise', 'slash'], 2], [['dash'], 2], [['dash', 'cut'], 2]],
+    rest: [1.2, 1.2],
     see: 9, leash: 22, scale: 1, body: 'soldier', hands: 0.62, lift: 0.95, tint: 0xd2c8b8, flesh: 'ash', streak: STREAKS.sword, gait: 'lurch', helmet: false, shield: false, weapon: 'sword', nerve: 2, poise: 0,
   },
   guard: {
-    name: 'Ash Guard', hp: 90, embers: 80, might: 0.8, wary: 0.75,
-    strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['attack'], 3], [['dash'], 2]],
-    rest: [1.3, 1.2],
+    name: 'Ash Guard', hp: 130, embers: 80, might: 0.96, wary: 0.75,
+    strings: [[['slash'], 2], [['thrust'], 2], [['thrust', 'cut'], 2], [['kick', 'slash'], 2], [['slash', 'rise'], 1], [['thrust', 'thrust', 'cut'], 1], [['attack'], 3], [['dash', 'slash'], 2]],
+    rest: [1.05, 1.0],
     see: 9, leash: 24, scale: 1, body: 'guard', head: 0.76, hands: 0.8, lift: 1.15, tint: 0xb9b6b2, flesh: 'blood', streak: STREAKS.mace, gait: 'shielded', helmet: true, shield: true, weapon: 'mace', tall: true, nerve: 2, poise: 0,
   },
   paladin: {
-    name: 'Fallen Paladin', hp: 125, embers: 220, might: 0.9, wary: 0.5,
+    name: 'Fallen Paladin', hp: 185, embers: 220, might: 1.08, wary: 0.5,
     strings: [[['slash', 'cut'], 2], [['thrust', 'thrust', 'rise'], 2], [['kick', 'cut'], 2], [['slash', 'cut', 'spin'], 1], [['rise', 'slash'], 2], [['attack'], 2], [['dash', 'rise'], 2], [['leap'], 1]],
-    rest: [1.1, 1.2],
+    rest: [0.9, 1.0],
     see: 10, leash: 26, scale: 1.08, tint: 0xffffff, flesh: 'blood', streak: STREAKS.steel, helmet: true, shield: true, nerve: 1, poise: 0,
   },
   boss: {
-    name: 'Nightshade, the Cinder Queen', hp: 380, embers: 1500, might: 0.6, wary: 0,
+    name: 'Nightshade, the Cinder Queen', hp: 560, embers: 1500, might: 0.82, wary: 0,
     strings: [],
     moves: [
-      { s: 'slash', fond: 2, near: 0, far: 4.2 }, { s: 'cut', fond: 2, near: 0, far: 4.6 }, { s: 'rise', fond: 1.6, near: 0, far: 4.2 },
-      { s: 'spin', fond: 1.2, near: 0, far: 5 }, { s: 'kick', fond: 0.8, near: 0, far: 3.4 },
-      { s: 'dash', fond: 2, near: 3, far: 8 }, { s: 'attack', fond: 2.4, near: 3.8, far: 11 }, { s: 'leap', fond: 2.4, near: 4.5, far: 13 },
-      { s: 'quake', fond: 2.2, near: 0, far: 3, roused: true },
+      { s: 'slash', fond: 1, near: 0, far: 4.2 }, { s: 'cut', fond: 1, near: 0, far: 4.6 }, { s: 'rise', fond: 1, near: 0, far: 4.2 },
+      { s: 'spin', fond: 2, near: 0, far: 5 }, { s: 'kick', fond: 0.5, near: 0, far: 3.4 },
+      { s: 'dash', fond: 2, near: 3, far: 8 }, { s: 'attack', fond: 2.4, near: 3.8, far: 11 }, { s: 'leap', fond: 2.6, near: 3.4, far: 13 },
+      { s: 'quake', fond: 2.2, near: 0, far: 3.6 },
     ],
-    rest: [3.4, 1.0],
-    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', nerve: 0, poise: 62, boss: true,
+    combos: [
+      // Begun close in.
+      { s: ['slash', 'spin'] }, { s: ['rise', 'cut', 'spin'] }, { s: ['cut', 'rise', 'quake'] }, { s: ['kick', 'spin'] }, { s: ['spin', 'quake'] },
+      // Begun from a way off.
+      { s: ['leap', 'spin'] }, { s: ['leap', 'cut', 'quake'] }, { s: ['attack', 'spin'] }, { s: ['attack', 'rise', 'spin'] }, { s: ['dash', 'cut', 'spin'] }, { s: ['dash', 'quake'] },
+      // Burning.
+      { s: ['spin', 'leap', 'quake'], roused: true }, { s: ['leap', 'spin', 'quake'], roused: true }, { s: ['slash', 'spin', 'leap'], roused: true }, { s: ['attack', 'spin', 'quake'], roused: true },
+    ],
+    rest: [2.5, 0.8],
+    see: 0, leash: 999, scale: 1.42, body: 'boss', gait: 'heavy', lift: 1.7, tint: 0xb8a89c, flesh: 'cinder', streak: STREAKS.fire, helmet: true, shield: false, weapon: 'greatsword', nerve: 0, poise: 78, boss: true,
   },
 } satisfies Record<string, Kind>;
 
@@ -703,6 +717,8 @@ export class Enemy {
     this.running = false;
     this.stuck = this.roundFor = 0;
     this.left = this.hop = this.gliding = 0;
+    this.combo = [];
+    this.lastCombo = null;
     this.weary = false;
     this.blend(99);
     this.sync();
@@ -839,12 +855,33 @@ export class Enemy {
     return pace;
   }
 
-  /** The next move, for how far off he is; not the same again if there is another. */
+  /** What is left of the combo she is in, and the last one she began. */
+  private combo: Swing[] = [];
+  private lastCombo: Swing[] | null = null;
+
+  private reaches(s: Swing, dist: number) {
+    const m = this.kind.moves!.find((x) => x.s === s);
+    return !!m && dist >= m.near && dist <= m.far && (!m.roused || this.roused);
+  }
+
+  /** The next move, for how far off he is: the combo's own, or one that gets to him in its place. */
   private pickMove(dist: number): Swing | null {
+    if (this.left <= 0) {
+      const able = this.kind.combos!.filter((c) => c.s !== this.lastCombo && (!c.roused || this.roused) && this.reaches(c.s[0], dist));
+      // (Burning, she favours the ones she has only then.)
+      const c = able.flatMap((x) => (x.roused ? [x, x] : [x]));
+      if (c.length) {
+        const s = c[Math.floor(Math.random() * c.length)].s;
+        this.lastCombo = s;
+        this.combo = [...s];
+      }
+    }
+    const next = this.combo[0];
+    if (next && this.reaches(next, dist)) return next;
     let sum = 0;
     let pick: Swing | null = null;
     for (const m of this.kind.moves!) {
-      if (dist < m.near || dist > m.far || (m.roused && !this.roused)) continue;
+      if (!this.reaches(m.s, dist)) continue;
       const w = m.s === this.swing ? m.fond * 0.08 : m.fond;
       sum += w;
       if (Math.random() * sum < w) pick = m.s;
@@ -854,7 +891,8 @@ export class Enemy {
 
   /** On with the next of two or three. */
   private go(s: Swing) {
-    if (this.left <= 0) this.left = Math.random() < 0.35 ? 2 : 3;
+    if (this.left <= 0) this.left = this.combo.length || 2;
+    this.combo.shift();
     this.left--;
     this.weary = false;
     this.startSwing(s);

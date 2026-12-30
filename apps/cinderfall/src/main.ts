@@ -81,8 +81,8 @@ const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
 $('controls-hint').textContent = touch
-  ? 'Left thumb moves, right thumb looks · All the controls are in the menu'
-  : 'WASD to move, mouse to look and strike · Esc for the menu and all the controls';
+  ? 'Best with headphones, phone held sideways'
+  : 'Best with headphones';
 $('controls').append(
   ...(touch
     ? [
@@ -253,7 +253,7 @@ async function load() {
   await built(0.5);
 
   mist = groundMist(q.mist);
-  feet = new FootShadows(12, q.shadows ? 0.45 : 0.72);
+  feet = new FootShadows(20, q.shadows ? 0.45 : 0.72);
   scene.add(mist.root, feet.mesh);
   effects = buildEffects(q);
   scene.add(effects.group);
@@ -336,12 +336,14 @@ async function load() {
   void enemies(1).finally(() => setTimeout(() => (settled = true), 3000));
 
   startBtn.disabled = false;
-  startBtn.textContent = saved ? 'Continue' : touch ? 'Tap to begin' : 'Begin';
+  startBtn.textContent = saved ? 'Continue' : 'New game';
+  $('title').classList.add('ready');
+  if (!menu.open && (document.activeElement === document.body || !document.activeElement)) startBtn.focus({ preventScroll: true });
   if (saved) {
     const n = saved.embers;
     saveLine.textContent = `Level ${levelOf(saved.growth)} · ${n} ember${n === 1 ? '' : 's'}${saved.won ? ' · Nightshade has fallen' : ''}`;
     saveLine.hidden = newBtn.hidden = false;
-  }
+  } else $('no-save').hidden = false;
 }
 
 // ---------------------------------------------------------------- HUD
@@ -540,65 +542,67 @@ function startCamera() {
 
 // The menu, and keeping the game.
 const options = readOptions();
-let menu: Menu | null = null;
 let kept = true;
 function keep() {
   if (input) kept = writeSave(level.toSave());
 }
 function useOptions() {
   const o = options;
+  document.body.classList.toggle('fps', o.fps);
+  if (!player) return;
   sound?.setLevels(loudness(o.effects), loudness(o.air), loudness(o.music));
   Object.assign(player.likes, { look: lookSpeed(o.look), flip: o.flip, shake: o.shake });
-  document.body.classList.toggle('fps', o.fps);
 }
 function openMenu(at: 'pause' | 'fire') {
-  if (!menu || menu.open || framing) return;
+  if (menu.open || framing) return;
   keep();
   input.sleep(true);
   menu.enter(at);
   document.exitPointerLock?.();
 }
+const menu = new Menu({
+  options,
+  knight: () => ({ embers: level.embers, growth: player.growth, place: level.place, lost: level.lost?.count ?? 0 }),
+  grow(gift, by, price) {
+    level.embers -= price;
+    player.grow({ ...player.growth, [gift]: player.growth[gift] + by });
+    player.restore();
+    if (by > 0) sound?.gather();
+    else sound?.lock(false);
+    bars();
+    keep();
+  },
+  changed(key: keyof Options, sample) {
+    useOptions();
+    writeOptions(options);
+    if (sample && key === 'effects') sound?.swing(true, 1);
+  },
+  closed() {
+    // Back on the first screen.
+    if (!input) return cameFrom?.focus({ preventScroll: true });
+    input.sleep(false);
+    keep();
+    // Back to looking with the mouse. (A browser may want a click first.)
+    if (!touch) void canvas.requestPointerLock?.()?.catch?.(() => {});
+  },
+  quit() {
+    keep();
+    location.reload();
+  },
+  kept: () => kept,
+});
 function startMenu() {
-  menu = new Menu({
-    options,
-    knight: () => ({ embers: level.embers, growth: player.growth, place: level.place, lost: level.lost?.count ?? 0 }),
-    grow(gift, by, price) {
-      level.embers -= price;
-      player.grow({ ...player.growth, [gift]: player.growth[gift] + by });
-      player.restore();
-      if (by > 0) sound?.gather();
-      else sound?.lock(false);
-      bars();
-      keep();
-    },
-    changed(key: keyof Options, sample) {
-      useOptions();
-      writeOptions(options);
-      if (sample && key === 'effects') sound?.swing(true, 1);
-    },
-    closed() {
-      input.sleep(false);
-      keep();
-      // Back to looking with the mouse. (A browser may want a click first.)
-      if (!touch) void canvas.requestPointerLock?.()?.catch?.(() => {});
-    },
-    quit() {
-      keep();
-      location.reload();
-    },
-    kept: () => kept,
-  });
   $('menu-open').addEventListener('click', () => openMenu('pause'));
   $('cam-open').addEventListener('click', () => {
-    menu!.close(true);
+    menu.close(true);
     setFraming(true);
   });
   addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    if (e.code === 'KeyV' && !menu!.open) setFraming(!framing);
+    if (e.code === 'KeyV' && !menu.open) setFraming(!framing);
     else if (e.code === 'Escape' || e.code === 'KeyP') {
       if (framing) setFraming(false);
-      else if (menu!.open) menu!.escape();
+      else if (menu.open) menu.escape();
       else openMenu('pause');
     }
   });
@@ -1248,7 +1252,7 @@ function frame(now: number) {
   const t = now / 1000;
 
   if (framing) player.updateCamera(dt);
-  else if (!paused && !menu?.open) play(dt, input);
+  else if (!paused && !menu.open) play(dt, input);
   site.update(dt, t, player.pos);
   if (bannerFor > 0 && (bannerFor -= realDt) <= 0) bannerEl.classList.remove('show');
   effects.update(dt, t, camera);
@@ -1342,6 +1346,28 @@ const saved = readSave();
 const newBtn = $<HTMLButtonElement>('new-game');
 const saveLine = $('save-line');
 startBtn.addEventListener('click', () => begin(saved), { once: true });
+let cameFrom: HTMLElement | null = null;
+for (const pane of ['controls', 'settings'] as const) {
+  const b = $<HTMLButtonElement>(`title-${pane}`);
+  b.addEventListener('click', () => {
+    cameFrom = b;
+    menu.enter('title', pane);
+  });
+}
+// The first screen by keyboard: up and down between its lines, Escape out of the menu.
+addEventListener('keydown', (e) => {
+  if (input) return;
+  if (menu.open) {
+    if (e.code === 'Escape') menu.escape();
+    return;
+  }
+  const by = e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : e.code === 'ArrowUp' || e.code === 'KeyW' ? -1 : 0;
+  if (!by) return;
+  e.preventDefault();
+  const lines = [...document.querySelectorAll<HTMLButtonElement>('#title-menu button')].filter((b) => !b.hidden && !b.disabled);
+  const at = lines.indexOf(document.activeElement as HTMLButtonElement);
+  lines[(at + by + lines.length + (at < 0 && by < 0 ? 1 : 0)) % lines.length]?.focus();
+});
 let sure = 0;
 newBtn.addEventListener('click', () => {
   if (startBtn.disabled) return;
@@ -1367,6 +1393,8 @@ function fitView() {
 }
 addEventListener('resize', fitView);
 
+markQuality();
+useOptions();
 load().catch((e) => {
   console.error(e);
   startBtn.textContent = 'Could not start: ' + (e instanceof Error ? e.message : String(e));

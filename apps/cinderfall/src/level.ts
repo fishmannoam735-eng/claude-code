@@ -12,18 +12,27 @@ import { heightAt } from './terrain';
 
 /** Who stands guard, where, and the way he faces (0 looks towards +z). */
 const POSTS: [keyof typeof KINDS, number, number, number][] = [
-  // The road down from the ledge: one alone.
-  ['soldier', -34, 3.4, 1.5],
-  // The ruined yard.
+  // The road down from the ledge: one alone, then a pair.
+  ['soldier', -27.5, 5.6, 1.6],
+  ['soldier', -36.5, 1.6, 1.2],
+  ['soldier', -38.6, 5.2, 1.7],
+  // The ruined yard: a guard and his dead, and one at the way out.
   ['soldier', -45, -11.5, 0.7],
+  ['guard', -47.8, -8.2, 0.9],
   ['soldier', -50.5, -3.4, 1.7],
   ['guard', -54, -19.5, 0.5],
-  // The bottom of the ravine: the strongest of them, and two more.
+  // The descent.
+  ['soldier', -57.6, -29.5, 0.3],
+  ['soldier', -60.4, -33, 0.4],
+  // The bottom of the ravine: the strongest of them, and three more.
   ['soldier', -56.6, -46.2, 0.3],
   ['paladin', -61.5, -51.5, 0.1],
-  ['soldier', -66.4, -44.4, 0.6],
-  // The way up.
-  ['guard', -66.6, -65.5, 0.4],
+  ['guard', -66.4, -44.4, 0.6],
+  ['soldier', -58, -55.5, 0.2],
+  // The way up: the last of them stands before the hollow.
+  ['guard', -66.6, -63.5, 0.4],
+  ['soldier', -63.8, -66.5, 0.4],
+  ['paladin', -69.6, -69.5, 0.4],
 ];
 const BOSS = { x: ARENA.x - 1.2, z: ARENA.z - 6 };
 /** Near enough to use (metres). */

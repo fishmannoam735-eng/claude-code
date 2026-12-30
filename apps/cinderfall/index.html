@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <title>Cinderfall</title>
-    <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
+    <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Opens on a main menu with new game, continue, controls and settings. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -20,10 +20,15 @@
       <div class="title-content">
         <h1>Cinderfall</h1>
         <p class="subtitle">The broken road</p>
-        <button id="start" type="button" disabled>Loading…</button>
-        <p id="save-line" hidden></p>
-        <button id="new-game" type="button" hidden>New game</button>
-        <div id="progress"><div id="progress-bar"></div></div>
+        <nav id="title-menu" aria-label="Main menu">
+          <button id="start" type="button" disabled>Loading…</button>
+          <p id="save-line" hidden></p>
+          <button id="new-game" type="button" hidden>New game</button>
+          <button id="no-save" type="button" disabled hidden>Continue</button>
+          <button id="title-controls" type="button">Controls</button>
+          <button id="title-settings" type="button">Settings</button>
+          <div id="progress"><div id="progress-bar"></div></div>
+        </nav>
         <p class="controls-hint" id="controls-hint"></p>
       </div>
     </section>
@@ -105,7 +110,7 @@
             <button type="button" data-q="medium">Medium</button>
             <button type="button" data-q="high">High</button>
           </div>
-          <p class="small">Changing this saves and restarts the game.</p>
+          <p class="small" id="quality-note">Changing this saves and restarts the game.</p>
           <label class="box"><span>Show frame rate</span><input id="opt-fps" type="checkbox" /></label>
         </section>
         <section id="pane-controls" hidden><dl id="controls"></dl></section>
