@@ -87,7 +87,10 @@ function spread(u: number, [a, b]: readonly [number, number]) {
   return b + ((u - left - share) / (1 - left - share)) * (WORLD_HALF - b);
 }
 
-export function buildTerrain(q: QualitySettings): THREE.Mesh {
+/** The ground is drawn in this many squares each way (divides every tier's terrainSegments). */
+const SQUARES = 8;
+
+export function buildTerrain(q: QualitySettings): THREE.Group {
   const seg = q.terrainSegments;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
@@ -223,8 +226,33 @@ export function buildTerrain(q: QualitySettings): THREE.Mesh {
       );
   };
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.name = 'terrain';
-  return mesh;
+  // In squares that share the same points, so that the ground behind him, or
+  // hidden off to the side, is not drawn at all.
+  const root = new THREE.Group();
+  const side = seg / SQUARES;
+  const all = geo.index!.array;
+  const p = new THREE.Vector3();
+  for (let j = 0; j < SQUARES; j++) {
+    for (let i = 0; i < SQUARES; i++) {
+      const index = new Uint32Array(side * side * 6);
+      const box = new THREE.Box3();
+      for (let row = 0; row < side; row++) {
+        const from = ((j * side + row) * seg + i * side) * 6;
+        index.set(all.subarray(from, from + side * 6), row * side * 6);
+      }
+      for (const k of index) box.expandByPoint(p.fromBufferAttribute(pos, k));
+      const part = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(geo.attributes)) part.setAttribute(name, a);
+      part.setIndex(new THREE.BufferAttribute(index, 1));
+      part.boundingBox = box;
+      part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(part, mat);
+      mesh.receiveShadow = true;
+      mesh.name = 'terrain';
+      // After what stands on it: it is the dearest to draw, and much of it is covered.
+      mesh.renderOrder = 1;
+      root.add(mesh);
+    }
+  }
+  return root;
 }

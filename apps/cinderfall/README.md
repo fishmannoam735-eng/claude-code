@@ -15,7 +15,7 @@ thumb drags to look.
 
 **Quality.** Auto picks Low / Medium / High from the device. Once everything has
 loaded, it gives up a little sharpness, then the scenery's shadows, then bloom
-while the frame rate stays under 40, but never goes below one pixel per CSS pixel
+while the frame rate stays under 40 (the first small step, under 50), but never goes below one pixel per CSS pixel
 unless it is under 25. If that does not help (a phone saving power at 30 a
 second), the picture goes back.
 Menu > Settings forces a level (remembered on the device);

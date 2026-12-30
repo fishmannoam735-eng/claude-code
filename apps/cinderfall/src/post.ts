@@ -76,15 +76,17 @@ export function buildPost(
   camera: THREE.Camera,
   bloomOn: boolean,
   rays: number,
+  /** The glow is worked out this many times smaller. */
+  soft: number,
 ): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const size = renderer.getSize(new THREE.Vector2());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.55, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / soft, size.y / soft), 0.2, 0.55, 0.9);
   bloom.enabled = bloomOn;
-  // The glow is soft anyway: work it out at half size, a quarter of the cost.
+  // The glow is soft anyway: at half size it is a quarter of the cost.
   const bloomSetSize = bloom.setSize.bind(bloom);
-  bloom.setSize = (w: number, h: number) => bloomSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+  bloom.setSize = (w: number, h: number) => bloomSetSize(Math.max(1, Math.round(w / soft)), Math.max(1, Math.round(h / soft)));
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   if (rays) grade.material.defines.RAYS = rays;

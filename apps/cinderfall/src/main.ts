@@ -7,7 +7,7 @@ import { Eye, FootShadows, groundMist, rimLight } from './light';
 import { makeSky, makeEnvironment, SUN_DIR, FOG_COLOR } from './sky';
 import { buildTerrain, heightAt } from './terrain';
 import { buildProps } from './props';
-import { mergeStatic, chunkInstances } from './merge';
+import { mergeStatic, chunkInstances, leaveOutSpecks, castNear, castsInto } from './merge';
 import { buildEffects } from './effects';
 import { Hero, placeholderHero } from './hero';
 import { Input } from './input';
@@ -246,6 +246,7 @@ async function load() {
   });
   scene.add(props.root);
   site = buildSite(q, props.mats);
+  chunkInstances(site.root);
   scene.add(site.root);
   scene.add(lockMark);
   grassMat = props.grassMaterial;
@@ -297,7 +298,7 @@ async function load() {
   scene.add(dummy.group, fx.group, streaks.mesh, ring);
   player = new Player(camera, heroObj, hero.ready ? hero : null);
   level = new Level(player, site);
-  post = buildPost(renderer, scene, camera, q.bloom, q.rays);
+  post = buildPost(renderer, scene, camera, q.bloom, q.rays, touch ? 3 : 2);
   // The enemies load in the background: the game starts without waiting.
   const enemies = async (n: number): Promise<void> => {
     try {
@@ -379,6 +380,8 @@ const maxRatio = Math.min(devicePixelRatio, q.pixelRatio);
 /** Auto stays at least this sharp; and at least the second even when the game would otherwise crawl. */
 const minRatio = Math.min(1, maxRatio);
 const lastRatio = Math.min(0.85, maxRatio);
+/** One step down that can hardly be seen, taken sooner. */
+const softRatio = Math.max(minRatio, maxRatio * 0.88);
 let ceiling = maxRatio;
 /** Auto only judges once everything has arrived: until then the odd stutter is the loading. */
 let settled = false;
@@ -400,7 +403,8 @@ function adapt(fps: number) {
   }
   highFor = fps > 55 ? highFor + 1 : 0;
   // (Held at 30 by the phone itself: nothing to gain by giving up more.)
-  lowFor = fps < 40 && !(useless && fps > 27) ? lowFor + 1 : 0;
+  const slow = !useless && pixelRatio > softRatio + 0.01 ? 50 : 40;
+  lowFor = fps < slow && !(useless && fps > 27) ? lowFor + 1 : 0;
   if (lowFor >= 4) {
     lowFor = 0;
     cooldown = 3;
@@ -411,7 +415,7 @@ function adapt(fps: number) {
     } else if (!useless && pixelRatio > minRatio + 0.01) {
       before ??= { ratio: pixelRatio, fps };
       ceiling = pixelRatio - 0.05;
-      setRatio(Math.max(minRatio, pixelRatio - 0.15));
+      setRatio(pixelRatio > softRatio + 0.01 ? softRatio : Math.max(minRatio, pixelRatio - 0.15));
     } else if (shadowsOn && fps < 33) {
       // Only the figures cast one. (Not none at all: every shader would have to be made anew.)
       shadowsOn = false;
@@ -425,7 +429,7 @@ function adapt(fps: number) {
       ceiling = minRatio;
       setRatio(lastRatio);
     }
-  } else if (highFor >= 16) {
+  } else if (highFor >= 24) {
     // Room to spare for a while: a little sharper, and in time as sharp as at the start.
     highFor = 0;
     if (pixelRatio + 0.09 <= ceiling) setRatio(Math.min(ceiling, pixelRatio + 0.1));
@@ -1173,6 +1177,42 @@ function play(dt: number, from: Input) {
   combatStep(dt);
 }
 
+/** How long a shadow lies on flat ground for each metre of height (see `aim`), and which enemies cast one now. */
+const SHADOW_LENGTH = (120 * Math.hypot(SUN_DIR.x, SUN_DIR.z)) / (120 * SUN_DIR.y + 45);
+/** An enemy's meshes, and which of them cast a shadow at all. */
+const figures = new WeakMap<Enemy, { mesh: THREE.Object3D; casts: boolean }[]>();
+const seen = new THREE.Frustum();
+const seenM = new THREE.Matrix4();
+const body = new THREE.Sphere();
+
+/** Enemies out of sight are not drawn, nor are shadows that would fall where none are shown. */
+function showFigures() {
+  camera.updateMatrixWorld();
+  seen.setFromProjectionMatrix(seenM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const e of level.enemies) {
+    let list = figures.get(e);
+    if (!list) {
+      list = [];
+      for (const root of [e.root, e.cape?.mesh]) root?.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) list!.push({ mesh: o, casts: o.castShadow });
+      });
+      figures.set(e, list);
+    }
+    // (Room for a lunge, a raised sword, or lying at full length.)
+    const k = e.kind.scale;
+    body.center.set(e.pos.x, e.pos.y + k, e.pos.z);
+    body.radius = 3 * k;
+    const near = q.shadows && castsInto(player.pos, q.shadowDistance / 2, SHADOW_LENGTH, e.pos, 1.2, 2.2 * k);
+    const shown = near || seen.intersectsSphere(body);
+    for (const { mesh, casts } of list) {
+      // (By layer, not `visible`: that says which arms and armour are his.)
+      if (shown) mesh.layers.enable(0);
+      else mesh.layers.disable(0);
+      mesh.castShadow = casts && near;
+    }
+  }
+}
+
 /** The lights go where he goes. */
 function aim() {
   // Shadows follow the hero, snapped to texels so they do not shimmer.
@@ -1223,6 +1263,13 @@ function frame(now: number) {
     const c = g.boundingSphere!.center;
     g.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < q.grassRange + g.boundingSphere!.radius;
   }
+
+  leaveOutSpecks(camera, view.h, touch ? 6 : 4);
+  if (q.shadows) {
+    const half = q.shadowDistance / 2;
+    castNear(player.pos, half, SHADOW_LENGTH, shadowsOn);
+  }
+  if (level) showFigures();
 
   // Feet on the ground.
   feet.begin();
