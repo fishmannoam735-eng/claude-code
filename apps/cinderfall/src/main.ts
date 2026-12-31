@@ -27,7 +27,14 @@ import { dropSave, readSave, writeSave, type Save } from './save';
 import { keptView, lookSpeed, loudness, readOptions, store, writeOptions, type Options } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+// (Opened from a Home Screen, the window may not be drawing yet: then it goes on without waiting for that.)
+const nextFrame = () =>
+  new Promise<void>((r) => {
+    requestAnimationFrame(() => setTimeout(r, 0));
+    setTimeout(r, 250);
+  });
+/** What index.html does when the game cannot start, and the end of that once it has. */
+const page = window as unknown as { cinderfallStuck?: (why: string) => void; cinderfallReady?: () => void };
 
 const tier: Tier = guessTier();
 const auto = isAutoQuality();
@@ -80,9 +87,8 @@ const bar = $('progress-bar');
 const startBtn = $<HTMLButtonElement>('start');
 const setProgress = (f: number) => (bar.style.width = `${Math.round(f * 100)}%`);
 
-$('controls-hint').textContent = touch
-  ? 'Best with headphones, phone held sideways'
-  : 'Best with headphones';
+const headphones = touch ? 'Best with headphones, phone held sideways' : 'Best with headphones';
+$('controls-hint').textContent = headphones;
 $('controls').append(
   ...(touch
     ? [
@@ -337,6 +343,8 @@ async function load() {
   await built(1);
   void enemies(1).finally(() => setTimeout(() => (settled = true), 3000));
 
+  page.cinderfallReady?.();
+  if (!heroError) $('controls-hint').textContent = headphones;
   startBtn.disabled = false;
   startBtn.textContent = saved ? 'Continue' : 'New game';
   $('title').classList.add('ready');
@@ -1345,8 +1353,8 @@ function begin(from: Save | null = null) {
   } else setTimeout(() => hintEl.classList.add('gone'), 7000);
   if (touch) {
     document.documentElement.requestFullscreen?.().catch(() => {});
-    (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
-      .lock?.('landscape')
+    (screen.orientation as (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined)
+      ?.lock?.('landscape')
       .catch(() => {});
   }
   startSound();
@@ -1415,7 +1423,7 @@ markQuality();
 useOptions();
 load().catch((e) => {
   console.error(e);
-  startBtn.textContent = 'Could not start: ' + (e instanceof Error ? e.message : String(e));
+  page.cinderfallStuck?.('Could not start: ' + (e instanceof Error ? e.message : String(e)));
 });
 
 // For automated checks.

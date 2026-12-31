@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#0d0d0e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cinderfall" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Cinderfall</title>
     <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Opens on a main menu with new game, continue, controls and settings. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
     <link rel="stylesheet" href="./src/style.css" />
@@ -120,6 +124,27 @@
 
     <div id="rotate">Turn your phone sideways</div>
 
+    <script>
+      // If it cannot start, say so and offer to try again, rather than sit at "Loading…".
+      (function () {
+        var b = document.getElementById('start'), up = false;
+        function stuck(why) {
+          if (up || !b.disabled) return;
+          up = true;
+          document.getElementById('controls-hint').textContent = why;
+          b.textContent = 'Try again';
+          b.disabled = false;
+          b.addEventListener('click', function (e) { if (up) { e.stopImmediatePropagation(); location.reload(); } }, true);
+        }
+        window.cinderfallStuck = stuck;
+        window.cinderfallReady = function () { up = false; };
+        addEventListener('error', function (e) {
+          if (e.target && e.target.tagName === 'SCRIPT') stuck('The game did not download. Check the connection.');
+          else if (e.message) stuck('Could not start: ' + e.message);
+        }, true);
+        setTimeout(function () { stuck('This is taking long. It may still start by itself.'); }, 45000);
+      })();
+    </script>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
