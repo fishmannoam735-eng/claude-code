@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0d0e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cinderfall" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <title>Cinderfall</title>
+    <script>
+      // Opened from the Home Screen: note each start-up step (time, window size, errors; nothing
+      // about the player) as a request for beat.txt, so a failed start can be found in the site's log.
+      (function () {
+        var tag = /[?&]home\b/.test(location.search);
+        if (!tag && navigator.standalone !== true && !(window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)) return;
+        var t = Date.now(), n = 0, drew = 0;
+        function tell(step) {
+          if (n++ > 15) return;
+          var m = document.elementFromPoint && document.body ? document.elementFromPoint(innerWidth / 2, innerHeight / 2) : null;
+          new Image().src = '/beat.txt?t=' + t + '&n=' + n + '&ms=' + (Date.now() - t) + '&step=' + encodeURIComponent(String(step).slice(0, 240)) +
+            '&size=' + innerWidth + 'x' + innerHeight + '&sa=' + navigator.standalone + '&vis=' + document.visibilityState + '&drew=' + drew +
+            '&mid=' + encodeURIComponent(m ? m.tagName + '.' + (m.id || '') : '-') + '&len=' + (document.body ? document.body.innerText.length : -1);
+        }
+        window.homeTell = tell;
+        addEventListener('error', function (e) { tell('error ' + (e.message || (e.target && (e.target.src || e.target.href)) || '?') + ' ' + (e.lineno || '')); }, true);
+        addEventListener('unhandledrejection', function (e) { tell('rejected ' + (e.reason && e.reason.message || e.reason)); });
+        document.addEventListener('DOMContentLoaded', function () { tell('dom'); });
+        addEventListener('load', function () { tell('load'); });
+        addEventListener('pagehide', function () { tell('hide'); });
+        requestAnimationFrame(function f() { if (++drew < 1e6) requestAnimationFrame(f); });
+        [2000, 6000, 15000, 40000].forEach(function (d) { setTimeout(function () { tell('after ' + d); }, d); });
+        tell('head');
+      })();
+    </script>
+    <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Opens on a main menu with new game, continue, controls and settings. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- Title screen -->
+    <section id="title">
+      <div class="title-art"></div>
+      <div class="title-shade"></div>
+      <div class="title-content">
+        <h1>Cinderfall</h1>
+        <p class="subtitle">The broken road</p>
+        <nav id="title-menu" aria-label="Main menu">
+          <button id="start" type="button" disabled>Loading…</button>
+          <p id="save-line" hidden></p>
+          <button id="new-game" type="button" hidden>New game</button>
+          <button id="no-save" type="button" disabled hidden>Continue</button>
+          <button id="title-controls" type="button">Controls</button>
+          <button id="title-settings" type="button">Settings</button>
+          <div id="progress"><div id="progress-bar"></div></div>
+        </nav>
+        <p class="controls-hint" id="controls-hint"></p>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <div id="hud" hidden>
+      <div id="perf">
+        <span id="fps">–</span>
+        <span id="perf-detail"></span>
+      </div>
+      <button id="menu-open" type="button">Menu</button>
+      <div id="cam" role="group" aria-label="Camera" hidden>
+        <label><span>Distance</span><output id="cam-dist-out"></output><input id="cam-dist" type="range" min="1" max="10" step="0.1" /></label>
+        <label><span>Angle</span><output id="cam-angle-out"></output><input id="cam-angle" type="range" min="-5" max="60" step="1" /></label>
+        <label><span>Left / right</span><output id="cam-side-out"></output><input id="cam-side" type="range" min="-1.2" max="1.2" step="0.05" /></label>
+        <div><button id="cam-reset" type="button">Reset</button><button id="cam-done" type="button">Done</button></div>
+      </div>
+      <p id="hint"></p>
+      <div id="stick"><div id="stick-knob"></div></div>
+      <div id="health"><div id="health-fill"></div></div>
+      <div id="stamina"><div id="stamina-fill"></div></div>
+      <div id="flask"><i></i><b id="flask-count">4</b><kbd>E</kbd></div>
+      <div id="embers"><i></i><b id="embers-count">0</b></div>
+      <div id="foes"></div>
+      <button id="use" type="button" hidden><kbd>G</kbd><span id="use-text"></span></button>
+      <div id="boss" hidden><p id="boss-name">Nightshade</p><div id="boss-bar"><div id="boss-fill"></div></div></div>
+      <div id="hurt"></div>
+      <div id="healed"></div>
+      <div id="died"><p>You died</p></div>
+      <div id="banner"><p></p></div>
+      <div id="dark"></div>
+      <div id="attacks">
+        <button id="atk-heavy" type="button" aria-label="Heavy attack">Heavy</button>
+        <button id="atk-light" type="button" aria-label="Light attack">Light</button>
+        <button id="atk-roll" type="button" aria-label="Dodge roll">Roll</button>
+        <button id="atk-parry" type="button" aria-label="Parry">Parry</button>
+        <button id="atk-kick" type="button" aria-label="Kick">Kick</button>
+        <button id="atk-jump" type="button" aria-label="Jump">Jump</button>
+        <button id="atk-sheathe" type="button" aria-label="Draw or sheathe the sword">Sword</button>
+        <button id="atk-flask" type="button" aria-label="Drink from the flask">Flask</button>
+        <button id="atk-lock" type="button" aria-label="Lock on to the nearest enemy">Lock</button>
+      </div>
+    </div>
+
+    <!-- Paused, or at a bonfire -->
+    <div id="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+      <nav>
+        <h2 id="menu-title">Paused</h2>
+        <button id="menu-back" type="button">Resume</button>
+        <button id="menu-knight" type="button" data-pane="knight">Knight</button>
+        <button type="button" data-pane="settings">Settings</button>
+        <button type="button" data-pane="controls">Controls</button>
+        <button id="menu-quit" type="button">Save and quit</button>
+      </nav>
+      <div id="menu-body">
+        <section id="pane-knight">
+          <dl id="knight">
+            <div><dt>Level</dt><dd id="knight-level"></dd></div>
+            <div><dt>Embers</dt><dd id="knight-embers"></dd></div>
+            <div><dt>Next level</dt><dd id="knight-price"></dd></div>
+          </dl>
+          <ul id="gifts"></ul>
+          <p id="knight-note" aria-live="polite"></p>
+        </section>
+        <section id="pane-settings" hidden>
+          <h3>Sound</h3>
+          <label class="bar"><span>Fighting</span><output id="opt-effects-out"></output><input id="opt-effects" type="range" min="0" max="100" step="5" /></label>
+          <label class="bar"><span>Wind and fire</span><output id="opt-air-out"></output><input id="opt-air" type="range" min="0" max="100" step="5" /></label>
+          <label class="bar"><span>Music</span><output id="opt-music-out"></output><input id="opt-music" type="range" min="0" max="100" step="5" /></label>
+          <button id="mute" type="button">Sound on</button>
+          <h3>Camera</h3>
+          <label class="bar"><span>Look speed</span><output id="opt-look-out"></output><input id="opt-look" type="range" min="0" max="100" step="5" /></label>
+          <label class="box"><span>Swap up and down</span><input id="opt-flip" type="checkbox" /></label>
+          <label class="box"><span>Shake when blows land</span><input id="opt-shake" type="checkbox" /></label>
+          <button id="cam-open" type="button">Distance and angle</button>
+          <h3>Picture</h3>
+          <div id="quality" role="group" aria-label="Picture quality">
+            <button type="button" data-q="auto">Auto</button>
+            <button type="button" data-q="low">Low</button>
+            <button type="button" data-q="medium">Medium</button>
+            <button type="button" data-q="high">High</button>
+          </div>
+          <p class="small" id="quality-note">Changing this saves and restarts the game.</p>
+          <label class="box"><span>Show frame rate</span><input id="opt-fps" type="checkbox" /></label>
+        </section>
+        <section id="pane-controls" hidden><dl id="controls"></dl></section>
+      </div>
+    </div>
+
+    <div id="rotate">Turn your phone sideways</div>
+
+    <script>
+      // If it cannot start, say so and offer to try again, rather than sit at "Loading…".
+      (function () {
+        var b = document.getElementById('start'), up = false;
+        function stuck(why) {
+          if (up || !b.disabled) return;
+          up = true;
+          if (window.homeTell) homeTell('stuck ' + why);
+          document.getElementById('controls-hint').textContent = why;
+          b.textContent = 'Try again';
+          b.disabled = false;
+          b.addEventListener('click', function (e) { if (up) { e.stopImmediatePropagation(); location.reload(); } }, true);
+        }
+        window.cinderfallStuck = stuck;
+        window.cinderfallReady = function () { up = false; if (window.homeTell) homeTell('ready'); };
+        addEventListener('error', function (e) {
+          if (e.target && e.target.tagName === 'SCRIPT') stuck('The game did not download. Check the connection.');
+          else if (e.message) stuck('Could not start: ' + e.message);
+        }, true);
+        setTimeout(function () { stuck('This is taking long. It may still start by itself.'); }, 45000);
+      })();
+    </script>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
