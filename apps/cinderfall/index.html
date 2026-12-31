@@ -11,6 +11,31 @@
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Cinderfall</title>
+    <script>
+      // Opened from the Home Screen: note each start-up step (time, window size, errors; nothing
+      // about the player) as a request for beat.txt, so a failed start can be found in the site's log.
+      (function () {
+        var tag = /[?&]home\b/.test(location.search);
+        if (!tag && navigator.standalone !== true && !(window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)) return;
+        var t = Date.now(), n = 0, drew = 0;
+        function tell(step) {
+          if (n++ > 15) return;
+          var m = document.elementFromPoint && document.body ? document.elementFromPoint(innerWidth / 2, innerHeight / 2) : null;
+          new Image().src = '/beat.txt?t=' + t + '&n=' + n + '&ms=' + (Date.now() - t) + '&step=' + encodeURIComponent(String(step).slice(0, 240)) +
+            '&size=' + innerWidth + 'x' + innerHeight + '&sa=' + navigator.standalone + '&vis=' + document.visibilityState + '&drew=' + drew +
+            '&mid=' + encodeURIComponent(m ? m.tagName + '.' + (m.id || '') : '-') + '&len=' + (document.body ? document.body.innerText.length : -1);
+        }
+        window.homeTell = tell;
+        addEventListener('error', function (e) { tell('error ' + (e.message || (e.target && (e.target.src || e.target.href)) || '?') + ' ' + (e.lineno || '')); }, true);
+        addEventListener('unhandledrejection', function (e) { tell('rejected ' + (e.reason && e.reason.message || e.reason)); });
+        document.addEventListener('DOMContentLoaded', function () { tell('dom'); });
+        addEventListener('load', function () { tell('load'); });
+        addEventListener('pagehide', function () { tell('hide'); });
+        requestAnimationFrame(function f() { if (++drew < 1e6) requestAnimationFrame(f); });
+        [2000, 6000, 15000, 40000].forEach(function (d) { setTimeout(function () { tell('after ' + d); }, d); });
+        tell('head');
+      })();
+    </script>
     <meta name="claude:search" content="A third-person dark fantasy action game. Fight as a hooded armored knight down a ruined road through an ash-covered wasteland, rest at bonfires, gather embers, and face the boss waiting behind the fog in front of a gothic cathedral. Opens on a main menu with new game, continue, controls and settings. Works with keyboard and mouse or touch joysticks, and shows a live frame-rate counter with quality settings. Similar to soulslike action games." />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -131,13 +156,14 @@
         function stuck(why) {
           if (up || !b.disabled) return;
           up = true;
+          if (window.homeTell) homeTell('stuck ' + why);
           document.getElementById('controls-hint').textContent = why;
           b.textContent = 'Try again';
           b.disabled = false;
           b.addEventListener('click', function (e) { if (up) { e.stopImmediatePropagation(); location.reload(); } }, true);
         }
         window.cinderfallStuck = stuck;
-        window.cinderfallReady = function () { up = false; };
+        window.cinderfallReady = function () { up = false; if (window.homeTell) homeTell('ready'); };
         addEventListener('error', function (e) {
           if (e.target && e.target.tagName === 'SCRIPT') stuck('The game did not download. Check the connection.');
           else if (e.message) stuck('Could not start: ' + e.message);

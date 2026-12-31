@@ -3,7 +3,7 @@
   "short_name": "Cinderfall",
   "description": "A dark fantasy action game.",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./?home",
   "scope": "./",
   "display": "standalone",
   "display_override": [
